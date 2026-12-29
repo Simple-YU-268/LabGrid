@@ -1,6 +1,6 @@
 'use strict';
 // Cache only the anonymous shell. User documents never enter CacheStorage.
-const cacheName='lab-public-v5.7.4',fallback='/offline.html';
+const cacheName='lab-public-v5.7.5',fallback='/offline.html';
 const shell=[fallback,'/wiki.html','/wiki.css','/wiki.js','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/appearance.css','/icon-192.png','/login.css','/apple-touch-icon.png','/field.css','/field-store.js','/field.js','/record-inputs.js'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName);await cache.addAll(shell);

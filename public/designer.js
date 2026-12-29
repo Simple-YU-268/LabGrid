@@ -219,8 +219,10 @@ function addItem(copy=false){
 }
 function moveStep(key,target){
  if(LabSync.snapshot().readOnly||tab!=='list'||!target||key===target)return;
+ const finishMove=LabMotion.beforeMove($('view'),'.chain .node[data-key]');
  if(changed(doc=>StepList.move(doc,key,target),'','all',key)){
   $('view').querySelector(`[data-key="${key}"] .step`)?.focus();
+  finishMove();
   toast('已调整顺序及后续排期，可撤销')
  }
 }

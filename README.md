@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.7.5 交互动效
+
+打开「新建实验」时，窗口轻微上移。点时长展开设置，调整顺序时可以看清步骤移到了哪里。日程和键盘焦点立即更新。动效跟随系统的「减少动态效果」设置。[查看动效规范](docs/ui-motion.md)
+
 ## 5.7.4 精简新建实验窗口
 
 每步只显示名称、分类和时长。点时长展开当前步骤，调整排期、添加记录字段或移除步骤。点「开始时间」修改日期与统一提醒。底部显示日程数量、预计结束时间和开始按钮。[查看手机界面](docs/wiki/wiki-start.png)
@@ -139,7 +143,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.7.4-amd64.tar
+docker load -i fermentation-notes-5.7.5-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

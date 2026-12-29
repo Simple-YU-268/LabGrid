@@ -44,6 +44,47 @@ function setViewHash(hash){
  if(url.href!==location.href)history.pushState(null,'',url);
 }
 
+// A move commits immediately. Only the rendered positions interpolate.
+const LabMotion=(()=>{
+ const allowed=globalThis.matchMedia?.('screen and (prefers-reduced-motion: no-preference)');
+ const active=new Map();
+ function play(el,frames,duration){
+  if(!allowed?.matches||!el.animate)return;
+  active.get(el)?.cancel();
+  const animation=el.animate(frames,{duration,easing:'cubic-bezier(.2,.75,.24,1)',id:'lab-step'});
+  active.set(el,animation);
+  animation.onfinish=animation.oncancel=()=>{
+   if(active.get(el)===animation)active.delete(el)
+  }
+ }
+ allowed?.addEventListener?.('change',()=>{
+  if(!allowed.matches)for(const animation of active.values())animation.cancel()
+ });
+ function enter(el){
+  play(el,[{opacity:.35,translate:'0 -5px'},{opacity:1,translate:'none'}],150)
+ }
+ // FLIP by step key. The editor rebuilds the nodes, while the quick list
+ // moves existing ones. Measure relative to the list to exclude scrolling.
+ function beforeMove(list,selector){
+  if(!allowed?.matches||!list.animate)return ()=>{};
+  const top=list.getBoundingClientRect().top;
+  const rows=Array.from(list.querySelectorAll(selector));
+  const before=new Map(rows.map(el=>[el.dataset.key,el.getBoundingClientRect().top-top]));
+  for(const el of rows)active.get(el)?.cancel();
+  return ()=>{
+   const origin=list.getBoundingClientRect().top;
+   const moves=Array.from(list.querySelectorAll(selector),el=>[el,before.get(el.dataset.key)-(el.getBoundingClientRect().top-origin)]);
+   for(const [el,dy] of moves){
+    if(!Number.isFinite(dy)||Math.abs(dy)<1)continue;
+    // Long drags and tall expanded steps must not fly across the window.
+    const offset=Math.abs(dy)>180?Math.sign(dy)*14:dy;
+    play(el,[{translate:'0 '+offset+'px'},{translate:'none'}],195)
+   }
+  }
+ }
+ return {enter,beforeMove}
+})();
+
 // Compare form values, including changes reverted by the user, without storing drafts on disk.
 const modalGuard=(()=>{
  const form=document.getElementById('modal');

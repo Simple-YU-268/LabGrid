@@ -88,6 +88,8 @@ export async function exercise(w,layout=false){
  }
  fit();
  click('.dash-actions [data-do="new"]');
+ const animated=layout&&w.matchMedia('screen and (prefers-reduced-motion: no-preference)').matches;
+ if(layout)check((w.getComputedStyle($('#run-form')).animationName==='lab-arrive')===animated,'dialog follows motion preference');
  check(all('#qr-list .qr-row').length===1&&!$('#qr-manual').hidden,'start with a simple step');
  check(all('.qr-line :is(input,button,select)').length===3&&all('#run-form [data-do=close]').length===1,'only name, type and duration on each line and a single close action');
  check(!$('.qr-plan').open&&!$('.run-extras').open&&$('.qr-plan summary').textContent.includes('开始时提醒'),'show schedule and reminder summary by default');
@@ -120,6 +122,7 @@ export async function exercise(w,layout=false){
  click('.qr-options summary');editStep(0,'count','2');click('.qr-options summary');
  check($('.qr-options summary').textContent.includes('2 次')&&$('#qr-estimate').textContent.includes('3 项日程'),'collapsed repeat settings still affect the schedule');
  click('.qr-row:nth-child(2) .qr-summary');
+ check($('.qr-props').inert&&!$('.qr-row:nth-child(2) .qr-props').inert,'closing panel immediately stops accepting focus');
  check($('.qr-props').hidden&&all('.qr-props:not([hidden])').length===1,'only one step open at a time');
  click('.qr-summary');
  check($('.qr-row [data-prop=count]').value==='2','opening another step preserves settings');
@@ -147,6 +150,9 @@ export async function exercise(w,layout=false){
  click('.qr-row [data-quick=down]');
  check($('.qr-row [data-prop=name]').value==='记录读数'&&kindAt(0).value==='auto'&&kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'reorder with field and type');
  check(doc.activeElement===$('.qr-row:nth-child(2) .qr-summary'),'focus follows the moved row');
+ const moved=$('.qr-row:nth-child(2)');
+ check(!moved.querySelector('.qr-props').hasAttribute('data-fold'),'moving a step does not replay its expansion');
+ if(layout)check(moved.getAnimations().some(a=>a.id==='lab-step')===animated,'step movement follows motion preference');
  click('.qr-row:nth-child(2) [data-quick=remove]');
  check(all('.qr-row').length===1&&!$('#qr-removed').hidden,'undo is offered for removed step');
  click('[data-quick=undo]');

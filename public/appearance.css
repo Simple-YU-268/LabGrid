@@ -208,3 +208,21 @@ button svg,.btn svg{flex-shrink:0}
  .run-foot a{white-space:normal}
  .dash-week span,.dash-week b,.dash-week small,.cal-cell b,.cal-cell small{min-width:0;overflow-wrap:anywhere}
 }
+
+/* User-triggered feedback only. Redrawing a page or refreshing data stays still. */
+@media screen and (prefers-reduced-motion:no-preference){
+ :root{--ease-out:cubic-bezier(.2,.75,.24,1);--ease-fold:cubic-bezier(.3,0,.2,1)}
+ @keyframes lab-fade{from{opacity:0}}
+ @keyframes lab-arrive{from{translate:0 var(--rise,6px);opacity:.15}}
+ dialog[open]:not(#lab-session-lock,#discard-dialog){
+  animation:lab-arrive 180ms var(--ease-out)
+ }
+ dialog[open]:not(#lab-session-lock,#discard-dialog)::backdrop{animation:lab-fade 150ms ease-out}
+ dialog.dc-viewer[open]{--rise:0px}
+ @media(max-width:710px){
+  :is(#run-form,#modal,#file-pop)[open]{--rise:16px}
+ }
+ #toast:not(:empty){--rise:8px;animation:lab-arrive 155ms var(--ease-out)}
+ .btn.primary{transition:translate 110ms var(--ease-out),filter 100ms ease-out}
+ .btn.primary:enabled:active{translate:0 1px;transition-duration:65ms}
+}

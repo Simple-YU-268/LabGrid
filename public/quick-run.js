@@ -105,12 +105,15 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    offset:minutes(row,'offset'),len:minutes(row,'len'),count,gap:count>1?minutes(row,'gap'):1440,
    alerts:reminder==='default'?[...defaults]:alertValue(reminder),...(reminder==='default'?{}:{alertOverride:true}),recordFields:fields}
  }
- function expand(row,open){
+ function expand(row,open,fold=false){
   if(open){
    const previous=row.parentElement.querySelector('.qr-props:not([hidden])');
-   if(previous&&previous.parentElement!==row)expand(previous.parentElement,false)
+   if(previous&&previous.parentElement!==row)expand(previous.parentElement,false,fold)
   }
-  row.querySelector('.qr-props').hidden=!open;
+  const panel=row.querySelector('.qr-props');
+  panel.toggleAttribute('data-fold',fold);
+  panel.inert=!open;
+  panel.hidden=!open;
   row.querySelector('.qr-summary').setAttribute('aria-expanded',String(open))
  }
  function freshName(x,runs){
@@ -275,21 +278,25 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const opened=list.querySelector('.qr-props:not([hidden])');
    if(opened)expand(opened.parentElement,false);
    const added=names.map(step);
-   after.after(...added);preview();prop(added.at(-1),'name').focus()
+   after.after(...added);preview();prop(added.at(-1),'name').focus();
+   if(added.length===1)LabMotion.enter(added[0])
   }
   function move(row,target){
    if(!target||target===row)return;
+   // Reinserting an open panel would otherwise replay its entry transition.
+   row.querySelector('.qr-props').removeAttribute('data-fold');
+   const finishMove=LabMotion.beforeMove(list,'.qr-row');
    // As in the list editor, preserve the start time and gaps between positions.
    const offsets=rows().map(r=>[val(r,'offset'),val(r,'offsetUnit')]);
    if(rows().indexOf(row)<rows().indexOf(target))target.after(row);else target.before(row);
    rows().forEach((r,i)=>{prop(r,'offset').value=offsets[i][0];prop(r,'offsetUnit').value=offsets[i][1]});
-   preview();row.querySelector('.qr-summary').focus()
+   preview();row.querySelector('.qr-summary').focus();finishMove()
   }
   form.addEventListener('click',e=>{
    const el=e.target.closest('[data-quick]');if(!el)return;
    const row=el.closest('.qr-row');
    switch(el.dataset.quick){
-    case 'expand':expand(row,row.querySelector('.qr-props').hidden);break;
+    case 'expand':expand(row,row.querySelector('.qr-props').hidden,true);break;
     case 'add':return add(list.lastElementChild);
     case 'field':addField(row);break;
     case 'dropField':el.closest('.qr-field').remove();break;
@@ -307,7 +314,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      if(list.children.length===1&&untouched(list.firstElementChild))list.replaceChildren();
      if(list.children.length>=80)return fail('每份流程最多 80 步。');
      list.insertBefore(removed.row,list.children[removed.index]||null);
-     prop(removed.row,'name').focus();removed=null;undo.hidden=true;break
+     prop(removed.row,'name').focus();LabMotion.enter(removed.row);removed=null;undo.hidden=true;break
     }
     case 'up':return move(row,row.previousElementSibling);
     case 'down':return move(row,row.nextElementSibling);
@@ -319,7 +326,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      copy.querySelectorAll('[data-prop]').forEach((to,i)=>{
       to.value=inputs[i].value;to.checked=inputs[i].checked;to.hidden=inputs[i].hidden
      });
-     expand(row,false);row.after(copy);prop(copy,'name').select();break
+     expand(row,false);row.after(copy);prop(copy,'name').select();LabMotion.enter(copy);break
     }
    }
    message.textContent='';preview()
