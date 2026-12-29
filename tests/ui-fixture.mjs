@@ -89,6 +89,12 @@ export async function exercise(w,layout=false){
  fit();
  click('.dash-actions [data-do="new"]');
  check(all('#qr-list .qr-row').length===1&&!$('#qr-manual').hidden,'start with a simple step');
+ check(all('.qr-line :is(input,button,select)').length===3&&all('#run-form [data-do=close]').length===1,'only name, type and duration on each line and a single close action');
+ check(!$('.qr-plan').open&&!$('.run-extras').open&&$('.qr-plan summary').textContent.includes('开始时提醒'),'show schedule and reminder summary by default');
+ click('.qr-plan summary');
+ $('#qr-remind').value='off';$('#qr-remind').dispatchEvent(new w.Event('input',{bubbles:true}));
+ click('.qr-plan summary');
+ check($('.qr-plan summary').textContent.includes('不提醒'),'summary follows changes to the reminder');
  check($('#qr-source [value=run0]')&&!$('#qr-source [value=tpl0]'),'offer existing experiments without empty templates');
  const stepPaste=new w.Event('paste',{bubbles:true,cancelable:true});
  Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '核对记录\n记录读数'}});
@@ -109,7 +115,15 @@ export async function exercise(w,layout=false){
   }
   check($('#run-form').scrollWidth<=$('#run-form').clientWidth+1,'step types fit on screen')
  }
- click('.qr-summary');click('.qr-row [data-quick=field]');
+ click('.qr-summary');
+ check(!$('.qr-options').open&&!$('.qr-props').hidden,'only show common step settings at first');
+ click('.qr-options summary');editStep(0,'count','2');click('.qr-options summary');
+ check($('.qr-options summary').textContent.includes('2 次')&&$('#qr-estimate').textContent.includes('3 项日程'),'collapsed repeat settings still affect the schedule');
+ click('.qr-row:nth-child(2) .qr-summary');
+ check($('.qr-props').hidden&&all('.qr-props:not([hidden])').length===1,'only one step open at a time');
+ click('.qr-summary');
+ check($('.qr-row [data-prop=count]').value==='2','opening another step preserves settings');
+ click('.qr-row [data-quick=field]');
  check(!$('.qr-props').hidden&&$('.qr-field [data-prop=type]').value==='number','add numeric field');
  check(kindAt(0).selectedOptions[0].text==='自动 · 核对','a name match takes precedence over fields');
  editStep(0,'name','第一组');
@@ -126,9 +140,13 @@ export async function exercise(w,layout=false){
  check(kindAt(0).selectedOptions[0].text==='自动 · 归档','automatic classification follows edits again');
  setKind(0,'0');click('.qr-row [data-quick=duplicate]');
  check(kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'duplicate with manual type and field');
+ click('.qr-row:nth-child(2) .qr-summary');
+ if(layout)check($('.qr-row:nth-child(2) [data-quick=remove]').getBoundingClientRect().height>=44,'remove reachable inside details');
  click('.qr-row:nth-child(2) [data-quick=remove]');
+ click('.qr-summary');
  click('.qr-row [data-quick=down]');
  check($('.qr-row [data-prop=name]').value==='记录读数'&&kindAt(0).value==='auto'&&kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'reorder with field and type');
+ check(doc.activeElement===$('.qr-row:nth-child(2) .qr-summary'),'focus follows the moved row');
  click('.qr-row:nth-child(2) [data-quick=remove]');
  check(all('.qr-row').length===1&&!$('#qr-removed').hidden,'undo is offered for removed step');
  click('[data-quick=undo]');
@@ -136,6 +154,10 @@ export async function exercise(w,layout=false){
  const estimate=$('#qr-estimate').textContent;
  click('[data-quick=add]');
  check(all('.qr-row').length===3&&kindAt(2).value==='auto'&&$('#qr-estimate').textContent===estimate,'empty trailing line starts in auto and adds no time');
+ $('#run-form [name=name]').value='清单测试';
+ click('#run-form [type=submit]');
+ check(!$('.qr-row:nth-child(2) .qr-props').hidden&&doc.activeElement===$('.qr-field [data-prop=label]'),'reveal and focus a missing record field in a collapsed step');
+ check($('#run-error').textContent&&$('#run-form').open,'validation keeps the checklist open');
  click('#run-form .run-extras summary');
  check(all('.swatch input[aria-label]').length===6,'labels');
  if(layout)check($('.swatch').getBoundingClientRect().width>=44,'small swatch');
@@ -241,8 +263,11 @@ export async function exercise(w,layout=false){
  check($('dialog.dc-viewer[open] .dc-chart'),'expanded chart');
  click('[data-point-step="1"]');
  check($('.dc-current').dataset.point==='2','next data point');
+ // The browser queues the dialog close event for a later rendering frame.
+ const closed=new Promise(resolve=>$('dialog.dc-viewer').addEventListener('close',resolve,{once:true}));
  click('[data-chart-close]');
- await wait(()=>!$('dialog.dc-viewer'));
+ await closed;
+ check(!$('dialog.dc-viewer'),'remove closed chart viewer');
  check(doc.activeElement===$('[data-chart-expand]')&&$('.dc-current').dataset.point==='2','restore plot cursor and focus');
  click('[data-group-batch]');
  input('#dc-group-search','b');

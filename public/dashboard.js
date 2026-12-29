@@ -203,10 +203,10 @@ function render(){
     (el.dataset.do||el.dataset.tc||el.dataset.lab||el.getAttribute('href')));
   (match||board.querySelector('.segments [aria-pressed=true]')||$('dashboard')).focus({preventScroll:true})
 }
-function showForm(title,content,submit,button='保存'){
+function showForm(title,content,submit,button='保存',secondary=btn('close','取消')){
   dialog.innerHTML=`<form class="stack"><div class="between"><h2 id="run-title">${title}</h2>${btn('close','','x','btn only','aria-label="关闭"')}</div>
     ${content}<p role="alert" id="run-error" class="bad"></p>
-    ${submit?`<div class="row end form-actions">${btn('close','取消')}<button class="btn primary" type="submit">${button}</button></div>`:''}</form>`;
+    ${submit?`<div class="row end form-actions">${secondary}<button class="btn primary" type="submit">${button}</button></div>`:''}</form>`;
   dialog.querySelector('form').onsubmit=async e=>{
     e.preventDefault();if(!submit||busy)return;
     const data=Object.fromEntries(new FormData(e.target));

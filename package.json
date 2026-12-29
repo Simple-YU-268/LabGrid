@@ -1,6 +1,6 @@
 {
   "name": "fermentation-notes",
-  "version": "5.7.3",
+  "version": "5.7.4",
   "private": true,
   "type": "module",
   "description": "发酵手记 · 自托管网页应用和 iCalendar 订阅",
