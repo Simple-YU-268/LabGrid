@@ -7,7 +7,16 @@ export function fixturePage(){
  const run={id:'demo',name:'示例批次 · 一组较长的实验名称用于检查换行与焦点',project:'样例项目',record:'A-01',
    items:[{step:'a',group:'步骤',start:Date.now(),key:'a',title:'核对记录',fieldCount:1}],
    state:'active',color:'#006653',samples:3,notes:2,library:[]};
- window.fetch=async()=>({ok:true,status:200,headers:new Headers(),json:async()=>({runs:[run],now:Date.now()})});
+ let dataset;
+ window.fetch=async(path,opts)=>({ok:true,status:200,headers:new Headers(),json:async()=>{
+  if(!path.startsWith('/api/datasets'))return {runs:[run],now:Date.now()};
+  if(opts.method==='POST'){
+   dataset={...JSON.parse(opts.body),id:'test',version:1,stamp:Date.now(),deleted:null};
+   return {id:'test',version:1,stamp:dataset.stamp}
+  }
+  if(path.includes('?id='))return dataset;
+  return {list:dataset?[dataset]:[]}
+ }});
  </script>`;
  return read('dashboard.html')
   .replace('<base href="/">','')
@@ -17,7 +26,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','datasets.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -42,7 +51,7 @@ export async function exercise(w,layout=false){
   }
  };
  await wait(()=>$('.dash-week'));
- check(all('.dash-nav a').length===4&&!$('.dash-nav button'),'navigation destinations');
+ check(all('.dash-nav a').length===5&&!$('.dash-nav button'),'navigation destinations');
  check(all('.dash-week button[aria-label]').length===7,'week labels');
  fit();
  click('[data-do="new"]');
@@ -62,6 +71,43 @@ export async function exercise(w,layout=false){
  await wait(()=>$('#exec-run'));
  check(!!$('.exec-focus')&&!!$('a[href="/field.html"]'),'execution');
  fit();
+ w.location.hash='data';
+ const ready=()=>$('#dc-list')&&!$('#data-center').hasAttribute('aria-busy');
+ await wait(ready);fit();
+ const act=async name=>{
+  click('[data-dc="'+name+'"]');
+  await wait(()=>!$('#data-center').hasAttribute('aria-busy'));
+  check(!$('#dc-error').textContent,$('#dc-error').textContent)
+ };
+ const input=(s,value)=>{
+  const el=$(s);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}))
+ };
+ await act('import');
+ input('#dc-raw','ID\tTime [h]\tValue [mm]\nA\t0\t0.00\nB\t1\t1.20');
+ await act('parse');await act('apply');
+ check(all('.dc-column').length===3,'preview import');fit();
+ input('#dc-name','UI test');
+ await act('table');
+ input('[data-r="0"][data-c="2"]','0.20');
+ await act('row');
+ check($('[data-c="2"]').value==='0.20','row view');
+ await act('table');fit();
+ await act('plot');
+ check(all('.dc-chart circle').length===2&&$('.dc-chart polyline'),'line plot');
+ fit();
+ for(const [kind,mark] of [['bar','rect'],['scatter','circle']]){
+  const sel=$('[data-plot="kind"]');sel.value=kind;sel.dispatchEvent(new w.Event('change',{bubbles:true}));
+  check(all('.dc-chart '+mark).length===2&&!$('.dc-chart polyline'),kind)
+ }
+ await act('table');
+ await act('append');
+ const paste=new w.Event('paste',{bubbles:true,cancelable:true});
+ Object.defineProperty(paste,'clipboardData',{value:{getData:()=>'C\t2\t3.00\nD\t3\t4.00'}});
+ $('[data-r="2"][data-c="0"]').dispatchEvent(paste);
+ await act('table');
+ check($('[data-r="3"][data-c="2"]')?.value==='4.00'&&paste.defaultPrevented,'paste range');
+ await act('save');await act('back');await act('open');
+ check($('[data-r="0"][data-c="2"]').value==='0.20','saved data');
  w.location.hash='runs';
  await wait(()=>$('#query'));
  const search=$('#query');search.value='absent';search.dispatchEvent(new w.Event('input',{bubbles:true}));

@@ -1,0 +1,116 @@
+import {randomUUID} from 'node:crypto';
+import {acceptsJson,reply,transaction} from './db.mjs';
+import '../public/data-model.js';
+
+const fail=(error,status=400)=>reply({error},status);
+const meta='id,version,stamp,actor,action,reason,deleted,name,links,row_count,col_count';
+const summary=r=>({...r,links:JSON.parse(r.links)});
+const full=({payload,...r})=>({...summary(r),...JSON.parse(payload)});
+const stamp=t=>new Date(t+28800000).toISOString().slice(0,16);
+
+// Pivot the latest snapshot of each iteration. Retain zero, false, and the exact
+// task key and revision. Never mix fields with different units or types.
+function source(db,account,run){
+ const columns=['实验','步骤','记录时间','状态','异常','备注','版本','实验 ID','任务键'].map((name,i)=>
+  ({name,type:i===2?'time':i===0||i===3||i===4?'category':'text',unit:''}));
+ const indices=new Map(),rows=[],links=new Set(),names=new Set(columns.map(c=>c.name));
+ const query=db.prepare(`SELECT e.*,r.name FROM lab_execution e JOIN lab_experiments r ON r.id=e.experiment
+  WHERE r.account=? AND r.deleted IS NULL AND (?='' OR r.id=?) AND e.task<>''
+  AND e.version=(SELECT max(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
+  ORDER BY e.id`);
+ let size=0;
+ for(const r of query.iterate(account,run,run)){
+  const s=JSON.parse(r.snapshot);
+  if(!s.fields?.length)continue;
+  const row=[r.name,r.title,stamp(s.captured??r.stamp),({open:'草稿',done:'已完成',skip:'已跳过'})[r.status],
+    r.flagged?'是':'否',s.note,'v'+r.version,r.experiment,r.task];
+  links.add(r.experiment);
+  const seen=new Map();
+  for(const f of s.fields){
+   const id=JSON.stringify([f.label,f.unit||'',f.type,f.type==='table'?f.options:null]);
+   const n=(seen.get(id)||0)+1;seen.set(id,n);
+   const key=id+n;
+   if(!indices.has(key)){
+    indices.set(key,columns.length);
+    const c={name:f.label,unit:f.unit||'',type:['number','time'].includes(f.type)?f.type:['choice','check'].includes(f.type)?'category':'text'};
+    let suffix=1;
+    while(names.has(LabData.label(c)))c.name=f.label+' · '+(++suffix);
+    names.add(LabData.label(c));columns.push(c)
+   }
+   const v=Object.hasOwn(s.values,f.id)?s.values[f.id]:undefined;
+   row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
+  }
+  rows.push(row);
+  size+=Buffer.byteLength(JSON.stringify(row));
+  if(columns.length>256||rows.length*columns.length>300000||size>8*1024*1024)
+   return fail('汇总过大，请按实验分别查看。',413)
+ }
+ return reply({name:'执行记录汇总',description:'每个任务轮次仅显示最新版本，时间为北京时间。',source:true,
+  links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))})
+}
+
+function read(db,account,q){
+ if(q.has('source'))return source(db,account,q.get('source'));
+ if(q.has('metrics')){
+  // Reuse numeric definitions without copying measurements.
+  const metrics=db.prepare(`SELECT DISTINCT json_extract(c.value,'$.name') AS name,
+    json_extract(c.value,'$.unit') AS unit FROM lab_datasets d,
+    json_each(d.payload,'$.columns') c WHERE d.account=? AND d.deleted IS NULL
+    AND d.version=(SELECT max(version) FROM lab_datasets WHERE account=d.account AND id=d.id)
+    AND json_extract(c.value,'$.type')='number' ORDER BY name,unit`).all(account);
+  return reply({metrics})
+ }
+ if(!q.has('id')){
+  const list=db.prepare(`SELECT ${meta} FROM lab_datasets d WHERE account=? AND
+    version=(SELECT max(version) FROM lab_datasets WHERE account=d.account AND id=d.id)
+    ORDER BY stamp DESC`).all(account).map(summary);
+  return reply({list})
+ }
+ const id=q.get('id');
+ if(q.has('history'))return reply({history:db.prepare(`SELECT ${meta} FROM lab_datasets WHERE account=? AND id=? ORDER BY version DESC`).all(account,id).map(summary)});
+ const r=q.has('version')?db.prepare('SELECT * FROM lab_datasets WHERE account=? AND id=? AND version=?').get(account,id,q.get('version')):
+   db.prepare('SELECT * FROM lab_datasets WHERE account=? AND id=? ORDER BY version DESC LIMIT 1').get(account,id);
+ return r?reply(full(r)):fail('找不到该数据集或版本。',404)
+}
+
+function write(db,user,b){
+ const {action,version,reason=''}=b,account=user.id;
+ if(!['create','save','trash','restore','revert'].includes(action)||typeof reason!=='string'||reason.length>500)return fail('操作或说明无效。');
+ const creating=action==='create',id=creating?randomUUID():b.id;
+ if(typeof id!=='string')return fail('请选择数据集。');
+ const prev=db.prepare('SELECT * FROM lab_datasets WHERE account=? AND id=? ORDER BY version DESC LIMIT 1').get(account,id);
+ if(!creating&&!prev)return fail('找不到数据集。',404);
+ if((prev?.version??0)!==version||!!prev?.deleted!==(action==='restore'))
+  return fail('版本或状态已改变，请另存副本或重新读取。',409);
+ let data=b,detail=reason.trim();
+ if(action==='revert'){
+  if(!Number.isInteger(b.target)||b.target>=version||!detail)return fail('请选择旧版本并填写恢复原因。');
+  const old=db.prepare('SELECT * FROM lab_datasets WHERE account=? AND id=? AND version=?').get(account,id,b.target);
+  if(!old)return fail('未找到版本。',404);
+  data=full(old);detail='v'+b.target+' · '+detail
+ }else if(['trash','restore'].includes(action))data=full(prev);
+ const error=LabData.validate(data);
+ if(error)return fail(error);
+ const {name,links,description,rows}=data;
+ const columns=data.columns.map(({name,type,unit})=>({name,type,unit}));
+ const owns=db.prepare('SELECT deleted FROM lab_experiments WHERE account=? AND id=?');
+ const existing=new Set(prev?JSON.parse(prev.links):[]);
+ for(const link of links){
+  const r=owns.get(account,link);
+  if(!r||r.deleted&&!existing.has(link)&&action!=='revert')return fail('关联的实验不可用。',404)
+ }
+ const payload=JSON.stringify({description,columns,rows});
+ if(Buffer.byteLength(payload)>4*1024*1024)return fail('请将数据拆分为每份不超过 4 MiB 的数据集。',413);
+ const now=Date.now(),deleted=action==='trash'?now:null;
+ db.prepare(`INSERT INTO lab_datasets(account,${meta},payload) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  .run(account,id,version+1,now,user.username,action,detail,deleted,name.trim(),JSON.stringify(links),rows.length,columns.length,payload);
+ return reply({id,version:version+1,stamp:now,deleted})
+}
+
+export async function datasets(req,db,user){
+ if(req.method==='GET')return transaction(db,false,()=>read(db,user.id,new URL(req.url).searchParams));
+ if(req.method!=='POST'||!acceptsJson(req,'datasets'))return fail('无效请求。',403);
+ const body=await req.json().catch(()=>null);
+ if(!body)return fail('无效数据。');
+ return transaction(db,true,()=>write(db,user,body))
+}

@@ -16,7 +16,7 @@ body:has(#run-form[open]){overflow:hidden}
 #dashboard #query{width:min(360px,100%)}
 #sync-error{padding:10px;background:var(--sand);color:var(--yellow);border-radius:8px;margin-bottom:12px}
 /* One week of outstanding work. Length supplements the visible count. */
-.dash-nav{--tabs:4}
+.dash-nav{--tabs:5}
 .dash-actions{margin:24px 0 18px;gap:14px}
 .dash-actions h1,.page-title h1{font-size:clamp(1.65rem,3vw,2.1rem);line-height:1.24;letter-spacing:0;font-weight:700}
 .dash-actions h1{margin-top:5px}

@@ -69,6 +69,8 @@ const value={title:'Smoke',id:'test',revision:1,t0,nodes:[
   {...root,key:'peer',mode:'parallel',base:'approved',recordFields:[{id:'v',type:'text',label:'Review',required:true}]}
 ]};
 if (mode === 'create') {
+  await api('/api/datasets','datasets',{action:'create',version:0,name:'Smoke dataset',description:'',links:['owner'],
+    columns:[{name:'Value',type:'number',unit:'mm'}],rows:[['0.00'],['1.20']]},cookie);
   await api('/api/workspace','sync',{key:'draft',value,scope,version:0,mutation:crypto.randomUUID()},cookie);
   await api('/api/experiments','experiments',{id:'owner',action:'record',version:1,draftVersion:1,
     key:JSON.stringify(['test','peer',0]),status:'done',note:'QA',flagged:false,values:{v:'record saved'}},cookie);
@@ -83,6 +85,11 @@ if (mode === 'create') {
 } else {
   assert.equal(mode, 'verify');
 }
+const datasets=await (await api('/api/datasets',null,null,cookie)).json();
+assert.equal(datasets.list.length,1);
+const saved=await (await api('/api/datasets?id='+datasets.list[0].id,null,null,cookie)).json();
+assert.deepEqual(saved.rows,[['0.00'],['1.20']]);
+assert.equal((await (await api('/api/datasets?source=owner',null,null,cookie)).json()).rows.length,1);
 const report=await (await api('/api/report',null,null,cookie)).json();
 assert.equal(report.files.length,1);
 assert.equal(report.files[0].task,report.records[0].task);
@@ -119,4 +126,4 @@ docker rm "$container" >/dev/null
 container=
 start_container
 check_timer verify
-echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, parallel experiments and timers persisted across container replacement."
+echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, datasets, parallel experiments and timers persisted across container replacement."

@@ -1,3 +1,4 @@
+import {datasets} from './datasets.mjs';
 import {createServer} from 'node:http';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -144,6 +145,7 @@ export function createLab({filename,password,adminVerifier,sessionKey,setupCode,
      changed.headers.set('X-Lab-Session','changed');return changed
    }
    if(p==='/field.html'&&method==='GET')return asset('/offline.html',session);
+   if(p==='/api/datasets')return datasets(req,db,session);
    if(p==='/api/field')return field(req,db,session);
    if(p==='/api/accounts')return users.manage(req,session);
    if(method==='POST'&&p==='/api/session'&&acceptsJson(req,'logout')){
@@ -182,7 +184,7 @@ export function createLab({filename,password,adminVerifier,sessionKey,setupCode,
          out.writeHead(actor?403:401,{...common,'Connection':'close'});out.end();return;
        }
      }
-     const cap=uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:['/api/experiments','/api/field'].includes(url.pathname)?256*1024:49152;
+     const cap=url.pathname==='/api/datasets'?5*1024*1024:uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:['/api/experiments','/api/field'].includes(url.pathname)?256*1024:49152;
      let body;
      if(method==='POST'){
        let n=0;const chunks=[];

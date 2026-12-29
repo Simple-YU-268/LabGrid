@@ -1,6 +1,7 @@
 'use strict';
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ chart:"M3 3v18h18M8 16v-4m5 4V5m5 11V9",
  trash:'M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
  plus:'M12 5v14M5 12h14',
  up:'M4 16v4h16v-4M12 15V3m-5 5 5-5 5 5',

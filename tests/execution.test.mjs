@@ -167,3 +167,21 @@ test('v5.4 layout requires a verified snapshot, preserves documents, timer, mark
   await f.lab.close();f.start();
   assert.deepEqual(readdirSync(folder),files);
 });
+
+test('data center projects the latest structured revision once, without editing raw records',async t=>{
+ const {api,send,f}=await setup(t);
+ await send();
+ await send({values:{...answers,n:'0.00'},reason:'correct'});
+ const read=()=>api('datasets?source=owner');
+ const {columns,rows,source}=await read();
+ assert.ok(source);assert.equal(rows.length,1);
+ const n=columns.findIndex(c=>c.name==='读数');
+ assert.equal(columns[n].unit,'mm');assert.equal(rows[0][n],'0.00');
+ assert.ok(rows[0].includes('v2'));
+ const {generated}=await api('accounts',{action:'create',username:'reader'});
+ const v=await f.login('reader',generated);
+ assert.deepEqual((await f.api(v,'datasets?source=owner')).rows,[]);
+ await api('datasets',{action:'create',name:'copy',version:0,description:'',links:['owner'],columns,rows});
+ assert.deepEqual((await read()).rows,rows);
+ assert.equal((await api('experiments?records=owner')).history.length,2)
+});

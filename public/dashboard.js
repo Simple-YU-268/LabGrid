@@ -13,7 +13,7 @@ const label=t=>date(t).slice(5).replace('-','/')+' 周'+weekdays[week(t)];
 let runs=[],cursor=midnight(Date.now()),mode='timeline',project='',filter='all',calendarRun='',show='todo',query='';
 let etag='',syncing=false,busy=false,loaded=false,offset=0,expanded=false,noticeTimer;
 const now=()=>Date.now()+offset;
-const page=()=>['calendar','runs','execute'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+const page=()=>['calendar','runs','execute','data'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
 const run=id=>runs.find(x=>x.id===id);
 const live=()=>runs.filter(x=>!x.deleted&&x.state==='active');
 const active=()=>live().filter(x=>(!project||x.project===project));
@@ -30,7 +30,7 @@ function toast(message){
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('toast').textContent='',3500);
 }
 function navigation(){
-  const tabs=[['today','今日','grid'],['calendar','日历','cal'],['execute','执行','play'],['runs','实验','flask']];
+  const tabs=[['today','今日','grid'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
   $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="发酵手记 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">发酵手记</a>
     <nav class="nav dash-nav" aria-label="工作台">${tabs.map(([k,t,i])=>
       `<a class="tab" href="/#${k}">${icon(i)}${t}</a>`).join('')}</nav>
@@ -182,6 +182,7 @@ function calendar(){
 const execution=executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mutate,refresh,toast,now,date,time,label,render});
 function render(){
   if(!loaded)return;
+  if(page()==='data')return dataCenter.mount(board,runs);
   if($('overdue'))expanded=$('overdue').open;
   const focused=board.contains(document.activeElement)?document.activeElement:null;
   board.innerHTML=page()==='execute'?execution.page(live()):page()==='calendar'?calendar():page()==='runs'?catalog():today();
