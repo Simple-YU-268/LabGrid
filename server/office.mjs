@@ -2,10 +2,11 @@ import {randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 
 const fail=(error,status=400)=>reply({error},status);
-const missing=()=>fail('工作簿或版本不存在。',404);
+const missing=()=>fail('文件或版本不存在。',404);
 const fields='id,version,kind,name,actor,action,stamp,deleted,links,origin,bytes';
 const meta=r=>({...r,links:JSON.parse(r.links),origin:JSON.parse(r.origin)});
-const kinds=['sheet'];
+const kinds=['sheet','doc','template'];
+const sourceTypes={sheet:['dataset','run','result'],doc:['run','result','template'],template:[]};
 const text=(v,max)=>typeof v==='string'&&v.length<=max&&v.trim().length>0&&!/[\0\r\n\t]/.test(v);
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const forbidden=new Set(['__proto__','constructor','prototype']);
@@ -67,9 +68,31 @@ function validGrid(book){
  return true
 }
 
+// Document offsets address UTF-16 code units. The saved stream includes
+// the closing paragraph and section, even for a new, otherwise empty page.
+function validBody(body){
+ if(!object(body)||typeof body.dataStream!=='string'||!body.dataStream.endsWith('\r\n'))return false;
+ const n=body.dataStream.length;
+ const offset=i=>Number.isInteger(i)&&i>=0&&i<n;
+ for(const key of ['paragraphs','sectionBreaks','customBlocks']){
+  if(body[key]!==undefined&&(!Array.isArray(body[key])||!body[key].every(v=>object(v)&&offset(v.startIndex))))return false
+ }
+ const runs=body.textRuns;
+ return runs===undefined||Array.isArray(runs)&&runs.every(r=>object(r)&&Number.isInteger(r.st)&&Number.isInteger(r.ed)&&
+  0<=r.st&&r.st<=r.ed&&r.ed<=n&&(r.ts===undefined||object(r.ts)))
+}
+function validDocument(doc){
+ if(!validBody(doc.body)||doc.sheets!==undefined||doc.sheetOrder!==undefined)return false;
+ for(const key of ['headers','footers']){
+  const items=doc[key];
+  if(items!==undefined&&(!object(items)||!Object.values(items).every(v=>object(v)&&validBody(v.body))))return false
+ }
+ return doc.documentStyle===undefined||object(doc.documentStyle)
+}
+
 function validSnapshot(kind,s){
  return object(s)&&validId(s.id)&&safeTree(s)&&safeResources(s.resources)&&
-  (s.styles===undefined||object(s.styles))&&kind==='sheet'&&validGrid(s)
+  (s.styles===undefined||object(s.styles))&&(kind==='sheet'?validGrid(s):validDocument(s))
 }
 
 function read(db,account,q){
@@ -98,9 +121,9 @@ function read(db,account,q){
 
 // A snapshot is a copy. Its attribution is fixed at creation, even when the
 // source later changes or moves to trash.
-function originOf(v){
+function originOf(v,kind){
  if(v==null)return null;
- if(!object(v)||!['dataset','run','result'].includes(v.type)||!validId(v.id)||
+ if(!object(v)||!sourceTypes[kind].includes(v.type)||!validId(v.id)||
     Object.keys(v).some(k=>!['type','id','version'].includes(k))||
     (v.version!==undefined&&!text(v.version,128)&&!limit(v.version,Number.MAX_SAFE_INTEGER)))return false;
  return {type:v.type,id:v.id,...(v.version===undefined?{}:{version:v.version})}
@@ -125,20 +148,28 @@ function write(db,user,b){
  if((prev?.version??0)!==version||!!prev?.deleted!==(action==='restore'))return fail('文件已更新，请重新打开或另存副本。',409);
  const kind=b.kind??prev?.kind;
  if(!kinds.includes(kind)||prev&&kind!==prev.kind)return fail('文件类型无效。');
- const origin=b.origin===undefined&&prev?JSON.parse(prev.origin):originOf(b.origin);
+ // Templates keep user-authored content but never acquire experiment links
+ // or inherit another file's provenance. Copies use the active template version.
+ const origin=creating&&kind==='template'?null:b.origin===undefined&&prev?JSON.parse(prev.origin):originOf(b.origin,kind);
  if(origin===false||prev&&JSON.stringify(origin)!==prev.origin)return fail('文件来源无效或已更改。');
- if(creating&&origin&&!visible(db,account,origin))return fail('数据来源不可用。',404);
+ if(creating&&origin?.type==='template'){
+  const latest=db.prepare(`SELECT version,deleted FROM lab_office
+   WHERE account=? AND id=? AND kind='template' ORDER BY version DESC LIMIT 1`).get(account,origin.id);
+  if(!latest||latest.deleted)return fail('模板不可用。',404);
+  if(origin.version!==undefined&&String(origin.version)!==String(latest.version))return fail('模板已更新，请重新打开。',409);
+  origin.version=latest.version
+ }else if(creating&&origin&&!visible(db,account,origin))return fail('数据来源不可用。',404);
 
  let name,links,payload,bytes;
  if(creating||action==='save'){
   if(!text(b.name,100))return fail('请输入文件名，最多 100 字。');
   name=b.name.trim();
-  links=b.links??(prev?JSON.parse(prev.links):[]);
+  links=kind==='template'?[]:b.links??(prev?JSON.parse(prev.links):[]);
   if(!Array.isArray(links)||links.length>100||links.some(id=>!validId(id))||new Set(links).size!==links.length)
    return fail('请选择有效的关联实验。');
   const existing=new Set(prev?JSON.parse(prev.links):[]);
   for(const id of links)if(!existing.has(id)&&!visible(db,account,{type:'run',id}))return fail('关联实验不可用。',404);
-  if(!validSnapshot(kind,b.snapshot))return fail('请检查工作簿格式和范围。最多 32 张表，每张 10 万行、512 列，总计 1000 万格、30 万个有内容的单元格。');
+  if(!validSnapshot(kind,b.snapshot))return fail(kind!=='sheet'?'请检查文档内容和格式。':'请检查工作簿格式和范围。最多 32 张表，每张 10 万行、512 列，总计 1000 万格、30 万个有内容的单元格。');
   payload=JSON.stringify(b.snapshot);
   bytes=Buffer.byteLength(payload);
   if(bytes>8*1024*1024)return fail('文件超过 8 MiB，请拆分后再保存。',413)

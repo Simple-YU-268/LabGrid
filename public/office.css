@@ -52,3 +52,22 @@ body>dialog :is(label,input,select){display:block;width:100%;margin:6px 0}
  #office-hint{font-size:13px;line-height:1.4;margin-bottom:6px}
  .o-head{padding:6px 12px}.o-item{padding:10px}
 }
+.o-tabs{display:flex;gap:3px;border-radius:14px;padding:3px;background:var(--line);margin-right:auto}
+.o-tabs a{display:flex;justify-content:center;align-items:center;gap:6px;border-radius:11px;min-height:42px;padding:0 16px;text-decoration:none;color:var(--o-hint);font-weight:600}
+.o-tabs [aria-current]{background:var(--o-fill);color:var(--o-blue);box-shadow:var(--shadow)}
+.o-tabs svg,.o-choice svg{width:19px;height:19px;flex:none}
+#office-templates{margin:0 0 20px}
+#office-templates h2{font-size:1rem;margin:18px 0 8px}
+#office-templates .o-actions{justify-content:flex-start}
+#office-templates a.o-btn{text-decoration:none;font-weight:550}
+#office-templates .o-btn svg{color:var(--purple)}
+#office-templates .o-item>svg{color:var(--teal)}
+#office-templates summary{font-size:.94rem;margin:12px 0;cursor:pointer}
+#office-templates details[open]{max-height:35dvh;overflow:auto}
+.o-choice{display:flex;width:100%;justify-content:flex-start;gap:12px;text-align:left;padding:11px 14px;margin-top:8px}
+.o-choice small{display:block;font-size:13px;color:var(--o-hint)}
+.o-choice span{overflow-wrap:anywhere;min-width:0}
+.o-choice svg{color:var(--o-blue)}
+@media(max-width:680px){
+ .o-tabs{width:100%}.o-tabs a{flex:1}
+}

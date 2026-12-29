@@ -60,7 +60,7 @@ const login = await api('/api/session', 'login', {password: process.env.LAB_PASS
 scope=(await login.json()).scope;
 const cookie = login.headers.get('set-cookie').split(';')[0];
 assert.equal((await fetch(origin+'/api/office')).status,401);
-for(const file of ['sheet.js','sheet.css','licenses.txt']){
+for(const file of ['sheet.js','sheet.css','doc.js','doc.css','licenses.txt']){
   assert.ok((await (await api('/univer/'+file,null,null,cookie)).arrayBuffer()).byteLength>100);
 }
 if(mode==='create')await api('/api/office','office',{action:'create',name:'Sheet smoke',kind:'sheet',version:0,
@@ -70,6 +70,12 @@ const books=await (await api('/api/office?kind=sheet',null,null,cookie)).json();
 assert.equal(books.list.length,1);
 const book=await (await api('/api/office?id='+books.list[0].id,null,null,cookie)).json();
 assert.deepEqual(book.snapshot.sheets.s.cellData[0],{0:{v:'001'},1:{v:3,f:'=1+2'}});
+const sampleDoc={id:'doc',body:{dataStream:'Analysis 0.00\r\n'}};
+if(mode==='create')await api('/api/office','office',{action:'create',name:'Report smoke',kind:'doc',version:0,snapshot:sampleDoc},cookie);
+const docs=await (await api('/api/office?kind=doc',null,null,cookie)).json();
+assert.equal(docs.list.length,1);
+const doc=await (await api('/api/office?id='+docs.list[0].id,null,null,cookie)).json();
+assert.deepEqual(doc.snapshot,sampleDoc);
 const wiki=await fetch(origin+'/wiki.html');
 assert.equal(wiki.status,200);
 assert.match(await wiki.text(),/创建第一个实验/);
@@ -150,4 +156,4 @@ docker rm "$container" >/dev/null
 container=
 start_container
 check_timer verify
-echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, datasets, saved charts, parallel experiments and timers persisted across container replacement."
+echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, datasets, saved charts, workbooks, documents, parallel experiments and timers persisted across container replacement."

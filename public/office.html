@@ -15,8 +15,9 @@
  <span id="office-status" role="status"></span>
  <a class="o-btn o-primary" href="/office.html?new" id="office-new">新建工作簿</a></header>
  <section id="office-main" class="o-library">
-  <div class="o-tools"><h1>工作簿</h1><input id="office-search" type="search" placeholder="查找工作簿" aria-label="查找工作簿"><button id="office-trash" aria-pressed="false">回收站</button></div>
-  <section id="office-list">正在读取…</section>
+  <div class="o-tools"><nav class="o-tabs" aria-label="文件类型"><a href="/office.html" id="sheet-tab">工作簿</a><a href="/office.html?kind=doc" id="doc-tab">文档</a></nav><input id="office-search" type="search" placeholder="查找工作簿" aria-label="查找工作簿"><button id="office-trash" aria-pressed="false">回收站</button></div>
+  <section id="office-templates" hidden aria-label="文档模板"></section>
+  <section id="office-list" aria-label="文件列表">正在读取…</section>
  </section>
  <section id="office-edit" hidden>
   <div class="o-toolbar">
@@ -32,6 +33,8 @@
  <p role="alert" id="office-error"></p>
 </main>
 <dialog id="modal"></dialog>
+<dialog id="doc-actions" aria-labelledby="doc-title"></dialog>
+<dialog id="doc-results" aria-labelledby="insert-title"></dialog>
 <dialog id="office-versions" aria-label="历史版本"></dialog>
 <dialog id="publish-dialog" aria-labelledby="publish-title"><form>
  <h2 id="publish-title">生成分析数据集</h2>
@@ -42,5 +45,5 @@
  <p role="alert"></p>
  <div class="o-actions"><button type="button" data-close>取消</button><button type="submit" class="o-primary">生成并分析</button></div>
 </form></dialog>
-<script src="/common.js"></script><script src="/data-model.js"></script><script src="/office.js"></script>
+<script src="/common.js"></script><script src="/data-model.js"></script><script src="/office-docs.js"></script><script src="/office.js"></script>
 </body></html>

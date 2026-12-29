@@ -37,6 +37,7 @@ export async function mount({snapshot,table,name}){
    return datasetFromSheet(model.getActiveSheet(),selection)
   }
   await settle();
-  return {model,settle,toDataset,dispose}
+  const onEdit=fn=>univerAPI.addEvent(univerAPI.Event.SheetValueChanged,fn);
+  return {model,settle,toDataset,dispose,onEdit}
  }catch(e){dispose();throw e}
 }

@@ -4,8 +4,9 @@
  const name=$('office-name'),save=$('office-save'),analyze=$('office-analyze'),fork=$('office-fork'),versions=$('office-history');
  const status=t=>$('office-status').textContent=t;
  const date=t=>new Date(t+28800000).toISOString().slice(0,16).replace('T',' ');
- const link=id=>'/office.html?id='+encodeURIComponent(id);
- const kind='sheet',label='工作簿';
+ const doc=query.get('kind')==='doc',kind=doc?'doc':'sheet',label=doc?'文档':'工作簿';
+ const home=doc?'/office.html?kind=doc':'/office.html';
+ const link=id=>home+(doc?'&':'?')+'id='+encodeURIComponent(id);
  let meta={kind,version:0,links:[],origin:null},engine,last='',busy=false,leaving=false;
  const api=async(path,body,run)=>{
   const resource=path.split('?')[0],headers=run?{'X-Lab-Experiment':run}:{};
@@ -23,30 +24,45 @@
    alert.textContent='';
    const controls=[save,analyze,fork,versions,name,$('app')];
    for(const el of controls)el.inert=true;
-   try{await fn(e)}catch(error){alert.textContent=error.message;status('')}
+   try{await fn(e)}catch(error){
+    const target=dialog&&!dialog.open?$('office-error'):alert;
+    target.textContent=error.message;status('')
+   }
    finally{busy=false;for(const el of controls)el.inert=false}
   }
  }
  function closeButtons(dialog){
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
  }
+ const docs=doc?documentTools({api,trap,closeButtons,date,status}):null;
  async function library(){
-  const {list}=await api('office?kind='+kind);
+  document.title=label+' · 发酵手记';
+  $('office-new').href=home+(doc?'&':'?')+'new';
+  $('office-new').textContent='新建'+label;
+  for(const type of ['sheet','doc']){
+   const tab=$(type+'-tab');
+   tab.innerHTML=icon(type==='sheet'?'table':'file')+tab.textContent;
+   if(type===kind)tab.setAttribute('aria-current','page')
+  }
+  const [{list},{list:templates}]=await Promise.all([api('office?kind='+kind),doc?api('office?kind=template'):{list:[]}]);
   const search=$('office-search'),toggle=$('office-trash'),box=$('office-list');
+  search.placeholder='查找'+label;search.setAttribute('aria-label',search.placeholder);
   let trash=false;
   function draw(){
    toggle.setAttribute('aria-pressed',String(trash));
-   const items=list.filter(r=>!!r.deleted===trash&&r.name.toLowerCase().includes(search.value.trim().toLowerCase()));
+   const q=search.value.trim().toLowerCase();
+   docs?.drawTemplates(templates,trash,q);
+   const items=list.filter(r=>!!r.deleted===trash&&r.name.toLowerCase().includes(q));
    box.innerHTML=items.map(r=>{
     const text=safe(r.name)+'<small>v'+r.version+' · '+date(r.stamp)+'</small>';
-    return `<div class="o-item">${icon('table')}
+    return `<div class="o-item">${icon(doc?'file':'table')}
      ${trash?'<span>'+text+'</span>':'<a href="'+link(r.id)+'">'+text+'</a>'}
      <button data-item="${safe(r.id)}" title="${trash?'恢复':'移入回收站'}" aria-label="${trash?'恢复':'回收'} ${safe(r.name)}">${icon(trash?'redo':'trash')}</button></div>`
-   }).join('')||'<p class="o-empty">'+(trash?'没有匹配的已回收文件':list.length?'没有匹配的文件':'新建工作簿，或从数据表打开一份副本。')+'</p>'
+   }).join('')||'<p class="o-empty">'+(trash?'没有匹配的已回收文件':list.length||q?'没有匹配的文件':doc?'新建文档，选择模板，或从实验报告生成副本。':'新建工作簿，或从数据表打开一份副本。')+'</p>'
   }
-  box.onclick=trap(async e=>{
+  $('office-templates').onclick=box.onclick=trap(async e=>{
    const b=e.target.closest('[data-item]');if(!b)return;
-   const r=list.find(r=>r.id===b.dataset.item);
+   const r=list.find(r=>r.id===b.dataset.item)||templates.find(r=>r.id===b.dataset.item);
    if(!trash&&!confirm('将「'+r.name+'」移入回收站？'))return;
    Object.assign(r,await api('office',{action:trash?'restore':'trash',id:r.id,version:r.version}));draw()
   });
@@ -59,6 +75,7 @@
    if(current.deleted||current.kind!==kind)throw Error('请从对应的文件列表打开，已回收文件需先恢复。');
    meta=current;return {snapshot}
   }
+  if(doc)return docs.input(query,meta);
   for(const type of ['dataset','run','result']){
    const key=query.get(type);
    if(!key)continue;
@@ -141,9 +158,13 @@
  }
  async function editor(){
   $('office-main').hidden=true;$('office-edit').hidden=false;$('office-new').hidden=true;
-  $('office-back').href='/office.html';
+  $('office-back').href=home;
   $('office-back').textContent='‹ '+label;
-  fork.innerHTML=icon('copy');versions.innerHTML=icon('history');
+  if(doc){
+   analyze.textContent='插入结果';
+   fork.title='文档选项';fork.setAttribute('aria-label',fork.title)
+  }
+  fork.innerHTML=icon(doc?'more':'copy');versions.innerHTML=icon('history');
   name.disabled=true;
   status('正在打开…');
   const data=await input();
@@ -155,21 +176,25 @@
   engine=await module.mount({...data,name:meta.name});
   last=fingerprint();versionLabel();
   $('office-hint').textContent=(meta.origin?'独立副本，修改不影响来源。':'')+
-   (innerWidth<760?'左右滑动查看整张表。':'首行填写列名和单位，例如「长度 [mm]」。选择整表或选区即可分析。');
+   (doc?'插入的结果保留当时的数值。':'')+
+   (innerWidth<760?'左右滑动查看。':doc?'':'首行填写列名和单位，例如「长度 [mm]」。选择整表或选区即可分析。');
   save.disabled=analyze.disabled=fork.disabled=name.disabled=false;
-  save.onclick=trap(()=>persist());fork.onclick=trap(()=>persist(true));
+  save.onclick=trap(()=>persist());fork.onclick=trap(()=>doc?docs.actions(engine,name,()=>persist(true)):persist(true));
   versions.onclick=trap(historyPanel);
-  analyze.onclick=trap(publish);
-  name.oninput=()=>status('尚未保存');
+  analyze.onclick=trap(doc?()=>docs.insert(engine):publish);
+  const changed=()=>{if(!busy)status('尚未保存')};
+  name.oninput=changed;
+  const changes=engine.onEdit(changed);
   document.addEventListener('keydown',e=>{
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
     e.preventDefault();e.stopPropagation();if(!document.querySelector('dialog[open]'))save.click()
    }
   },true);
   addEventListener('beforeunload',e=>{if(!leaving&&dirty()){e.preventDefault();e.returnValue=true}});
-  addEventListener('pagehide',()=>engine.dispose(),{once:true})
+  addEventListener('pagehide',()=>{changes.dispose();engine.dispose()},{once:true})
  }
- (query.size?editor():library()).catch(e=>{
+ const editing=['new','id','template','dataset','run','result'].some(k=>query.has(k));
+ (editing?editor():library()).catch(e=>{
   status('');$('office-error').textContent=e.message;
   if(!engine)$('office-frame').hidden=true
  })

@@ -17,7 +17,7 @@ for(const [path,item] of Object.entries(lock.packages)){
   notices.push(readFileSync(join(path,file),'utf8'))
  }
 }
-const result=await build({entryPoints:['sheet.js'],outdir,bundle:true,write:false,minify:true,format:'esm',
+const result=await build({entryPoints:['sheet.js','doc.js'],outdir,bundle:true,write:false,minify:true,format:'esm',
  splitting:true,metafile:true,define:{'process.env.NODE_ENV':'"production"'},target:'es2022',legalComments:'inline'});
 if(Object.keys(result.metafile.inputs).some(path=>path.includes('@univerjs-pro/')))throw Error('Pro modules cannot be bundled.');
 rmSync(outdir,{recursive:true,force:true});mkdirSync(outdir,{recursive:true});

@@ -43,6 +43,7 @@ const resultUI=(()=>{
     ${scope.length?'<small class="sub">'+safe(scope.join(' · '))+'</small>':''}
     <div class="row"><button class="action" data-list>‹ 已存结果</button>
      <a class="action" href="/office.html?result=${encodeURIComponent(r.id)}">${icon('table')} 工作簿</a>
+     <a class="action" href="/office.html?kind=doc&amp;result=${encodeURIComponent(r.id)}">${icon('file')} 写入文档</a>
      ${links.length?`<button class="action" data-toggle>${r.include?'从报告移出':'加入实验报告'}${links.length>1?'（'+links.length+' 份）':''}</button>`:''}
      ${r.include&&links.length===1?`<a class="action" href="/archive.html?experiment=${encodeURIComponent(links[0])}#report">查看报告 ›</a>`:''}</div>
     <section class="stack dc-output"><h3 data-plot-title hidden>${safe(r.name)}</h3>

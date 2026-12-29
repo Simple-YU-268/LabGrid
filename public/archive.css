@@ -1,5 +1,6 @@
 #archive{padding-bottom:calc(94px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
 #archive a,body:has(#archive) #head a.brand{text-decoration:none;color:inherit}
+#archive a.btn.primary{color:var(--on-primary)}
 body:has(#archive) #head .brand img{border-radius:9px}
 #archive small,.file-line small{display:block;color:var(--muted);margin:5px 0;font-size:.85rem}
 .file-top{margin:24px 0 16px}

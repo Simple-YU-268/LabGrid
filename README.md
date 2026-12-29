@@ -4,9 +4,13 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.9.1 可编辑报告与文档模板
+
+从「实验报告」点「生成可编辑副本」，保留当时的实验笔记、执行记录与已纳入的分析摘要。可以在文末插入其他已存结果，原记录和统计快照保持不变。在「数据 → 表格与文档 → 文档」新建周报、计划，或套用自己的模板。[文档使用说明](docs/wiki/Records-and-Charts.md)
+
 ## 5.9.0 实验工作簿
 
-点「数据 → 工作簿」新建，或从数据表和已存结果打开副本。支持公式、多表、筛选、排序、条件格式和数据验证。点「分析」把整表或选区的当前值保存成独立数据集。工作簿支持版本恢复和回收站。手机仍可用原有的逐行录入。
+点「数据 → 表格与文档」新建，或从数据表和已存结果打开副本。支持公式、多表、筛选、排序、条件格式和数据验证。点「分析」把整表或选区的当前值保存成独立数据集。工作簿支持版本恢复和回收站。手机仍可用原有的逐行录入。
 
 [Univer 开源版](https://github.com/dream-num/univer) 由镜像在构建时打包，按需从本站加载。登录后可在 `/univer/licenses.txt` 查看第三方许可。此集成不含商业 Office 格式转换或实时协同服务。
 
@@ -167,7 +171,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.9.0-amd64.tar
+docker load -i fermentation-notes-5.9.1-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

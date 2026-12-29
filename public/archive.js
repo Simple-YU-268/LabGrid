@@ -161,7 +161,8 @@ function report(data){
  const images=files.filter(preview),fixed=groups.findIndex(s=>s.name==='固定结果');
  document.title=run.name+' · 实验报告';
  root.innerHTML=`<div class="panel file-upload export-box"><div class="row">
-  ${button('print','打印 / 存为 PDF','','btn primary')}${button('excel','Excel')}${button('markdown','Markdown')}${button('csv','字段 CSV')}${diagram?button('svg','流程图 SVG'):''}${button('bundle','报告与原件 ZIP')}</div>
+  <a class="btn primary" href="/office.html?kind=doc&amp;run=${encodeURIComponent(current)}">${icon('edit')} 生成可编辑副本</a>
+  ${button('print','打印 / 存为 PDF')}${button('excel','Excel')}${button('markdown','Markdown')}${button('csv','字段 CSV')}${diagram?button('svg','流程图 SVG'):''}${button('bundle','报告与原件 ZIP')}</div>
   <small>当前服务器快照，每轮取最新记录。ZIP 含报告、表格与所有未删除原件。模拟值会单独标注。</small>
   ${images.length?button('photos','在打印报告中加入照片（'+images.length+'）','','action'):''}</div>
   <article id="paper" class="panel"><p>实验报告　 /　${safe(run.project)}</p><h1>${safe(run.name)}</h1>

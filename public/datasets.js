@@ -83,7 +83,7 @@ const dataCenter=(()=>{
  }
  function index(){
   return `<div class="between dash-actions"><div><p class="sub">个人工作区 · ${list.filter(d=>!d.deleted).length} 个数据集</p><h1>实验数据中心</h1></div>
-   <div class="row"><a class="btn ghost" href="/office.html">${icon('table')} 工作簿</a>${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
+   <div class="row"><a class="btn ghost" href="/office.html">${icon('table')} 表格与文档</a>${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
    <div class="panel dc-source"><div><h2>${icon('chart')} 执行记录汇总</h2><p class="sub">每轮保留最新值</p></div>
     <div class="row"><select id="dc-filter" aria-label="按关联实验筛选">${runOptions()}</select>${button('source','查看汇总','tint')}</div></div>
    <section class="panel dc-box"><div class="between"><div class="row">${['数据集','回收站'].map((t,i)=>button('trashTab',t,trash===!!i?'tint':'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
