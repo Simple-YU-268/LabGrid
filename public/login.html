@@ -8,10 +8,11 @@
 <meta name="theme-color" content="#104b43"><link rel="stylesheet" href="/login.css">
 <title>发酵手记</title></head><body>
 <main><img src="/apple-touch-icon.png" width="68" height="68" alt="">
-<h1>发酵手记</h1><p>登录私人工作区</p>
+<h1>发酵手记</h1><p>登录你的工作区</p>
 <form method="post" action="/api/session" id="access">
-<input type="text" name="username" value="owner" autocomplete="username" hidden>
+<label>用户名<input type="text" name="username" value="owner" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
 <label>访问密码<input type="password" name="password" autocomplete="current-password" placeholder="输入服务器访问密码" required maxlength="256"></label>
 <button type="submit">进入工作区</button><div id="feedback" role="alert"></div>
 </form>
+<small>旧版账户请使用用户名 owner 和原访问密码。其他成员请向管理员获取账号。</small>
 <small>在 iPhone 上，使用 Safari 的共享菜单选择「添加到主屏幕」，启用「作为网页 App 打开」。</small></main><script src="/login.js"></script></body></html>

@@ -40,13 +40,14 @@ assert.notEqual(process.getuid(), 0, 'The application must not run as root');
 const origin = process.env.LAB_ORIGIN;
 const mode = process.argv[2];
 const timer = {id: 'smoke-persistence-0001', label: 'Smoke test', duration: 3600000};
+let scope='';
 const api = async (path, action, data, cookie = '') => {
   const result = await fetch(origin + path, {
     ...(action ? {
       method: 'POST',
       body: JSON.stringify(data),
-      headers: {origin, cookie, 'X-Lab-Action': action, 'Content-Type': 'application/json'}
-    } : {headers: {cookie}}),
+      headers: {origin, cookie, 'X-Lab-Scope':scope, 'X-Lab-Action': action, 'Content-Type': 'application/json'}
+    } : {headers: {cookie,'X-Lab-Scope':scope}}),
     signal: AbortSignal.timeout(5000)
   });
   assert.equal(result.status, 200, path);
@@ -55,6 +56,7 @@ const api = async (path, action, data, cookie = '') => {
 assert.equal((await api('/healthz')).ok, true);
 assert.equal((await fetch(origin + '/api/timers')).status, 401);
 const login = await api('/api/session', 'login', {password: process.env.LAB_PASSWORD});
+scope=(await login.json()).scope;
 const cookie = login.headers.get('set-cookie').split(';')[0];
 if (mode === 'create') {
   await api('/api/timers', 'timer', {action: 'start', ...timer}, cookie);

@@ -130,3 +130,12 @@ body:has(#lab-settings[open]){overflow:hidden}
    #head .brand svg{display:block;margin-left:0}
  }
 }
+.lab-locked body>*:not(#lab-session-lock){visibility:hidden!important}
+#lab-session-lock::backdrop{background:#edf4f2}
+#lab-session-lock p{margin:1em 0}
+.lab-member{padding:14px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.lab-member b,.lab-credential{overflow-wrap:anywhere}
+.lab-member .action{min-height:40px;padding:6px}
+.lab-credential{font:600 1.02rem/1.6 monospace;user-select:all;display:block;margin:12px 0}
+#lab-settings label.field{display:block;margin-bottom:14px}
+#lab-settings label.field input{width:100%;margin-top:5px}

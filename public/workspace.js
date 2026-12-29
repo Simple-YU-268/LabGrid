@@ -104,7 +104,7 @@ function unsafe(){
 async function call(suffix='',payload=null,leaving=false){
  const body=payload?plain(payload):null,ctrl=new AbortController(),tid=setTimeout(()=>ctrl.abort(),16000);
  try{
-   const r=await fetch('/api/workspace'+suffix,{cache:'no-store',signal:ctrl.signal,...(payload?{
+   const r=await labFetch('/api/workspace'+suffix,{cache:'no-store',signal:ctrl.signal,...(payload?{
       method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':'sync'},body,
       keepalive:leaving&&new Blob([body]).size<50000
    }:{})});
@@ -306,7 +306,7 @@ async function boot(opts){
      }
    }
    const migrate='lab-migrated:v1',prior=local(migrate);
-   if(!prior||prior===scope){
+   if(labAccount.username==='owner'&&(!prior||prior===scope)){
      local(migrate,scope);
      for(const k of keys){
        let v;try{v=JSON.parse(local(legacy[k]))}catch{}

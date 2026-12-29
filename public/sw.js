@@ -1,6 +1,6 @@
 'use strict';
 // Only an anonymous offline notice and icons enter CacheStorage.
-const cacheName='lab-public-v5.1.0',fallback='/offline.html';
+const cacheName='lab-public-v5.2.0',fallback='/offline.html';
 const shell=[fallback,'/icon-192.png','/login.css','/apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName);await cache.addAll(shell);

@@ -5,12 +5,12 @@ dock.id='tc-dock'; dock.hidden=true; dock.setAttribute('aria-label','全局计�
 document.getElementById('head').after(dock);
 pop.id='tc-pop';pop.setAttribute('aria-labelledby','tc-title');document.body.append(pop);
 const el=id=>document.getElementById('tc-'+id), origTitle=document.title, pad=n=>String(n).padStart(2,'0');
-const cache=(k,v)=>{try{if(v===undefined)return localStorage.getItem('lab-clock-'+k);
-  if(!v)localStorage.removeItem('lab-clock-'+k);else localStorage.setItem('lab-clock-'+k,v)}catch{}};
+const cache=(k,v)=>{try{if(v===undefined)return localStorage.getItem('lab-clock-'+labAccount.scope+':'+k);
+  if(!v)localStorage.removeItem('lab-clock-'+labAccount.scope+':'+k);else localStorage.setItem('lab-clock-'+labAccount.scope+':'+k,v)}catch{}};
 let needsRefresh=false;
 let rows=[],recent=[],pick=cache('pick'),mode='',writing=false,requestSeq=0,
     lastSync=0,reference=0,offline=false,initial=true,err='',activeStartId='',loading=false;
-let bus;try{bus=new BroadcastChannel('lab-timer-sync-v1');bus.onmessage=()=>{if(loading||writing)needsRefresh=true;else refresh()}}catch{}
+let bus;try{bus=new BroadcastChannel('lab-timer-sync-v1:'+labAccount.scope);bus.onmessage=()=>{if(loading||writing)needsRefresh=true;else refresh()}}catch{}
 const current=()=>rows.find(r=>r.id===pick)||rows[0];
 const now=()=>reference+(performance.now()-lastSync);
 const elapsed=r=>Math.max(0,(r.paused??r.ended??now())-r.started-r.paused_total);
@@ -154,7 +154,7 @@ async function transmit(change){
   const t=performance.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),31000);
   let ok=false,rerender=false;
   try{
-    const response=await fetch('/api/timers',{method:change?'POST':'GET',cache:'no-store',signal:controller.signal,
+    const response=await labFetch('/api/timers',{method:change?'POST':'GET',cache:'no-store',signal:controller.signal,
       ...(change?{headers:{'Content-Type':'application/json','X-Lab-Action':'timer'},body:JSON.stringify(change)}:{})});
     const data=await response.json();
     if(seq!==requestSeq)return;

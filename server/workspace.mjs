@@ -1,4 +1,4 @@
-import { acceptsJson, owner, reply, transaction } from './db.mjs';
+import { acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 
 const keys = ["guide", "draft", "templates", "trial"];
 const maxBytes = 8 * 1024 * 1024;
@@ -90,13 +90,13 @@ function joinParts(rows) {
   return rows.map(row => row.payload).join('');
 }
 
-export function readDoc(db, key) {
+export function readDoc(db, key, owner = legacyOwner) {
   if (!isKey(key)) throw Error('Unknown workspace document');
   const rows = db.prepare(latest).all(0, owner, key);
   return rows.length ? JSON.parse(joinParts(rows)) : null;
 }
 
-function read(db, scope, q) {
+function read(db, scope, q, owner) {
   if (q.has('history')) {
     const key = q.get('history');
     if (!isKey(key)) return fail('请选择有效的历史记录。');
@@ -140,7 +140,7 @@ function split(json) {
 }
 
 // Call only inside a write transaction after validating and sizing the document.
-function insertRevision(db, {key, version, mutation}, json) {
+function insertRevision(db, {key, version, mutation}, json, owner) {
   const next = version + 1;
   const chunks = split(json);
   const updated = Date.now();
@@ -163,10 +163,10 @@ function insertRevision(db, {key, version, mutation}, json) {
 
 export { keys, maxBytes, valid, insertRevision };
 
-function save(db, scope, data, json) {
+function save(db, scope, data, json, owner) {
   const {key, version, value, mutation} = data;
   const next = version + 1;
-  const updated = insertRevision(db, data, json);
+  const updated = insertRevision(db, data, json, owner);
   if (updated === null) {
     // Resolve concurrent writes and retries against the same locked snapshot.
     const rows = db.prepare(latest).all(0, owner, key);
@@ -183,13 +183,13 @@ function save(db, scope, data, json) {
   return reply({scope, key, version:next, updated, mutation, value});
 }
 
-export async function workspace(req, db) {
+export async function workspace(req, db, owner = legacyOwner) {
   try {
     const q = new URL(req.url).searchParams;
     const {scope} = db.prepare('SELECT scope FROM lab_workspace_meta WHERE owner=?').get(owner);
     const moved = () => fail('当前数据库已切换，请重新打开页面。',403);
     if (q.has('scope') && q.get('scope') !== scope) return moved();
-    if (req.method === 'GET') return transaction(db, false, () => read(db, scope, q));
+    if (req.method === 'GET') return transaction(db, false, () => read(db, scope, q, owner));
     if (req.method !== 'POST') return fail('不支持此方法。', 405);
     if (!acceptsJson(req, 'sync')) return fail('不接受该同步请求。', 403);
 
@@ -206,7 +206,7 @@ export async function workspace(req, db) {
     if (!valid(key, value)) return fail('记录结构不完整，请核对后重试。');
     const json = JSON.stringify(value);
     if (Buffer.byteLength(json) > maxBytes) return tooLarge();
-    return transaction(db, true, () => save(db, scope, data, json));
+    return transaction(db, true, () => save(db, scope, data, json, owner));
   } catch {
     return fail('同步暂时不可用，请稍后重试。', 503);
   }

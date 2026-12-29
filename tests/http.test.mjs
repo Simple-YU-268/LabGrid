@@ -11,17 +11,18 @@ async function instance(t){
  const password=randomBytes(24).toString('base64url'),origin='https://lab.example.org';
  const dir=mkdtempSync(join(tmpdir(),'lab-http-'));
  const options={filename:join(dir,'run.sqlite'),password,origin,autoTick:false};
- let lab,base,cookie='';
+ let lab,base,cookie='',scope='';
  async function start(){
   lab=createLab(options);
   await new Promise(done=>lab.server.listen(0,'127.0.0.1',done));
   base='http://127.0.0.1:'+lab.server.address().port;
  }
  await start();t.after(async()=>{await lab.close();rmSync(dir,{recursive:true,force:true})});
- const get=(path,priv=false,h={},method='GET')=>fetch(base+path,{method,headers:{...priv?{cookie}:{},...h}});
- const post=(route,action,body,addr=origin)=>fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json',origin:addr,cookie,'X-Lab-Action':action},body:JSON.stringify(body)});
+ const get=(path,priv=false,h={},method='GET')=>fetch(base+path,{method,headers:{...priv?{cookie,'X-Lab-Scope':scope}:{},...h}});
+ const post=(route,action,body,addr=origin)=>fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json',origin:addr,cookie,'X-Lab-Scope':scope,'X-Lab-Action':action},body:JSON.stringify(body)});
  async function login(){
    const r=await post('session','login',{password});assert.equal(r.status,200);
+   scope=(await r.json()).scope;
    const header=r.headers.get('set-cookie');assert.match(header,/HttpOnly.+Secure/);cookie=header.split(';')[0]
  }
  return {get,post,login,origin,async restart(){await lab.close();await start()}};

@@ -7,14 +7,14 @@ const standalone=()=>matchMedia('(display-mode: standalone)').matches||!!navigat
 const a=(act,t,cls='btn')=>`<button type="button" class="${cls}" data-lab="${act}">${t}</button>`;
 const row=(act,i,t,sub)=>`<button type="button" class="lab-choose" data-lab="${act}"><i>${icon(i)}</i><span><b>${t}</b><small>${sub}</small></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m9 6 6 6-6 6"/></svg></button>`;
 const nav=(key,label)=>a(key,label,'lab-tab'+(view===key?' on':''));
-const labels={home:'订阅与设备',cal:'订阅 iCal',push:'倒计时推送',install:'添加到主屏幕',restore:'导入原有数据',logout:'退出登录',disable:'撤销订阅',rotate:'更换订阅链接'};
+const labels={accounts:'账号与成员',home:'订阅与设备',cal:'订阅 iCal',push:'倒计时推送',install:'添加到主屏幕',restore:'导入原有数据',logout:'退出登录',disable:'撤销订阅',rotate:'更换订阅链接'};
 let view='',calendar,swiper=null,info,sub,selection,rows=[],now=()=>Date.now(),job=0,backup,busy=false,installPrompt;
 const supported='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 let workerError='';
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>{workerError='无法注册后台通知，请检查 HTTPS 和浏览器设置。'});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
 async function api(path,body,action=path){
- const r=await fetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':action},body:JSON.stringify(body)}:{})});
+ const r=await labFetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':action},body:JSON.stringify(body)}:{})});
  const value=await r.json().catch(()=>null);
  if(!r.ok||!value)throw Object.assign(Error(value?.error||'未能连接私人服务器，请检查网络。'),{status:r.status});
  return value
@@ -43,7 +43,8 @@ function overview(){
  ${row('push','bell','倒计时推送','关闭页面后，由私人服务器发送到期通知')}
  ${row('install','grid',standalone()?'网页 App 已安装':'添加到主屏幕','在 iPhone 上以独立窗口打开')}
  ${row('restore','up','导入原有数据','迁入旧版导出的 JSON 副本')}
- <div class="lab-footer"><span>私人工作区</span>${a('logout','退出登录','action')}</div>`)
+ ${row('accounts','user',labAccount.username==='owner'?'成员管理':'修改密码','当前账号 · '+safe(labAccount.username))}
+ <div class="lab-footer"><span>个人工作区</span>${a('logout','退出登录','action')}</div>`)
 }
 const check=(key,label,details,checked)=>`<label class="lab-option"><input type="checkbox" name="${key}" ${checked?'checked':''}><span><b>${label}</b><small>${details}</small></span></label>`;
 function showCalendar(){
@@ -100,15 +101,59 @@ async function open(key='home'){
    <div id="lab-preview"></div><p class="lab-hint">只替换文件中提供的项目，并保留历史版本。旧版副本不含正在运行的计时器、推送或订阅设置。</p>${a('home','返回','action')}`);return
  }
  if(['logout','disable','rotate'].includes(key)){
-   const x={logout:'本机将返回登录页。已开启的推送与日历订阅不会自动关闭。',disable:'旧链接立即失效，日历应用可能仍会保留已下载的事件。请在系统日历中移除订阅。',rotate:'旧链接立即失效，其他设备也需要重新订阅。'}[key];
+   const x={logout:'退出时会解绑能识别的本机推送。其他设备和日历订阅继续有效。共用设备请先确认本机推送已关闭。',disable:'旧链接立即失效，日历应用可能仍会保留已下载的事件。请在系统日历中移除订阅。',rotate:'旧链接立即失效，其他设备也需要重新订阅。'}[key];
    return shell(`<p class="lab-hint">${x}</p><div class="lab-inline">${a(key==='logout'?'home':'cal','取消')}${a('confirm-'+key,'确认'+labels[key],'btn primary')}</div>`)
  }
  shell('<p class="lab-desc">正在读取设置…</p>');
  try{
+   if(key==='accounts'){const data=await api('accounts');if(turn===job)showAccounts(data);return}
    if(key==='cal'){
      const c=await api('calendar');if(turn!==job)return;calendar=c;showCalendar()
    }else await loadPush(turn)
  }catch(e){if(turn===job)tell(e.message,true)}
+}
+function showAccounts(data){
+ const back=a('home','返回概览','action');
+ if(!data.admin){
+   shell(`<div class="lab-card">当前账号 · <b>${safe(data.username)}</b><p>修改成功后，所有设备都需要重新登录。</p></div>
+   <label class="field">当前密码<input type="password" autocomplete="current-password" id="member-old" maxlength="256"></label>
+   <label class="field">新密码<input type="password" autocomplete="new-password" id="member-new" maxlength="256" placeholder="至少 12 个字符"></label>
+   <label class="field">确认新密码<input type="password" autocomplete="new-password" id="member-repeat" maxlength="256"></label>
+   <div class="between">${back}${a('member-password','修改并重新登录','btn primary')}</div>`);
+   return
+ }
+ const command=(key,label,name)=>`<button type="button" class="action" data-lab="member-${key}" data-name="${safe(name)}">${label}</button>`;
+ shell(`<div class="lab-card"><b>管理员 · owner</b><p>每名成员拥有独立的实验记录、样品、计时器和日历。原有记录保留在此账号。</p></div>
+   <label class="field">新成员用户名<input id="member-name" autocapitalize="none" spellcheck="false" autocomplete="off" maxlength="32" placeholder="2–32 位英文字母、数字、点、短横线或下划线"></label>
+   ${a('member-create','创建账号并生成密码','btn primary lab-wide')}
+   <p class="lab-hint">成员 · ${data.members.length} 人</p>
+   ${data.members.map(m=>`<div class="lab-member"><span><b>${safe(m.username)}</b><small>${m.enabled?'已启用':'已停用'}</small></span>
+   <span>${command('reset','重置密码',m.username)} ${command(m.enabled?'disable':'enable',m.enabled?'停用':'启用',m.username)}</span></div>`).join('')}
+   <div class="lab-footer">${back}</div>`)
+}
+async function memberAction(action,b){
+ if(action==='password'){
+   if(!LabSync.snapshot().ready)throw Error('请先完成同步。');
+   const password=q('#member-new').value;
+   if(password!==q('#member-repeat').value)throw Error('两次输入的密码不一致。');
+   await api('accounts',{action,password,current:q('#member-old').value});
+   notifyLoginChange();location.replace('/');return
+ }
+ if(action==='copy'){
+   await navigator.clipboard.writeText(q('.lab-credential').textContent);
+   tell('密码已复制，请通过私密渠道交给该成员。');return
+ }
+ const username=action==='create'?q('#member-name').value.trim():b.dataset.name;
+ const confirm={reset:'重置密码',disable:'停用账号',enable:'重新启用'};
+ if(confirm[action]){
+   shell(`<b>${confirm[action]} · ${safe(username)}</b><p class="lab-hint">${action==='enable'?'成员可继续用原密码登录。':'成员会退出登录，日历链接和推送授权将被撤销，实验数据继续保留。'}</p>
+     <div class="between">${a('accounts','取消')}<button class="btn primary" data-lab="member-do-${action}" data-name="${safe(username)}">确认${confirm[action]}</button></div>`);return
+ }
+ const data=await api('accounts',{action:action.replace(/^do-/,''),username});
+ if(!data.generated)return open('accounts');
+ shell(`<div class="lab-card">用户名 · <b>${safe(data.username)}</b><code class="lab-credential">${safe(data.generated)}</code>${a('member-copy','复制密码')}</div>
+ <p class="lab-hint">此密码仅展示一次。请通过私密渠道交给该成员，提醒对方登录后修改密码。</p>
+ ${a('accounts','已保存，返回成员管理','btn primary lab-wide')}`)
 }
 async function saveCal(action){
  const opts={action,version:calendar.version};
@@ -166,6 +211,7 @@ document.addEventListener('click',async e=>{
  if(key==='single'){const r=chosen();if(r&&!r.paused&&when(r)>now())exportICS(r);else tell('此计时已结束或暂停。',true);return}
  waiting(true);
  try{
+   if(key.startsWith('member-'))return await memberAction(key.slice(7),b);
    if(key==='address'||key==='copy'){
      const val=key==='address'?location.origin+'/':calendar.url;
      try{await navigator.clipboard.writeText(val);tell('已复制，请妥善保管。')}
@@ -182,7 +228,12 @@ document.addEventListener('click',async e=>{
      await api('import',backup);location.reload()
    }else if(key==='confirm-logout'){
      if(!LabSync.snapshot().ready)throw Error('请先完成同步再退出。');
-     await api('session',{},'logout');location.replace('/')
+     let endpoint;
+     if(supported)try{
+       const registration=await navigator.serviceWorker.getRegistration();
+       endpoint=(await registration?.pushManager.getSubscription())?.endpoint;
+     }catch{}
+     await api('session',{endpoint},'logout');notifyLoginChange();location.replace('/')
    }
  }catch(e){if(key==='test'&&[404,410].includes(e.status)){info.subscribed=false;showPush()}tell(e.message||'操作未完成，请重试。',true)}
  finally{waiting(false)}

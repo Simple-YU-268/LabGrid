@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, chmodSync } from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import { dirname, join } from 'node:path';
 
-// All callers use the same private workspace. Authentication happens in the
-// HTTP server, never through a client-supplied owner or account header.
+// v5.1 documents retain the reserved owner identity after upgrade.
 export const owner = 'owner';
 
 export function openDatabase(filename) {
@@ -12,8 +12,10 @@ export function openDatabase(filename) {
   }
   const db = new DatabaseSync(filename);
   try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    prepareUpgrade(db,filename);
     db.exec(`
-      PRAGMA busy_timeout = 5000;
+
       PRAGMA foreign_keys = ON;
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
@@ -64,6 +66,7 @@ export function openDatabase(filename) {
       );
     `);
     db.prepare('INSERT OR IGNORE INTO lab_workspace_meta(owner,scope) VALUES(?,lower(hex(randomblob(32))))').run(owner);
+    installAccounts(db);
     return db;
   } catch (err) {
     db.close();
@@ -95,5 +98,57 @@ export function reply(body, status = 200) {
   return Response.json(body, {
     status,
     headers: { 'Cache-Control': 'private, no-store, max-age=0', Vary: 'Cookie' }
+  });
+}
+
+const exists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE name=? AND type='table'").get(name);
+
+// Snapshot the *existing* v5 database before any schema changes. Fail closed.
+function prepareUpgrade(db,filename){
+  if(!exists(db,'lab_workspace_meta')||exists(db,'lab_users')||filename===':memory:')return;
+  const folder=join(dirname(filename),'backups');
+  mkdirSync(folder,{recursive:true,mode:0o700});
+  const path=join(folder,'pre-users-'+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
+  db.prepare('VACUUM INTO ?').run(path);
+  chmodSync(path,0o600);
+  const check=new DatabaseSync(path,{readOnly:true});
+  try{
+    if(check.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('升级前备份校验失败');
+  }finally{check.close()}
+}
+
+function installAccounts(db){
+  if(exists(db,'lab_users'))return;
+  transaction(db,true,()=>{
+    if(exists(db,'lab_users'))return;
+    if(exists(db,'lab_sessions')){
+      // A former shared login must not silently become an administrator session.
+      db.exec("DELETE FROM lab_sessions; ALTER TABLE lab_sessions ADD COLUMN owner TEXT NOT NULL DEFAULT 'owner'");
+    }else db.exec("CREATE TABLE lab_sessions(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, owner TEXT NOT NULL DEFAULT 'owner')");
+    if(exists(db,'push_devices'))db.exec("ALTER TABLE push_devices ADD COLUMN owner TEXT NOT NULL DEFAULT 'owner'");
+    if(exists(db,'lab_calendar')){
+      db.exec(`DROP TRIGGER IF EXISTS calendar_documents;
+        DROP TRIGGER IF EXISTS calendar_timer_INSERT;
+        DROP TRIGGER IF EXISTS calendar_timer_UPDATE;
+        DROP TRIGGER IF EXISTS calendar_timer_DELETE;
+        ALTER TABLE lab_calendar RENAME TO calendar_v51;`);
+    }
+    db.exec(`CREATE TABLE lab_users(
+        id TEXT PRIMARY KEY NOT NULL, username TEXT UNIQUE NOT NULL,
+        salt TEXT, verifier BLOB, enabled INTEGER NOT NULL DEFAULT 1,
+        revision INTEGER NOT NULL DEFAULT 1,
+        CHECK(id='owner' OR (salt IS NOT NULL AND verifier IS NOT NULL)));
+      INSERT INTO lab_users(id,username) VALUES('owner','owner');
+      CREATE TABLE lab_calendar(
+        owner TEXT PRIMARY KEY NOT NULL, token TEXT UNIQUE, namespace TEXT,
+        includeTimers INTEGER NOT NULL DEFAULT 1, includeGuide INTEGER NOT NULL DEFAULT 0,
+        includeDraft INTEGER NOT NULL DEFAULT 0, showNames INTEGER NOT NULL DEFAULT 0,
+        generation INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1,
+        updated INTEGER NOT NULL DEFAULT 0);`);
+    if(exists(db,'calendar_v51'))db.exec(`INSERT INTO lab_calendar
+      SELECT 'owner',token,namespace,includeTimers,includeGuide,includeDraft,showNames,generation,revision,updated
+      FROM calendar_v51 WHERE id=1;
+      DROP TABLE calendar_v51;`);
+    db.exec("INSERT OR IGNORE INTO lab_calendar(owner) VALUES('owner')");
   });
 }

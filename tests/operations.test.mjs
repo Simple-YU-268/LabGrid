@@ -41,7 +41,7 @@ test('live SQLite backup to clean restore, session reset, subscription preserved
  const token=randomBytes(32).toString('base64url');
  let content;
  try{
-  original.db.prepare("INSERT INTO lab_sessions VALUES('unused',666)").run();
+  original.db.prepare("INSERT INTO lab_sessions(digest,expires) VALUES('unused',666)").run();
   original.db.prepare('UPDATE lab_calendar SET token=?').run(token);
   const action=run('backup',src);
   assert.equal(action.status,0,action.stderr.toString());

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { acceptsJson, owner, reply, transaction } from './db.mjs';
+import { acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 import { keys, maxBytes, valid, insertRevision } from './workspace.mjs';
 
 const bad = (error, status = 400) => reply({error}, status);
@@ -9,7 +9,7 @@ const conflict = new Error('version conflict');
 
 // A v4 export contains only document snapshots, not credentials, timers,
 // account settings, subscriptions or revision metadata.
-export async function importBackup(req, db) {
+export async function importBackup(req, db, owner = legacyOwner) {
   if (req.method !== 'POST') return bad('不支持此方法。', 405);
   if (!acceptsJson(req, 'import')) return bad('不接受该导入请求。', 403);
   const body = await req.json().catch(() => null);
@@ -41,7 +41,7 @@ export async function importBackup(req, db) {
       // Check only the versions actually being replaced. A stale version
       // throws so earlier inserts, pruning and calendar events all roll back.
       for (const item of pending) {
-        if (insertRevision(db, item, item.json) === null) throw conflict;
+        if (insertRevision(db, item, item.json, owner) === null) throw conflict;
       }
       return reply({ok:true, keys:pending.map(item => item.key)});
     });

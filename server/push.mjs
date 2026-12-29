@@ -1,6 +1,6 @@
 import { ECDH } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
-import { owner, reply, transaction } from './db.mjs';
+import { owner as legacyOwner, reply, transaction } from './db.mjs';
 
 const DAY = 86_400_000;
 const RETRIES = [15_000, 60_000, 300_000, 900_000];
@@ -39,7 +39,7 @@ function init(db) {
       id INTEGER PRIMARY KEY CHECK(id=1), publicKey TEXT NOT NULL, privateKey TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS push_devices (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT UNIQUE NOT NULL,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL DEFAULT 'owner', endpoint TEXT UNIQUE NOT NULL,
       p256dh TEXT NOT NULL, auth TEXT NOT NULL, registered INTEGER NOT NULL,
       expires INTEGER, tested INTEGER
     );
@@ -73,7 +73,7 @@ export function createPush(db, { origin, send = sendNotification }) {
   const https = vapidDetails.subject.startsWith('https://');
   let closed = false, running = null;
   const requests = new Set();
-  const count = () => db.prepare('SELECT count(*) AS n FROM push_devices').get().n;
+  const count = owner => db.prepare('SELECT count(*) AS n FROM push_devices WHERE owner=?').get(owner).n;
   const device = db.prepare('SELECT * FROM push_devices WHERE endpoint=?');
   const purge = db.prepare('DELETE FROM push_devices WHERE expires<=?');
   const remove = db.prepare('DELETE FROM push_devices WHERE id=? AND p256dh=? AND auth=?');
@@ -92,11 +92,13 @@ export function createPush(db, { origin, send = sendNotification }) {
     }
   }
 
-  function manage(action, endpoint, subscription) {
+  function manage(action, endpoint, subscription, owner) {
     const now = Date.now();
     purge.run(now);
-    const row = endpoint && device.get(endpoint);
-    const result = subscribed => reply({ ok: true, subscribed, publicKey, count: count() });
+    const found = endpoint && device.get(endpoint);
+    if (action==='subscribe' && found && found.owner!==owner) return fail('此推送地址已绑定其他账号，请重新订阅。',409);
+    const row = found?.owner===owner ? found : null;
+    const result = subscribed => reply({ ok: true, subscribed, publicKey, count: count(owner) });
     if (action === 'status') return result(Boolean(row));
     if (action === 'unsubscribe') {
       if (row) forget(row);
@@ -109,11 +111,11 @@ export function createPush(db, { origin, send = sendNotification }) {
       if (expirationTime !== null && (!Number.isSafeInteger(expirationTime) || expirationTime <= now)) {
         return fail('设备订阅已过期，请重新授权通知。');
       }
-      if (!row && count() >= 12) return fail('最多可订阅 12 台设备，请先在旧设备上关闭提醒。', 409);
-      db.prepare(`INSERT INTO push_devices(endpoint,p256dh,auth,registered,expires)
-        VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET
+      if (!row && count(owner) >= 12) return fail('最多可订阅 12 台设备，请先在旧设备上关闭提醒。', 409);
+      db.prepare(`INSERT INTO push_devices(owner,endpoint,p256dh,auth,registered,expires)
+        VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET
         p256dh=excluded.p256dh,auth=excluded.auth,expires=excluded.expires`)
-        .run(endpoint, keys.p256dh, keys.auth, now, expirationTime);
+        .run(owner, endpoint, keys.p256dh, keys.auth, now, expirationTime);
       return result(true);
     }
     if (!row) return fail('本设备尚未订阅，请先开启提醒。', 404);
@@ -122,10 +124,10 @@ export function createPush(db, { origin, send = sendNotification }) {
     return row; // Test request reserved. Network I/O happens after commit.
   }
 
-  async function route(req) {
+  async function route(req,owner) {
     if (req.method === 'GET') {
       purge.run(Date.now());
-      return reply({ publicKey, count: count() });
+      return reply({ publicKey, count: count(owner) });
     }
     if (req.method !== 'POST') return fail('不支持此方法。', 405);
     const data = await req.json().catch(() => null);
@@ -133,7 +135,7 @@ export function createPush(db, { origin, send = sendNotification }) {
     const { action, subscription } = data;
     const endpoint = action === 'subscribe' ? subscription?.endpoint : data.endpoint ?? subscription?.endpoint;
     if (!(action === 'status' && !endpoint) && !trusted(endpoint)) return fail('此设备的推送地址不受支持。');
-    const result = transaction(db, true, () => manage(action, endpoint, subscription));
+    const result = transaction(db, true, () => manage(action, endpoint, subscription, owner));
     if (result instanceof Response) return result;
     const err = await deliver(result, 'timer-test', true);
     if (err?.statusCode === 404 || err?.statusCode === 410) {
@@ -141,7 +143,7 @@ export function createPush(db, { origin, send = sendNotification }) {
       return fail('推送订阅已失效，请重新开启提醒。', 410);
     }
     if (err) return fail('推送服务未接受测试通知，请稍后再试。', 502);
-    return reply({ ok: true, subscribed: Boolean(device.get(endpoint)), publicKey, count: count() });
+    return reply({ ok: true, subscribed: device.get(endpoint)?.owner===owner, publicKey, count: count(owner) });
   }
 
   // Read the live timer on every attempt, including retries after a restart.
@@ -149,9 +151,9 @@ export function createPush(db, { origin, send = sendNotification }) {
   // newly enrolled device, or resend after an overdue timer is paused/resumed.
   const due = db.prepare(`SELECT d.*,t.id AS timer,
       t.started+t.duration+t.paused_total AS deadline
-    FROM lab_timers t CROSS JOIN push_devices d
+    FROM lab_timers t JOIN push_devices d ON t.owner=d.owner
     LEFT JOIN push_delivery p ON p.timer=t.id AND p.device=d.id
-    WHERE t.owner=? AND t.ended IS NULL AND t.paused IS NULL AND t.duration>0
+    WHERE t.ended IS NULL AND t.paused IS NULL AND t.duration>0
       AND deadline>=d.registered AND deadline BETWEEN ? AND ?
       AND (p.timer IS NULL OR p.next_at<=?)
     ORDER BY deadline,t.id,d.id LIMIT 8`);
@@ -169,7 +171,7 @@ export function createPush(db, { origin, send = sendNotification }) {
     clean.run();
     // BEGIN IMMEDIATE protects this claim across processes. A short lease
     // recovers interrupted sends. Stable tag + Topic coalesce ambiguous retries.
-    return due.all(owner, now - DAY, now, now).map(d => ({
+    return due.all(now - DAY, now, now).map(d => ({
       ...d, ...reserve.get(d.id, d.timer, now + 90_000)
     }));
   }
@@ -184,9 +186,9 @@ export function createPush(db, { origin, send = sendNotification }) {
   }
 
   return {
-    async handle(req) {
+    async handle(req,owner=legacyOwner) {
       if (closed) return fail('推送服务正在关闭。', 503);
-      const work = route(req);
+      const work = route(req,owner);
       requests.add(work);
       try { return await work; }
       catch { return fail('暂时无法管理设备提醒，请重试。', 503); }

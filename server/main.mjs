@@ -2,7 +2,8 @@ import {createServer} from 'node:http';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
-import {createHmac,randomBytes,timingSafeEqual,createHash} from 'node:crypto';
+import {accounts} from './accounts.mjs';
+import {createHmac,randomBytes} from 'node:crypto';
 import {openDatabase,reply,acceptsJson} from './db.mjs';
 import {createCalendar} from './calendar.mjs';
 import {workspace} from './workspace.mjs';
@@ -17,7 +18,7 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
   'X-Robots-Tag':'noindex, noarchive','Cache-Control':'no-store',
   'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; worker-src 'self'",
   'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
-const digest=s=>createHash('sha256').update(s).digest();
+
 const jsonError=(error,status=400)=>reply({error},status);
 const privatePages=new Set(['/','/index.html','/editor','/editor.html']);
 const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/login.css','/login.js','/login.html','/offline.html']);
@@ -26,10 +27,12 @@ for(const f of readdirSync(resolve(root,'public'))){
   const type=mime[extname(f)];
   if(type)staticFiles.set('/'+f,{type,data:readFileSync(resolve(root,'public',f))});
 }
-function asset(p) {
+function asset(p,session) {
   const a=staticFiles.get(p);
   if(!a)return new Response('Not found',{status:404});
-  return new Response(a.data,{headers:{'Content-Type':a.type,'Cache-Control':publicFiles.has(p)?'no-cache':'private,no-store'}})
+  // Both fields come from our restricted identifier alphabet, never a client-supplied display name.
+  const body=session&&a.type.startsWith('text/html')?a.data.toString().replace('<body>',`<body data-username="${session.username}" data-scope="${session.scope}">`):a.data;
+  return new Response(body,{headers:{'Content-Type':a.type,'Cache-Control':publicFiles.has(p)?'no-cache':'private,no-store'}})
 }
 function normalizeOrigin(value){
  const u=new URL(value);
@@ -47,13 +50,15 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
  const life=30*86400;
  const cookie=(v,seconds)=>`${cookieName}=${v}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}${secure?'; Secure':''}`;
  const stamp=token=>createHmac('sha256',password).update(token).digest('hex');
- db.exec('CREATE TABLE IF NOT EXISTS lab_sessions(digest TEXT PRIMARY KEY,expires INTEGER NOT NULL);');
+ const users=accounts(db,password);
  const attempts=new Map();
  function logged(req){
    const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];
    if(!token||!/^[A-Za-z0-9_-]{43}$/.test(token))return null;
    const hash=stamp(token);
-   return db.prepare('SELECT 1 FROM lab_sessions WHERE digest=? AND expires>?').get(hash,Date.now())?hash:null
+   return db.prepare(`SELECT s.digest,u.id,u.username,u.revision,m.scope FROM lab_sessions s
+     JOIN lab_users u ON u.id=s.owner JOIN lab_workspace_meta m ON m.owner=s.owner
+     WHERE s.digest=? AND s.expires>? AND u.enabled=1`).get(hash,Date.now())
  }
  async function handle(req,ip){
    const url=new URL(req.url),p=url.pathname,method=req.method;
@@ -66,34 +71,64 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
       return jsonError('请从本站页面提交，检查 LAB_ORIGIN 配置。',403);
    if(p==='/api/session'&&method==='POST'&&acceptsJson(req,'login')){
      const now=Date.now();
-     const prev=attempts.get(ip),entry=prev?.expires>now?prev:{expires:now+600000,count:0};
-     if(entry.count>=10)return jsonError('尝试次数过多，请十分钟后重试。',429);
      const obj=await req.json().catch(()=>null);
-     if(typeof obj?.password!=='string'||!timingSafeEqual(digest(obj.password),digest(password))){
-       entry.count++;attempts.set(ip,entry);return jsonError('访问密码不正确。',401);
+     // A reverse proxy can put the whole team behind the same address.
+     const name=typeof obj?.username==='string'?obj.username.trim().toLowerCase().slice(0,32):'owner';
+     const key=ip+'|'+name;
+     const bucket=id=>{
+       const prev=attempts.get(id);
+       if(prev?.expires>now)return prev;
+       const entry={expires:now+600000,count:0};
+       attempts.set(id,entry);
+       return entry;
+     };
+     const network=bucket(ip);
+     if(network.count>=100)return jsonError('尝试次数过多，请十分钟后重试。',429);
+     const entry=bucket(key);
+     if(entry.count>=10)return jsonError('尝试次数过多，请十分钟后重试。',429);
+     entry.count++;network.count++;
+     const actor=await users.authenticate(obj);
+     if(actor===users.busy){
+       entry.count--;network.count--;
+       if(!entry.count&&attempts.get(key)===entry)attempts.delete(key);
+       return jsonError('登录请求较多，请稍后重试。',429);
      }
-     attempts.delete(ip);
+     if(!actor||!users.active(actor))return jsonError('用户名或访问密码不正确。',401);
+     network.count--;
+     attempts.delete(key);
      const token=randomBytes(32).toString('base64url');
      db.prepare('DELETE FROM lab_sessions WHERE expires<=?').run(now);
-     db.prepare('INSERT INTO lab_sessions VALUES(?,?)').run(stamp(token),now+life*1000);
-     return Response.json({ok:true},{headers:{'Set-Cookie':cookie(token,life)}})
+     const previous=logged(req);
+     if(previous)db.prepare('DELETE FROM lab_sessions WHERE digest=?').run(previous.digest);
+     db.prepare('INSERT INTO lab_sessions(digest,expires,owner) VALUES(?,?,?)').run(stamp(token),now+life*1000,actor.id);
+     const {scope}=db.prepare('SELECT scope FROM lab_workspace_meta WHERE owner=?').get(actor.id);
+     return Response.json({ok:true,username:actor.username,scope},{headers:{'Set-Cookie':cookie(token,life)}})
    }
    const session=logged(req);
    if(!session){
      if(privatePages.has(p)&&method!=='POST')return asset('/login.html');
      return jsonError('登录已过期，请重新登录。',401)
    }
+   if(p.startsWith('/api/')&&req.headers.get('x-lab-scope')!==session.scope){
+     const changed=jsonError('登录账号或工作区已变化，请重新打开页面。',403);
+     changed.headers.set('X-Lab-Session','changed');return changed
+   }
+   if(p==='/api/accounts')return users.manage(req,session);
    if(method==='POST'&&p==='/api/session'&&acceptsJson(req,'logout')){
-     db.prepare('DELETE FROM lab_sessions WHERE digest=?').run(session);
+     const body=await req.json().catch(()=>null);
+     if(typeof body?.endpoint==='string'){
+       db.prepare('DELETE FROM push_devices WHERE owner=? AND endpoint=?').run(session.id,body.endpoint);
+     }
+     db.prepare('DELETE FROM lab_sessions WHERE digest=?').run(session.digest);
      return Response.json({ok:true},{headers:{'Set-Cookie':cookie('',0)}})
    }
-   if(p==='/api/workspace')return workspace(req,db);
-   if(p==='/api/timers')return timers(req,db);
-   if(p==='/api/calendar')return cal.manage(req);
-   if(p==='/api/push')return push.handle(req);
-   if(p==='/api/import'&&method==='POST')return importBackup(req,db);
+   if(p==='/api/workspace')return workspace(req,db,session.id);
+   if(p==='/api/timers')return timers(req,db,session.id);
+   if(p==='/api/calendar')return cal.manage(req,session.id);
+   if(p==='/api/push')return push.handle(req,session.id);
+   if(p==='/api/import'&&method==='POST')return importBackup(req,db,session.id);
    if(method==='POST')return jsonError('不存在此操作',404);
-   return asset(p==='/'?'/index.html':p==='/editor'?'/editor.html':p)
+   return asset(p==='/'?'/index.html':p==='/editor'?'/editor.html':p,session)
  }
  const server=createServer({maxHeaderSize:16384,requestTimeout:30000,headersTimeout:15000},async (input,out)=>{
    try{

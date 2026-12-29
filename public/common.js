@@ -74,3 +74,28 @@ const modalGuard=(()=>{
    form.scrollTop=0;
  }};
 })();
+
+// Bind every API call to the workspace that rendered this page, even after another tab logs in.
+const labAccount=Object.freeze({username:document.body.dataset.username,scope:document.body.dataset.scope});
+function notifyLoginChange(){
+  try{localStorage.setItem('lab-auth-event',crypto.randomUUID())}catch{}
+}
+function lockSession(){
+  if(document.getElementById('lab-session-lock'))return;
+  document.documentElement.classList.add('lab-locked');
+  const dialog=document.createElement('dialog');
+  dialog.id='lab-session-lock';
+  dialog.innerHTML='<h2>登录状态已变化</h2><p>为保护记录，此页面已锁定。请重新打开工作区。</p><a class="btn primary" href="/">重新打开</a>';
+  dialog.addEventListener('cancel',e=>e.preventDefault());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+addEventListener('storage',e=>{if(e.key==='lab-auth-event')lockSession()});
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+async function labFetch(path,options={}){
+  const headers=new Headers(options.headers);
+  headers.set('X-Lab-Scope',labAccount.scope);
+  const r=await fetch(path,{...options,headers});
+  if(r.status===401||r.status===403&&r.headers.get('X-Lab-Session')==='changed')lockSession();
+  return r;
+}
