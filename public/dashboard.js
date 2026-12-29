@@ -69,6 +69,7 @@ function card(x){
     <div class="run-progress"><progress value="${done}" max="${total}"></progress><small>${tasks.length?'流程':'批次'} ${done}/${total}</small></div>
     <p class="run-next">${x.state!=='active'?'只读 · 可在管理菜单恢复':next?`${label(next.start)} ${time(next.start)}　${safe(next.title)}`:'暂无待办 · 打开实验设置排期'}</p>
     ${x.pending&&x.state==='active'?`<a class="dash-pending" href="/editor.html?experiment=${x.id}">${icon('flag')} ${x.pending} 项条件待判定 ›</a>`:''}
+    <div class="row archive-links"><a href="/archive.html?experiment=${x.id}#files">${icon('up')} 图片与附件</a><a href="/archive.html?experiment=${x.id}#report">${icon('book')} 实验报告</a></div>
     <div class="run-foot"><a href="${link(x)}">${icon('flow')} 引导</a><a href="/editor.html?experiment=${x.id}">流程</a>
     <a href="${link(x,'samples')}">样品 ${x.samples}</a><a href="${link(x,'log')}">日志 ${x.notes}</a></div>`}
   </article>`
@@ -109,7 +110,7 @@ function catalog(){
   const matches=runs.filter(x=>(!project||x.project===project)&&
     (filter==='trash'?x.deleted:!x.deleted&&(filter==='all'||x.state===filter))&&
     [x.name,x.record,x.project,x.tag,x.assignee].some(v=>v?.toLowerCase().includes(query.toLowerCase())));
-  return `<div class="between page-title"><h1>我的实验</h1>${btn('new','新建实验','plus','btn primary')}</div>
+  return `<div class="between page-title"><h1>我的实验</h1><div class="row"><a class="btn" href="/archive.html#trash">${icon('trash')} 回收站</a>${btn('new','新建实验','plus','btn primary')}</div></div>
     <div class="row filters"><input type="search" id="query" placeholder="搜索名称、批次、标签或负责人" aria-label="搜索实验" value="${safe(query)}">
     ${projectPicker()}<select id="state" aria-label="实验状态">${options([['all','全部状态'],...Object.entries(states)],filter)}</select></div>
     <div id="run-list">${matches.length?Array.from(new Set(matches.map(x=>x.project))).map(p=>`<section class="dash-group">${head(safe(p),`<span class="sub">${matches.filter(x=>x.project===p).length} 个实验</span>`)}${cards(matches.filter(x=>x.project===p))}</section>`).join(''):empty('没有匹配的实验')}</div>`

@@ -13,7 +13,7 @@ export const findRun=(db,account,id)=>db.prepare('SELECT * FROM lab_experiments 
 const writable=e=>e&&!e.deleted&&e.state==='active';
 
 
-function summary(db,e){
+export function summary(db,e){
   const {account,...row}=e;
   if(e.deleted)return row;
   const guide=readDoc(db,'guide',e.id);

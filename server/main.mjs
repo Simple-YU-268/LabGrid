@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import {archive,uploadCap} from './archive.mjs';
 import {experiments,findRun} from './experiments.mjs';
 import {accounts} from './accounts.mjs';
 import {createHmac,randomBytes} from 'node:crypto';
@@ -21,7 +22,7 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
   'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 
 const jsonError=(error,status=400)=>reply({error},status);
-const privatePages=new Set(['/','/dashboard.html','/index.html','/editor','/editor.html']);
+const privatePages=new Set(['/','/dashboard.html','/archive.html','/index.html','/editor','/editor.html']);
 const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/login.css','/login.js','/login.html','/offline.html']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
@@ -67,8 +68,10 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
    if(p.startsWith('/cal/')&&method!=='POST')return cal.feed(p,req.headers);
    if(p==='/healthz'&&method==='GET')return reply({ok:db.prepare('SELECT 1 n').get().n===1});
    if(method!=='POST'&&publicFiles.has(p))return asset(p);
+   const upload=p==='/api/attachments'&&req.headers.get('x-lab-action')==='upload'&&
+     req.headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data;');
    if(method==='POST'&&(req.headers.get('origin')!==origin||req.headers.get('sec-fetch-site')==='cross-site'||
-       !req.headers.get('x-lab-action')||!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')))
+       !req.headers.get('x-lab-action')||(!upload&&!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))))
       return jsonError('请从本站页面提交，检查 LAB_ORIGIN 配置。',403);
    if(p==='/api/session'&&method==='POST'&&acceptsJson(req,'login')){
      const now=Date.now();
@@ -123,6 +126,7 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
      db.prepare('DELETE FROM lab_sessions WHERE digest=?').run(session.digest);
      return Response.json({ok:true},{headers:{'Set-Cookie':cookie('',0)}})
    }
+   if(['/api/attachments','/api/report','/api/recycle'].includes(p))return archive(req,db,session);
    if(p==='/api/experiments')return experiments(req,db,session);
    if(['/api/workspace','/api/import','/api/timers'].includes(p)){
      const id=req.headers.get('x-lab-experiment')??session.id;
@@ -143,7 +147,14 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
      const url=new URL(input.url,origin);
      if(url.origin!==origin||!input.url.startsWith('/')||input.url.startsWith('//')){out.writeHead(400,common);out.end();return}
      const method=input.method==='HEAD'?'GET':input.method;
-     const cap=url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:url.pathname==='/api/experiments'?256*1024:49152;
+     const uploading=url.pathname==='/api/attachments'&&input.headers['x-lab-action']==='upload';
+     if(method==='POST'&&uploading){
+       const actor=logged({headers:new Headers(input.headers)});
+       if(!actor||input.headers.origin!==origin||actor.scope!==input.headers['x-lab-scope']){
+         out.writeHead(actor?403:401,{...common,'Connection':'close'});out.end();return;
+       }
+     }
+     const cap=uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:url.pathname==='/api/experiments'?256*1024:49152;
      let body;
      if(method==='POST'){
        let n=0;const chunks=[];

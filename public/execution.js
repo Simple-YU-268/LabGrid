@@ -48,7 +48,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <section class="panel dash-box">${head('实验入口',guides.length?btn('note','快速日志','plus','action',selected?`data-id="${selected}"`:''):'')}
     ${runs.map(x=>`<div class="exec-links"><b>${safe(x.name)}</b>
      <div class="row"><a href="${link(x,'studio')}">${x.pending?'判定条件 ('+x.pending+')':'编辑流程'}</a>
-     <a href="${link(x)}">批次引导</a>${btn('records','历史版本','','action',`data-id="${x.id}"`)}</div></div>`).join('')}</section>
+     <a href="${link(x)}">批次引导</a><a href="/archive.html?experiment=${x.id}#files">附件</a><a href="/archive.html?experiment=${x.id}#report">报告</a>${btn('records','历史版本','','action',`data-id="${x.id}"`)}</div></div>`).join('')}</section>
    </aside></div>`
  }
  $('board').addEventListener('change',e=>{
@@ -90,6 +90,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    ${changed?'<p class="amber">表单有变更，仅带入兼容字段。原值保留在历史版本中。</p>':''}
    ${fields.some(f=>f.required)?'<small>* 完成时必填，可先保存草稿。</small>':''}
    ${fields.map((f,n)=>control(f,prefill(f),n)).join('')}
+   <button id="exec-files" type="button" class="btn">${icon('up')} 本轮图片与附件</button>
    <label class="field">现场备注<textarea data-formula name="note" maxlength="2000" rows="2">${safe(prior?.note)}</textarea></label>
    <label class="flex"><input type="checkbox" name="flagged" ${i.flagged?'checked':''}>标记异常</label>
    <label class="field">任务处理<select name="status">${options([['done','完成'],['open','待完成 · 暂存或延期'],['skip','跳过']],i.done?i.status:'done')}</select></label>
@@ -112,6 +113,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    $('reason-wrap').hidden=!(i.done||status.value==='skip');
    form.elements.reason.required=!$('reason-wrap').hidden;
   }
+  $('exec-files').onclick=()=>LabFiles.inline(x,i);
   status.onchange=update;update();initial=fingerprint();
   form.onclick=e=>{
    const b=e.target.closest('button');if(!b)return;

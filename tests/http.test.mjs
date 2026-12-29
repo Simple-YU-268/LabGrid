@@ -40,7 +40,7 @@ test('HTTP authentication, isolation, standalone manifest, icons, no third-party
  }
  assert.equal((await get('/sw.js')).status,200);
  await login();
- for(const path of ['/','/editor.html','/index.html','/editor']){
+ for(const path of ['/','/editor.html','/index.html','/editor','/archive.html']){
   const raw=await (await get(path,true)).text();
   assert.match(raw,/webapp.webmanifest/);assert.match(raw,/apple-touch-icon/);
   assert.ok(!raw.includes('https://'));

@@ -77,6 +77,13 @@ export function openDatabase(filename) {
       snapshot TEXT NOT NULL, UNIQUE(experiment,task,version)
     );
     CREATE INDEX IF NOT EXISTS execution_log ON lab_execution(experiment,id);`);
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_attachments(
+      id TEXT PRIMARY KEY NOT NULL, experiment TEXT NOT NULL REFERENCES lab_experiments(id),
+      task TEXT NOT NULL, title TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL,
+      bytes INTEGER NOT NULL, digest TEXT NOT NULL, caption TEXT NOT NULL, created INTEGER NOT NULL,
+      actor TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, deleted INTEGER, data BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS attachment_list ON lab_attachments(experiment,deleted,created);`);
     return db;
   } catch (err) {
     db.close();
@@ -115,10 +122,12 @@ const exists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE name=? A
 
 // Snapshot the *existing* v5 database before any schema changes. Fail closed.
 function prepareUpgrade(db,filename){
-  if(!exists(db,'lab_workspace_meta')||(exists(db,'lab_experiments')&&exists(db,'lab_execution'))||filename===':memory:')return;
+  if(!exists(db,'lab_workspace_meta')||(exists(db,'lab_experiments')&&exists(db,'lab_execution')&&exists(db,'lab_attachments'))||filename===':memory:')return;
   const folder=join(dirname(filename),'backups');
   mkdirSync(folder,{recursive:true,mode:0o700});
-  const path=join(folder,(exists(db,'lab_experiments')?'pre-5.5-':exists(db,'lab_users')?'pre-experiments-':'pre-users-')+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
+  const prefix=!exists(db,'lab_users')?'pre-users-':!exists(db,'lab_experiments')?'pre-experiments-':
+    !exists(db,'lab_execution')?'pre-5.5-':'pre-5.5.1-';
+  const path=join(folder,prefix+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
   db.prepare('VACUUM INTO ?').run(path);
   chmodSync(path,0o600);
   const check=new DatabaseSync(path,{readOnly:true});

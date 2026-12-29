@@ -9,7 +9,7 @@
 | 执行工作台 | 切换实验，查看待办和计时，按轮次填写、延期、跳过或标记异常 |
 | 结构化记录 | 在步骤设置中添加数值、短文本、长文本、单选、多选、勾选、日期时间和表格 |
 | 历史版本 | 执行记录逐次留存，支持查看差异、带原因恢复，文档保留最近 12 版 |
-| 统一日历 | 七日时间轴， 月、周、日视图，按项目、实验和任务状态筛选，标记重叠时段 |
+| 统一日历 | 七日时间轴，月、周、日视图，按项目、实验和任务状态筛选，标记重叠时段 |
 | 可视化编辑器 | 依赖图、条件分支、并行任务、多项汇合、调整预览和独立试运行 |
 | 记录与样品 | 分组登记、复核、关联日志、CSV 导出、化学式快捷输入 |
 | 全局计时 | 放大显示、暂停与恢复，通过服务器时间戳跨设备同步 |
@@ -17,6 +17,14 @@
 | 数据管理 | 管理员和成员登录、SQLite、版本历史、旧版 JSON 导入、备份恢复 |
 
 演示模板只展示批次管理。请把私人课题的模板和数据导入自己的实例。公开仓库和镜像中都不应存放个人工作区副本。
+
+## 升级到 5.5.1
+
+从 5.5.0 升级时，先把 SQLite 完整备份保存到数据卷外，沿用原 `.env`、Compose 项目名和 `labdata` 卷。首次启动会检查并另存旧库快照，然后新增附件表。[镜像更新、备份与回退说明](docs/deployment.md#升级到-551)
+
+- 在「执行 → 填写记录 → 本轮图片与附件」拍照或选择文件。上传独立于表单保存，取消填写不移除已上传的附件。也可在「实验 → 图片与附件」按实验或步骤管理原件。
+- 从「实验 → 实验报告」查看已同步数据，打印或另存为 PDF，下载 Excel、Markdown、字段 CSV、流程图 SVG 或包含原件的 ZIP。
+- 「实验 → 回收站」可恢复本账号移除的实验和附件。系统不自动清空。仅在手动输入完整文件名并确认后，才会彻底删除单个已移除附件。
 
 ## 升级到 5.5.0
 
@@ -63,7 +71,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.5.0-amd64.tar
+docker load -i fermentation-notes-5.5.1-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```
@@ -96,7 +104,7 @@ docker build -t fermentation-notes:check .
 bash scripts/smoke-docker.sh fermentation-notes:check
 ```
 
-本地开发使用 Node.js 24.12+。测试使用临时数据库及模拟设备。容器测试单独创建并清理测试卷，验证健康状态、非 root 运行、身份验证和跨重建的计时数据。
+本地开发使用 Node.js 24.12+。测试使用临时数据库及模拟设备。容器测试单独创建并清理测试卷，验证健康状态、非 root 运行、身份验证和容器重建后的计时、执行记录、报告清单与附件原件。
 
 - Pull Request 和主分支推送运行测试与 Compose 检查。通过后，主分支自动构建 Linux amd64 和 arm64 镜像并向 GHCR 发布 `latest` 及提交标签。包版本号变更时同时发布对应版本镜像。单独推送版本标签不会覆盖 `latest`。
 - GitHub 仓库和 GHCR 包分别管理访问权限。首次发布后请检查 [GitHub Packages 可见性](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。私有镜像需要先登录或改用源码构建。

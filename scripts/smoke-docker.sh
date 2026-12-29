@@ -72,12 +72,21 @@ if (mode === 'create') {
   await api('/api/workspace','sync',{key:'draft',value,scope,version:0,mutation:crypto.randomUUID()},cookie);
   await api('/api/experiments','experiments',{id:'owner',action:'record',version:1,draftVersion:1,
     key:JSON.stringify(['test','peer',0]),status:'done',note:'QA',flagged:false,values:{v:'record saved'}},cookie);
+  const form=new FormData();
+  form.set('version','2');form.set('draftVersion','1');form.set('task',JSON.stringify(['test','peer',0]));
+  form.set('file',new File(['sample,1'],'test.csv'));
+  const upload=await fetch(origin+'/api/attachments',{method:'POST',headers:{origin,cookie,'X-Lab-Scope':scope,'X-Lab-Action':'upload'},body:form});
+  assert.equal(upload.status,200);
   const {id}=await (await api('/api/experiments','experiments',{action:'create',name:'Parallel'},cookie)).json();
   await api('/api/timers?all=1','timer',{action:'start',...timer,id:'smoke-persistence-0002',experiment:id},cookie);
   await api('/api/timers', 'timer', {action: 'start', ...timer}, cookie);
 } else {
   assert.equal(mode, 'verify');
 }
+const report=await (await api('/api/report',null,null,cookie)).json();
+assert.equal(report.files.length,1);
+assert.equal(report.files[0].task,report.records[0].task);
+assert.equal(await (await api('/api/attachments?file='+report.files[0].id,null,null,cookie)).text(),'sample,1');
 const all=await (await api('/api/timers?all=1',null,null,cookie)).json();
 assert.equal(all.list.length,2);
 assert.equal(new Set(all.list.map(t=>t.experiment)).size,2);
@@ -106,4 +115,4 @@ docker rm "$container" >/dev/null
 container=
 start_container
 check_timer verify
-echo "Passed: health, non-root runtime, authentication, workflow branches, structured records, version history, parallel experiments and timers persisted across container replacement."
+echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, parallel experiments and timers persisted across container replacement."

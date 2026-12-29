@@ -226,7 +226,7 @@ function home(){
   <div class="between"><b>${names[k]}</b><div class="flex">${s.conflict?act('compare:'+k,'对比版本','btn primary'):s.version?act('history:'+k,'历史版本','action'):''}</div></div>
   <p class="ws-sub">${describe(k,s.value)}</p><div class="fine">${s.conflict?'等待选择':s.problem?safe(s.problem):s.dirty?'等待上传':s.version?'服务器版本 '+s.version:'暂无服务器版本'}</div>
   </div>`}).join('')}
-  <p class="ws-sub">使用同一工作区的设备自动同步。每类数据保留最近 12 个版本，样品和批次一起保存。JSON 副本不含执行记录、计时器与历史，完整备份请使用 SQLite。</p>
+  <p class="ws-sub">使用同一工作区的设备自动同步。每类数据保留最近 12 个版本，样品和批次一起保存。JSON 副本不含附件、执行记录、计时器与历史，完整备份请使用 SQLite。</p>
   <div class="between ws-footer">${act('backup','导出当前副本','action')}${readOnly?'':'<button type="button" class="action" data-lab="restore">导入原有数据</button>'}${act('close','完成','btn primary')}</div>`;
  for(const b of panel.querySelectorAll('.ws-close'))b.setAttribute('aria-label','关闭服务器同步');
 }

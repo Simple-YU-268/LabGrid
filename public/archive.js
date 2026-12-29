@@ -1,0 +1,233 @@
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),root=$('archive-content'),choose=$('choose-run'),pop=$('file-pop');
+const {api,blob,save,size,preview,picker,upload}=LabFiles;
+const {stamp,sections,csv,markdown,spreadsheet,archive,filePath}=LabExport;
+const tell=t=>$('archive-status').textContent=t;
+const button=(key,label,i='',cls='btn')=>`<button type="button" data-file-action="${key}" data-index="${i}" class="${cls}">${label}</button>`;
+const option=(v,title)=>`<option value="${safe(v)}">${safe(title)}</option>`;
+const blank=t=>`<p class="file-empty">${t}</p>`;
+const view=()=>['#trash','#report'].includes(location.hash)?location.hash.slice(1):'files';
+let diagram,current=experimentId,generation=0,run,files=[],groups,experiments=[],busy=false,observer;
+const urls=new Set();
+function objectURL(data){
+ const url=URL.createObjectURL(data);urls.add(url);return url
+}
+function clear(){
+ observer?.disconnect();
+ for(const url of urls)URL.revokeObjectURL(url);
+ urls.clear()
+}
+function lock(on){
+ busy=on;choose.disabled=on;
+ root.inert=on;
+ document.querySelector('.file-tabs').inert=on;
+}
+async function operate(job){
+ if(busy)return;
+ const original=location.hash;
+ lock(true);tell('');
+ try{await job()}catch(e){tell(e.message||'操作失败，请刷新后重试。')}
+ finally{lock(false);if(original!==location.hash)load()}
+}
+function fileCard(f,i){
+ const thumb=preview(f)?`<button class="file-thumb" data-file-action="preview" data-index="${i}" aria-label="预览 ${safe(f.name)}"><img data-thumb="${i}" alt="加载预览"></button>`:
+  `<div class="file-thumb">${icon('note')}${safe(f.name.split('.').at(-1).toUpperCase())}</div>`;
+ return `<article class="panel file-card">${thumb}<div><h3>${safe(f.name)}</h3><small>${size(f.bytes)} · ${stamp(f.created)} · ${safe(f.actor)}</small>
+   <p>${safe(f.caption)}</p><span class="tag">${safe(f.title||'整个实验')}</span>
+   <div class="row">${button('download','下载',i,'action')}${run.state==='active'?button('caption','编辑说明',i,'action')+button('trash','移入回收站',i,'action danger'):''}</div></div></article>`
+}
+function gallery(){
+ clear();
+ const filter=$('file-filter').value,query=$('file-search').value.trim().toLowerCase();
+ const visible=files.map((f,i)=>({f,i})).filter(({f})=>(filter==='*'||f.task===filter)&&[f.name,f.title,f.caption].some(t=>t.toLowerCase().includes(query)));
+ $('file-grid').innerHTML=visible.map(({f,i})=>fileCard(f,i)).join('')||blank(files.length?'没有匹配的附件':'尚未添加图片或附件');
+ const hydrate=async node=>{
+  const f=files[node.dataset.thumb];if(!f||!node.isConnected)return;
+  try{
+   const data=await blob(f);
+   if(!node.isConnected)return;
+   node.onerror=()=>node.alt='无法预览，请下载原件';
+   node.src=objectURL(data);node.alt=f.name
+  }catch{node.alt='加载失败，请刷新'}
+ };
+ if(window.IntersectionObserver)observer=new IntersectionObserver(entries=>{
+  for(const e of entries)if(e.isIntersecting){observer.unobserve(e.target);hydrate(e.target)}
+ });
+ root.querySelectorAll('[data-thumb]').forEach(n=>observer?observer.observe(n):hydrate(n));
+}
+function filePage(result){
+ files=result.files;
+ const steps=run.items.filter(i=>i.step).map(i=>[i.key,i.title]);
+ const options=new Map([['','整个实验'],...steps]);
+ const filters=new Map([...files.map(f=>[f.task,f.title]),...options]);
+ root.innerHTML=`<section class="panel file-upload">
+  <div class="between"><h2>${files.length} 个附件</h2><small>已用 ${size(result.used)} / ${size(result.quota)}，含回收站</small></div>
+  ${run.state==='active'?`<div class="upload-fields">
+   <label class="field">关联位置<select id="file-task">${[...options].map(([v,t])=>option(v,t)).join('')}</select></label>
+   <label class="field">说明<input id="file-caption" maxlength="500" placeholder="可选，应用于本次选择的文件"></label></div>
+   <div class="between">${picker()}<small>选择后立即上传 · 支持多选 · 每个文件 ≤ 12 MiB</small></div>
+   <small>JPG、PNG、GIF、WebP、HEIC、TIFF、PDF、CSV、XLSX 和 TXT。保留原件及照片元数据。</small>`:
+    '<p class="sub">只读实验，恢复进行后可管理附件。</p>'}
+  </section><div class="between file-filters"><input type="search" id="file-search" aria-label="查找附件" placeholder="搜索文件名、说明或步骤">
+  <select id="file-filter" aria-label="按位置筛选">${option('*','全部位置')}${[...filters].map(([v,t])=>option(v,t)).join('')}</select></div>
+  <div id="file-grid"></div>`;
+ $('file-filter').onchange=gallery;$('file-search').oninput=gallery;gallery()
+}
+function bin(result){
+ files=result.files;experiments=result.experiments;
+ const row=(name,t,actions)=>`<div class="between bin-row"><div><b>${safe(name)}</b><small>${safe(t)}</small></div><div class="row">${actions}</div></div>`;
+ root.innerHTML=`<p class="file-info">仅显示当前账号的内容，不会自动清空。已移除的实验需先恢复，才能查看其中的附件。</p>
+  <section class="panel file-upload"><h2>实验 · ${experiments.length}</h2>
+  ${experiments.map((e,i)=>row(e.name,e.project+' · '+stamp(e.deleted),button('restoreRun','恢复实验',i))).join('')||blank('没有已移除的实验')}</section>
+  <section class="panel file-upload"><h2>附件 · ${files.length}</h2>
+  ${files.map((f,i)=>row(f.name,[f.run,f.title,size(f.bytes),stamp(f.deleted)].filter(Boolean).join(' · '),f.state==='active'?button('restore','恢复',i)+button('purge','彻底删除',i,'action danger'):'实验只读，请先恢复进行')).join('')||blank('没有已移除的附件')}</section>`
+}
+async function load(message=''){
+ if(busy)return;
+ const ticket=++generation,tab=view();
+ clear();tell(message);pop.close();root.textContent='正在读取…';
+ document.querySelectorAll('.file-tabs a').forEach(a=>a.classList.toggle('picked',a.hash==='#'+tab));
+ choose.hidden=tab==='trash';
+ try{
+  if(tab==='trash'){
+   const data=await api(current,'recycle');
+   if(ticket===generation)bin(data);
+   return
+  }
+  const {runs}=await api(current,'experiments');
+  if(ticket!==generation)return;
+  const available=runs.filter(x=>!x.deleted);
+  choose.innerHTML=available.map(x=>option(x.id,x.project+' / '+x.name)).join('');
+  run=available.find(x=>x.id===current);
+  if(!run&&!location.search)run=available[0];
+  if(!run){choose.selectedIndex=-1;root.innerHTML=blank('实验不可用，请切换实验或在回收站恢复。');return}
+  choose.value=current=run.id;
+  const data=await api(current,tab==='files'?'attachments':'report');
+  if(ticket!==generation)return;
+  if(tab==='files')filePage(data);else report(data);
+ }catch(e){if(ticket===generation){root.innerHTML=button('retry','重新读取');tell(e.message)}}
+}
+function report(data){
+ run=data.run;files=data.files;groups=sections(data);
+ diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
+ const images=files.filter(preview);
+ document.title=run.name+' · 实验报告';
+ root.innerHTML=`<div class="panel file-upload export-box"><div class="row">
+  ${button('print','打印 / 存为 PDF','','btn primary')}${button('excel','Excel')}${button('markdown','Markdown')}${button('csv','字段 CSV')}${diagram?button('svg','流程图 SVG'):''}${button('bundle','报告与原件 ZIP')}</div>
+  <small>当前服务器快照，每轮取最新记录。ZIP 含报告、表格与所有未删除原件。模拟值会单独标注。</small>
+  ${images.length?button('photos','在打印报告中加入照片（'+images.length+'）','','action'):''}</div>
+  <article id="paper" class="panel"><p>实验报告　 /　${safe(run.project)}</p><h1>${safe(run.name)}</h1>
+  <small>北京时间 · ${stamp(data.generated)}　｜　${data.records.length} 条执行记录 · ${files.length} 个附件</small>
+  ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}
+  ${LabExport.preview(groups)}<div id="print-photos"></div></article>`
+}
+async function photos(){
+ const area=$('print-photos');
+ if(area.childElementCount){area.replaceChildren();return}
+ const images=files.filter(preview);
+ const section=document.createElement('section');section.innerHTML='<h2>照片</h2>';
+ for(const [i,f] of images.entries()){
+  tell('正在生成照片预览 '+(i+1)+' / '+images.length);
+  const img=new Image(),src=URL.createObjectURL(await blob(f));
+  try{
+   img.src=src;await img.decode();
+   const canvas=document.createElement('canvas'),scale=Math.min(1,1280/Math.max(img.width,img.height));
+   canvas.width=Math.max(1,Math.round(scale*img.width));canvas.height=Math.max(1,Math.round(scale*img.height));
+   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   const el=document.createElement('figure');
+   el.innerHTML=`<img alt=""><figcaption>${safe([f.name,f.title,f.caption].filter(Boolean).join(' · '))}</figcaption>`;
+   el.firstChild.src=canvas.toDataURL('image/jpeg',.86);await el.firstChild.decode();section.append(el);canvas.width=0;
+  }catch{throw Error(f.name+' 无法生成预览，请下载原件。')}
+  finally{URL.revokeObjectURL(src)}
+ }
+ area.append(section);tell('照片预览已加入报告，原始文件保留在 ZIP。')
+}
+async function download(key){
+ const prefix=run.name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'-实验报告';
+ if(key==='svg')return save(diagram,prefix+'.svg','image/svg+xml');
+ if(key==='excel')return save(spreadsheet(groups),prefix+'.xlsx');
+ if(key==='markdown')return save(markdown(groups),prefix+'.md','text/markdown;charset=utf-8');
+ if(key==='csv')return save(csv(groups.find(x=>x.name==='字段明细')),prefix+'-字段.csv','text/csv;charset=utf-8');
+ const zip=archive();
+ if(diagram)zip.add('流程图.svg',diagram);
+ zip.add('实验报告.md',markdown(groups));
+ zip.add('实验报告.xlsx',new Uint8Array(await spreadsheet(groups).arrayBuffer()));
+ for(const s of groups)zip.add('CSV/'+s.name+'.csv',csv(s));
+ for(const [i,f] of files.entries()){
+  tell('正在打包原件 '+(i+1)+' / '+files.length);
+  const data=await blob(f);
+  const bytes=new Uint8Array(await data.arrayBuffer());
+  if(data.size!==f.bytes)throw Error('附件发生变化，请重新载入报告。');
+  if(crypto.subtle){
+   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+   if([...hash].map(v=>v.toString(16).padStart(2,'0')).join('')!==f.digest)throw Error('附件校验失败，请重新载入报告。');
+  }
+  zip.add(filePath(f,i),bytes)
+ }
+ save(zip.finish(),prefix+'.zip');tell('打包完成，含 '+files.length+' 个原件。')
+}
+function ask(key,f){
+ const title={caption:'编辑说明',trash:'移入回收站',restore:'恢复附件',purge:'彻底删除',restoreRun:'恢复实验',preview:'图片预览'}[key];
+ pop.innerHTML=`<form class="stack"><div class="between"><h2 id="file-name">${title}</h2><button type="button" class="action">关闭</button></div>
+  <strong>${safe(f.name)}</strong>
+  ${key==='caption'?`<label class="field">说明<textarea name="caption" rows="4" maxlength="500">${safe(f.caption)}</textarea></label>`:''}
+  ${key==='purge'?'<label class="field">无法撤销。输入完整文件名以确认<input name="confirm" required autocomplete="off"></label>':''}
+  ${key==='trash'?'<p>移除后不再出现在报告中，可以在回收站恢复。</p>':''}
+  ${key==='preview'?`<img alt="${safe(f.name)}"><p>${safe(f.caption)}</p>`:`<button type="submit" class="btn ${key==='purge'?'danger':'primary'}">确认${title}</button>`}
+  <span role="alert"></span></form>`;
+ pop.querySelector('button').onclick=()=>pop.close();
+ pop.showModal();
+ const alert=pop.querySelector('[role=alert]');
+ if(key==='preview'){
+  const img=pop.querySelector('img');
+  img.onerror=()=>alert.textContent='无法预览，请下载原件。';
+  pop.addEventListener('close',()=>{
+   if(img.src){URL.revokeObjectURL(img.src);urls.delete(img.src)}
+  },{once:true});
+  blob(f).then(data=>{if(img.isConnected&&pop.open)img.src=objectURL(data)}).catch(e=>alert.textContent=e.message);
+  return
+ }
+ pop.querySelector('form').onsubmit=async e=>{
+  e.preventDefault();if(busy)return;
+  const args=Object.fromEntries(new FormData(e.target));
+  lock(true);
+  try{
+   if(key==='restoreRun')await api(f.id,'experiments',{action:'restore',id:f.id,version:f.version});
+   else await api(f.experiment,'attachments',{action:key,id:f.id,version:f.version,...args});
+   pop.close();
+  }catch(e){alert.textContent=e.message;return}
+  finally{lock(false)}
+  load(title+'成功')
+ }
+}
+root.addEventListener('click',e=>{
+ const b=e.target.closest('[data-file-action]');if(!b||busy)return;
+ const {fileAction:key,index}=b.dataset,f=files[index];
+ if(key==='retry')return load();
+ if(key==='print')return window.print();
+ if(key==='photos')return operate(async()=>{
+  await photos();
+  b.textContent=$('print-photos').childElementCount?'移除打印照片':'在打印报告中加入照片'
+ });
+ if(['csv','bundle','markdown','excel','svg'].includes(key))return operate(()=>download(key));
+ if(key==='download')return operate(async()=>save(await blob(f),f.name));
+ ask(key,key==='restoreRun'?experiments[index]:f);
+});
+root.addEventListener('change',e=>{
+ if(!e.target.matches('[data-files]')||!e.target.files.length)return;
+ operate(async()=>{
+  const message=await upload(run,$('file-task').value,$('file-caption').value,[...e.target.files],tell);
+  filePage(await api(current));tell(message)
+ })
+});
+choose.onchange=()=>{
+ current=choose.value;
+ history.replaceState(null,'','?experiment='+encodeURIComponent(current)+location.hash);load()
+};
+addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
+addEventListener('hashchange',()=>load());
+addEventListener('pagehide',clear);
+load()
+})();

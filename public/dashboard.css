@@ -144,3 +144,6 @@ body:has(#run-form[open]){overflow:hidden}
  .timeline-range{padding-left:59px}
  #dashboard #exec-run{max-width:100%}
 }
+#dashboard .archive-links{gap:16px;margin:10px 0;color:var(--sea);font-size:.9rem}
+.archive-links a{display:flex;gap:6px;align-items:center;min-height:36px}
+.archive-links svg{width:17px}

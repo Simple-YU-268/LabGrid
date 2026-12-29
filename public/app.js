@@ -111,7 +111,8 @@ function detection(){
  const n=missing().length,m=held().length;
  return title('数据复核','本批次于 '+fmt(s.end,true)+' 收尾。可保存部分读数，缺项需注明原因。',act('methods','记录指南','book'))+
  stats()+`<div class="top stack">${conflict()}${m?note(`${m} 份样品仍待核对。${act('issues','逐份处理')}`,true):''}
- ${field('原始数据文件名或存放位置（仅保存文字）','file',s.file,'text','placeholder="可填本地文件名、实验记录编号等" maxlength="150"')}
+ ${field('原始数据文件名或存放位置（文字）','file',s.file,'text','placeholder="可填本地文件名、实验记录编号等" maxlength="150"')}
+ <a class="action" href="/archive.html${safe(experimentQuery)}#files">上传图片或原始文件 ›</a>
  <div class="between"><h3>样品读数</h3><div class="row">${act('nav:samples','完整台账','tube')}${n?btn('demo','填入模拟读数','flask','btn tint'):''}</div></div></div>`+
  (simulated()?note('包含模拟读数。导出文件会逐份标注，仅供流程演示。',true):'')+
  sampleTable([...missing(),...taken().filter(ready)].slice(0,6))+
@@ -285,7 +286,7 @@ function onAction(a){
  case 'addNote':if(!val('note'))return fail('请先填写笔记。');return commit('笔记 · '+val('note'));
  case 'booking':return modal('复核预约记录',dt('固定时点 · 留空可移除','booking',s.hplc)+`<p class="sub top">仅在本批演练中记录，不会向其他人发送邀请。</p>`,'book','保存预约');
  case 'book':if(val('booking')&&!valid('booking'))return fail('请核对预约时间。');s.hplc=val('booking');return commit(s.hplc?'登记 复核预约':'清除 复核预约',s.hplc);
- case 'export':return modal('导出实验记录',menu([['subscribe','订阅 iCal','复制长期订阅链接或在系统日历打开','cal'],['csv','样品台账 · CSV','包含计划与实际时间、指标 A 和 B 的读数及异常','grid'],['report','实验日志 · TXT','批次小结、组别、例外和逐项操作记录','book'],['json','完整记录 · JSON','含设置、编号、样品、时间与操作历史','down'],['ics','发酵日历 · ICS','导出计划事件，导入设备日历后查看','cal'],['labels','样品标签 · CSV','按轮次与编号排列，用于核对或印制标签','tube']]));
+ case 'export':return modal('导出实验记录',`<div class="row"><a class="btn primary" href="/archive.html${safe(experimentQuery)}#report">实验报告与打包下载</a><a class="btn" href="/archive.html${safe(experimentQuery)}#files">图片与附件</a></div><p class="sub">报告使用已同步的记录，请等待同步完成。</p>`+menu([['subscribe','订阅 iCal','复制长期订阅链接或在系统日历打开','cal'],['csv','样品台账 · CSV','包含计划与实际时间、指标 A 和 B 的读数及异常','grid'],['report','实验日志 · TXT','批次小结、组别、例外和逐项操作记录','book'],['json','完整记录 · JSON','含设置、编号、样品、时间与操作历史','down'],['ics','发酵日历 · ICS','导出计划事件，导入设备日历后查看','cal'],['labels','样品标签 · CSV','按轮次与编号排列，用于核对或印制标签','tube']]));
  case 'csv':case 'json':case 'report':case 'labels':case 'ics':return download(cmd);
  }
 }
