@@ -50,6 +50,21 @@ test('a checklist creates its actual tasks and reminders only, with the guide av
   assert.equal((await run(legacy.id)).items.length,8);
 });
 
+test('quick creation, repeat and templates keep all six step types independent of record fields',async t=>{
+  const {create,workspace}=await setup(t);
+  const kinds=[0,1,2,3,4,5];
+  const nodes=kinds.map(kind=>step('s'+kind,{kind,offset:kind*15,recordFields:kind===0?[field]:[]}));
+  const {id}=await create({workflow:{nodes},customOnly:true});
+  const {docs:{draft}}=await workspace(id);
+  assert.deepEqual(draft.nodes.map(n=>n.kind),kinds);
+  assert.deepEqual(draft.nodes[0].recordFields,[field]);
+  await workspace(id,save('templates',[draft],0));
+  for(const source of [{again:true,sourceGuideVersion:1},{template:0}]){
+    const copy=await create({source:id,sourceVersion:1,...source});
+    assert.deepEqual((await workspace(copy.id)).docs.draft.nodes,draft.nodes)
+  }
+});
+
 test('invalid checklist definitions and conflicting creation modes leave no partial run',async t=>{
   const {create,runs,workspace}=await setup(t);
   const {id}=await create({customOnly:true,workflow:{nodes:[step('a')]}});
@@ -58,6 +73,7 @@ test('invalid checklist definitions and conflicting creation modes leave no part
     null,{}, {nodes:[null]}, {nodes:[step('a'),step('a')]}, {nodes:[step('a',{mode:'after',base:'a'})]},
     {nodes:[step('x',{recordFields:[{...field,value:'5'}]})]}, {nodes:[],results:{x:'完成'}},
     {nodes:[step('a',{done:true})]}, {nodes:[step('a',{alertOverride:'yes'})]},
+    ...[-1,6,1.5,'0','auto'].map(kind=>({nodes:[step('first'),step('bad',{kind})]})),
     {nodes:[step('x',{alerts:[]})],defaultAlerts:[5,5]}, {nodes:[],defaultAlerts:[43201]},
     {nodes:[step('a',{flow:{condition:{label:'Q',op:'manual',value:'yes',answer:'extra'}}})]}
   ])await create({workflow},400);

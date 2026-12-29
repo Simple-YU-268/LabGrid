@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.7.2 快速清单支持选择步骤类型
+
+新建实验时，只填步骤名称即可。没有记录字段时显示「自动 · 操作」，添加记录字段后变为「自动 · 登记」。点任一行的分类可改选准备、核对、操作、登记、复核或归档，也可以随时切回自动。[查看两步清单示例](docs/wiki/Getting-Started.md)
+
 ## 5.7.1 界面与使用指南
 
 登录页和工作台右上角的「使用指南」可搜索帮助、查看示例截图，复制练习数据。已缓存指南的设备在离线时也能查阅。网页与项目 Wiki 共用同一套文档。
@@ -131,7 +135,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.7.1-amd64.tar
+docker load -i fermentation-notes-5.7.2-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

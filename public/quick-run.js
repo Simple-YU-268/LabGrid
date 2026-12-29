@@ -7,6 +7,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
  const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
  const lead=[['0','开始时'],['15','提前 15 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['off','不提醒']];
  const unit=[['1','分钟'],['60','小时'],['1440','天']];
+ const autoKind=fields=>fields?3:2;
+ const kindOptions=options([['auto','自动'],...S.types.map((label,i)=>[String(i),label])],'auto');
  const alertValue=v=>v==='off'?[]:[Number(v)];
  const alerts=(v='0',inherit=false)=>options(inherit?[['default','跟随统一设置'],...lead]:lead,v);
  const tool=(action,title,glyph,extra='')=>`<button type="button" class="qr-tool" data-quick="${action}" title="${title}" aria-label="${title}" ${extra}>${icon(glyph)}</button>`;
@@ -19,7 +21,10 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   row.innerHTML=`<div class="qr-line">
     <button class="qr-grip" draggable="true" type="button" data-quick="expand" title="拖动排序或打开设置" aria-label="打开步骤设置"></button>
     <input data-prop="name" type="text" maxlength="50" placeholder="输入步骤名称" autocomplete="off" value="${safe(name)}">
-    <button type="button" class="qr-summary" data-quick="expand" aria-expanded="false" aria-controls="qr-${row.dataset.key}"><span></span>${icon('edit')}</button>
+    <div class="qr-meta">
+     <select class="qr-kind" data-prop="kind" aria-describedby="qr-kind-hint">${kindOptions}</select>
+     <button type="button" class="qr-summary" data-quick="expand" aria-expanded="false" aria-controls="qr-${row.dataset.key}"><span></span>${icon('edit')}</button>
+    </div>
     ${tool('remove','移除步骤','x')}</div>
    <div class="qr-props" id="qr-${row.dataset.key}" hidden>
     <div class="dash-pair">
@@ -57,7 +62,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    return {id:el.dataset.key,label:val(el,'label'),type,required:prop(el,'required').checked,
     ...(type==='number'?{unit:val(el,'unit'),precision:null,min:null,max:null}:{})}
   });
-  return {key:row.dataset.key,kind:fields.length?3:2,name:val(row,'name'),details:'',
+  const choice=val(row,'kind');
+  return {key:row.dataset.key,kind:choice==='auto'?autoKind(fields.length):Number(choice),name:val(row,'name'),details:'',
    mode:previous?'after':'relative',base:previous?.dataset.key||'',fixed:plan,
    offset:minutes(row,'offset'),len:minutes(row,'len'),count,gap:count>1?minutes(row,'gap'):1440,
    alerts:reminder==='default'?[...defaults]:alertValue(reminder),...(reminder==='default'?{}:{alertOverride:true}),recordFields:fields}
@@ -106,6 +112,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3>${picker}</div>`}
     <div class="qr-source-info" hidden></div>
     <div id="qr-manual">
+     <span id="qr-kind-hint" hidden>自动分类时，有记录字段的步骤归为登记，其余归为操作。手动选择后不随字段变化。</span>
      <div id="qr-list"></div>
      <div class="between" id="qr-removed" hidden><small role="status">已移除步骤</small><button type="button" class="action" data-quick="undo">撤销移除</button></div>
      <div class="between qr-add"><button class="action" type="button" data-quick="add">${icon('plus')} 添加步骤</button><small class="sub">回车新增，可粘贴多行</small></div>
@@ -150,6 +157,10 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     row.querySelector('.qr-repeat').hidden=count<=1;
     prop(row,'gap').disabled=count<=1;
     const fields=row.querySelectorAll('.qr-field').length;
+    const kind=prop(row,'kind'),autoLabel='自动 · '+S.types[autoKind(fields)];
+    kind.setAttribute('aria-label','步骤 '+(i+1)+' 类型');
+    // Update the automatic option only. The current selection belongs to this row.
+    if(kind.options[0].text!==autoLabel)kind.options[0].text=autoLabel;
     row.querySelector('[data-quick=field]').disabled=fields>=20;
     start+=minutes(row,'offset');
     const ok=Number.isFinite(start)&&start>0&&start<70000000;
