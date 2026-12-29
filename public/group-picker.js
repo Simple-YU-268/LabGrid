@@ -4,7 +4,7 @@
 function openGroupPicker({data,group,values=[],onApply}){
  if(document.getElementById('dc-group-dialog'))return;
  const column=data.columns[group],key=v=>LabData.groupKey(v,column.type);
- const label=v=>v||'（空白）';
+ const label=v=>group===7&&data.runLabels&&Object.hasOwn(data.runLabels,v)?data.runLabels[v]:v||'（空白）';
  const byKey=new Map(),picked=new Map(values.map(v=>[key(v),v]));
  for(const row of data.rows){
   const value=row[group],k=key(value);

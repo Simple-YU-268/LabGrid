@@ -15,6 +15,7 @@ export function executionTable(db,account,run){
  const experiment=run&&db.prepare('SELECT name FROM lab_experiments WHERE account=? AND id=? AND deleted IS NULL').get(account,run);
  const columns=['实验','步骤','记录时间','状态','异常','备注','版本','实验 ID','任务键'].map((name,i)=>
   ({name,type:i===2?'time':i===0||i===3||i===4?'category':'text',unit:''}));
+ const sources=[],runLabels=Object.create(null);
  const indices=new Map(),rows=[],links=new Set(),names=new Set(columns.map(c=>c.name));
  function project(fields,row,values){
   const seen=new Map();
@@ -36,7 +37,11 @@ export function executionTable(db,account,run){
    row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
   }
  }
- const query=db.prepare(`SELECT e.*,r.name FROM lab_execution e JOIN lab_experiments r ON r.id=e.experiment
+ const query=db.prepare(`SELECT e.*,r.name,r.project,first.stamp AS entered,
+  json_extract(first.snapshot,'$.captured') AS captured
+  FROM lab_execution e JOIN lab_experiments r ON r.id=e.experiment
+  JOIN lab_execution first ON first.experiment=e.experiment AND first.task=e.task AND first.version=(
+   SELECT min(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
   WHERE r.account=? AND r.deleted IS NULL AND (?='' OR r.id=?) AND e.task<>''
   AND e.version=(SELECT max(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
   ORDER BY e.id`);
@@ -44,11 +49,15 @@ export function executionTable(db,account,run){
  for(const r of query.iterate(account,run,run)){
   const s=JSON.parse(r.snapshot);
   if(!experiment&&!s.fields?.length)continue;
-  const row=[r.name,r.title,stamp(s.captured??r.stamp),({open:'草稿',done:'已完成',skip:'已跳过'})[r.status],
+  // Editing a reading must not move its point to the correction time.
+  const recorded=stamp(r.captured??r.entered);
+  const source={recorded,planned:s.planned==null?'':stamp(s.planned),observed:'',updated:stamp(r.stamp)};
+  runLabels[r.experiment]=r.project+' / '+r.name+' · '+r.experiment.slice(0,8);
+  const row=[r.name,r.title,recorded,({open:'草稿',done:'已完成',skip:'已跳过'})[r.status],
     r.flagged?'是':'否',s.note,'v'+r.version,r.experiment,r.task];
   links.add(r.experiment);
   project(s.fields,row,s.values);
-  rows.push(row);
+  rows.push(row);sources.push(source);
   size+=Buffer.byteLength(JSON.stringify(row));
   if(columns.length>256||rows.length*columns.length>300000||size>8*1024*1024)
    return {error:'汇总过大，请按实验分别查看。'}
@@ -60,9 +69,9 @@ export function executionTable(db,account,run){
   const draft=readDoc(db,'draft',run);
   for(const node of draft?.nodes||[])project(node.recordFields)
  }
- return {source:true,...(experiment?{id:'run:'+run,runId:run}:{}),
+ return {source:true,runLabels,sources,...(experiment?{id:'run:'+run,runId:run}:{}),
   name:experiment?experiment.name+' · 实验数据':'执行记录汇总',
-  description:'每轮保留最新记录，时间为北京时间。',
+  description:'记录时间取首次登记，更正不改时间。北京时间。',
   links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))}
 }
 

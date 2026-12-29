@@ -51,7 +51,7 @@ function createChartWorkbench({button,options,request}){
  }
  // Recommend a time series, a relationship between two measurements, or
  // a category comparison. Only use pairs present in the current view.
- function defaults({columns,source,runId},rows){
+ function defaults({columns,source,runId,runLabels},rows){
   const time=c=>c.type==='date'||c.type==='time'||c.type==='number'&&/时间|时长|^(time|hour|day|minute)s?$/i.test(c.name);
   const indices=columns.map((_,i)=>i);
   const numeric=indices.filter(i=>columns[i].type==='number');
@@ -67,7 +67,10 @@ function createChartWorkbench({button,options,request}){
   const field=i=>!source||i>=9;
   const categories=indices.filter(i=>field(i)&&i!==y&&
    (columns[i].type==='category'||columns[i].type==='text'&&/组别|分组|^(group|condition)$/i.test(columns[i].name))&&groupable(i));
-  const group=source&&!runId&&groupable(0)?0:categories[0]??-1;
+  // Identity, never a mutable display name. Keep >8 runs grouped so the
+  // picker can request an explicit subset instead of pooling all rows.
+  const byRun=source&&!runId&&runLabels&&new Set(pairs.map(r=>r[7])).size>1;
+  const group=byRun?7:categories[0]??-1;
   let x=indices.findIndex(i=>field(i)&&i!==y&&time(columns[i])&&complete(i));
   let kind='line',aggregate='raw';
   if(x<0&&group>=0){kind='bar';aggregate='mean'}
@@ -168,7 +171,7 @@ function createChartWorkbench({button,options,request}){
   const {group,groupValues=[]}=config;
   if(group<0)return {count:rows.length,controls:'',notice:''};
   const key=v=>groupKey(v,data.columns[group].type);
-  const display=v=>v||'（空白）';
+  const display=v=>group===7&&data.runLabels&&Object.hasOwn(data.runLabels,v)?data.runLabels[v]:v||'（空白）';
   const picked=new Set(groupValues.map(key)),groups=new Map();
   for(const row of data.rows){
    const value=row[group],k=key(value);
@@ -277,7 +280,14 @@ function createChartWorkbench({button,options,request}){
   if(invalid.length)plot=`<p class="notice warn" role="alert">找不到列名、类型和单位都匹配的列（${safe(invalid.join('、'))}）。请重新选择标记的字段。</p>`;
   else if(config.y<0)plot='<p class="dash-empty">'+(data.source?'在流程中添加数值字段并填写记录，即可分析。':'需要至少一列数值。请在「列与关联」中设置。')+'</p>';
   else if(data.runId&&!rows.length)plot='<p class="dash-empty">'+(data.rows.length?'没有符合筛选条件的记录。请重置筛选后再试。':'还没有执行记录。可先保存图表设置，记录后重新打开即可查看。')+'</p>';
-  else if(comparisonView.count||!comparisonView.notice)plot=dataChart.render(data.columns,rows,config);
+  else if(comparisonView.count||!comparisonView.notice){
+   plot=dataChart.render(data.columns,rows,config,{groupLabels:config.group===7?data.runLabels:null});
+   if(data.source&&config.group===0&&!data.runId){
+    const names=new Map();
+    if(rows.some(r=>names.has(r[0])?names.get(r[0])!==r[7]:(names.set(r[0],r[7]),false)))
+     plot='<p class="notice warn" role="status">同名实验将合并。要分开比较，请按「实验 ID」分组。</p>'+plot
+   }
+  }
   const suggestion=!invalid.length&&config.y>=0?`<div class="dc-recommend">
     ${!selected&&rendered===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
     <button type="button" class="action" data-chart-recommend>自动选图</button></div>`:'';

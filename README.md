@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.7.7 跨实验分组与时间修正
+
+跨实验自动选图按实验 ID 区分同名批次，手动按名称合并时提示重名。更正数值不再移动首次登记时间，点数据行号可核对计划、登记与更新时间。历史记录和已保存的图表配置保持原样。
+
 ## 5.7.6 页面、日历和图表动效
 
 切换页面时，导航留在原位。日历往后翻，新日期从右侧移入，往前翻则从左侧移入。同月选日只让下方的安排轻轻淡入。切换折线图、柱状图或散点图时，数据与误差棒一起淡入，坐标轴和刻度保持清晰。[查看动效规范](docs/ui-motion.md)
@@ -147,7 +151,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.7.6-amd64.tar
+docker load -i fermentation-notes-5.7.7-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

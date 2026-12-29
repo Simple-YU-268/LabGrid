@@ -25,7 +25,7 @@ const dataChart=(()=>{
 
  // Keep the plotted population and the comparison tables identical. Each
  // original row contributes once even when points are collapsed to means.
- function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error}){
+ function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error},{groupLabels}={}){
   const mean=aggregate==='mean',bar=kind==='bar',overall=mean&&x<0;
   const type=columns[x]?.type||'number';
   const measure=mean&&['sd','sem'].includes(error)?error:null;
@@ -41,7 +41,7 @@ const dataChart=(()=>{
    if(row[y]===''||!valid(row[y],'number')||x>=0&&(row[x]===''||!valid(row[x],type)))continue;
    pairs.push(row);indices.push(visible);
    if(!groups.has(key)&&groups.size<=styles.length){
-    const name=group<0?'全部':row[group]||'（空白）';
+    const name=group<0?'全部':groupLabels&&Object.hasOwn(groupLabels,row[group])?groupLabels[row[group]]:row[group]||'（空白）';
     groups.set(key,{name,colorIndex:chosen?.get(key)??groups.size,rows:[],points:[],buckets:new Map()})
    }
   }
@@ -298,10 +298,10 @@ const dataChart=(()=>{
   return html
  }
 
- function render(columns,rows,config){
+ function render(columns,rows,config,context){
   const {x=-1,y,group=-1,kind}=config;
   if(columns[y]?.type!=='number')return '<p class="dash-empty">请选择数值列作为纵轴。</p>';
-  const data=analyze(columns,rows,config),s=data.summary;
+  const data=analyze(columns,rows,config,context),s=data.summary;
   if(!s.n)return '<p class="dash-empty">没有可绘制的成对数据，请检查坐标轴和筛选条件。</p>';
   const groupLabel=group>=0?label(columns[group]):'';
   const xlabel=data.overall?groupLabel||'全部':x<0?'行序':label(columns[x]),ylabel=label(columns[y]);

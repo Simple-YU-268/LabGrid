@@ -187,9 +187,15 @@ const dataCenter=(()=>{
    <section class="panel dc-box"><div class="row dc-tabs">${tabs.map(([cmd,t])=>button(cmd,t,cmd===view?'tint':'ghost','','aria-pressed="'+(cmd===view)+'"')).join('')}</div>
    ${view==='table'||view==='plot'?filters():''}<div id="dc-content" class="stack">${content()}</div></section>`
  }
+ function timing(i){
+  const info=data.source&&data.sources?.[i];
+  if(!info)return '';
+  const stamp=v=>v?safe(v.replace('T',' ')):'—';
+  return `<div class="row sub"><span>计划 ${stamp(info.planned)}</span><span>首次登记 ${stamp(info.recorded)}</span><span>更新 ${stamp(info.updated)}</span></div>`
+ }
  function single(){
   return `<div class="between"><h2>第 ${rowIndex+1} 行</h2>${readonly()?'':button('delete','删除行','ghost danger','trash')}</div>
-   <div class="fields">${displayOrder().map(j=>`<label class="field">${safe(label(data.columns[j]))}${cell(data.rows[rowIndex][j],rowIndex,j)}</label>`).join('')}</div>
+   ${timing(rowIndex)}<div class="fields">${displayOrder().map(j=>`<label class="field">${safe(label(data.columns[j]))}${cell(data.rows[rowIndex][j],rowIndex,j)}</label>`).join('')}</div>
    <div class="row end">${button('table','返回表格','tint')}${readonly()?'':button('append','再录一行')}</div>`
  }
  function versions(){

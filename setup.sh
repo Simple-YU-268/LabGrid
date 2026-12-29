@@ -7,6 +7,6 @@ if command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versi
   exec node scripts/setup.mjs "$@"
 fi
 # A loaded application image can generate configuration without fetching Node.
-image="${LAB_IMAGE:-fermentation-notes:5.7.6}"
+image="${LAB_IMAGE:-fermentation-notes:5.7.7}"
 if ! docker image inspect "$image" >/dev/null 2>&1; then image=node:24-bookworm-slim; fi
 exec docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work --entrypoint node "$image" scripts/setup.mjs "$@"
