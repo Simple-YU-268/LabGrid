@@ -102,11 +102,15 @@ function create(db,actor,body){
   return reply({ok:true,id});
 }
 
-function change(db,actor,body){
+export function change(db,actor,body,captured){
   if(body?.action==='create')return create(db,actor,body);
   const e=typeof body?.id==='string'&&findRun(db,actor.id,body.id);
   if(!e)return fail('找不到此实验',404);
-  if(e.version!==body.version)return fail('其他设备已更新实验，请刷新后再试',409);
+  if(body.action==='record'&&body.base!==undefined){
+    if(typeof body.key!=='string')return fail('任务无效');
+    const version=db.prepare('SELECT max(version) n FROM lab_execution WHERE experiment=? AND task=?').get(e.id,body.key).n||0;
+    if(body.base!==version)return fail('其他设备已更改本轮记录，请核对两个版本。',409);
+  }else if(e.version!==body.version)return fail('其他设备已更新实验，请刷新后再试',409);
   const {action}=body;
   if(!!e.deleted!==(action==='restore'))return fail('实验状态已变更',409);
   const now=Date.now();
@@ -119,11 +123,11 @@ function change(db,actor,body){
     const text=clean(body.text,2000),guide=readDoc(db,'guide',e.id);
     if(!writable(e)||!text||!guide||guide.pos===11||guide.paused)return fail('请先打开可编辑的批次并填写记录');
     if(body.docsVersion!==current(db,e.id,'guide'))return fail('实验记录已更新，请刷新后再试',409);
-    guide.log.push({eventId:randomUUID(),recorded:wall(),who:actor.username,text,when:''});
+    guide.log.push({eventId:randomUUID(),recorded:wall(),who:actor.username,text,when:captured?new Date(captured+28800000).toISOString().slice(0,16):''});
     if(!write(db,e.id,'guide',guide,body.docsVersion))return fail('记录超出容量或已变更',409);
   }else if(['mark','record','restoreRecord'].includes(action)){
     if(!writable(e)||body.draftVersion!==current(db,e.id,'draft'))return fail('流程已变更，请刷新',409);
-    const error=record(db,e,actor,body);
+    const error=record(db,e,actor,body,captured);
     if(error)return error;
   }else if(action==='trash'||action==='restore'){
     if(action==='trash'&&hasTimers(db,e.id))return fail('请先结束该实验的计时器',409);

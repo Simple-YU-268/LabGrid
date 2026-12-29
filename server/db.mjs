@@ -84,6 +84,10 @@ export function openDatabase(filename) {
       actor TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, deleted INTEGER, data BLOB NOT NULL
     );
     CREATE INDEX IF NOT EXISTS attachment_list ON lab_attachments(experiment,deleted,created);`);
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_sync_receipts(
+      experiment TEXT NOT NULL REFERENCES lab_experiments(id), mutation TEXT NOT NULL,
+      digest TEXT NOT NULL, received INTEGER NOT NULL, PRIMARY KEY(experiment,mutation)
+    )`);
     return db;
   } catch (err) {
     db.close();
@@ -122,11 +126,11 @@ const exists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE name=? A
 
 // Snapshot the *existing* v5 database before any schema changes. Fail closed.
 function prepareUpgrade(db,filename){
-  if(!exists(db,'lab_workspace_meta')||(exists(db,'lab_experiments')&&exists(db,'lab_execution')&&exists(db,'lab_attachments'))||filename===':memory:')return;
+  if(!exists(db,'lab_workspace_meta')||(exists(db,'lab_experiments')&&exists(db,'lab_execution')&&exists(db,'lab_attachments')&&exists(db,'lab_sync_receipts'))||filename===':memory:')return;
   const folder=join(dirname(filename),'backups');
   mkdirSync(folder,{recursive:true,mode:0o700});
   const prefix=!exists(db,'lab_users')?'pre-users-':!exists(db,'lab_experiments')?'pre-experiments-':
-    !exists(db,'lab_execution')?'pre-5.5-':'pre-5.5.1-';
+    !exists(db,'lab_execution')?'pre-5.5-':!exists(db,'lab_attachments')?'pre-5.5.1-':'pre-5.5.2-';
   const path=join(folder,prefix+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
   db.prepare('VACUUM INTO ?').run(path);
   chmodSync(path,0o600);

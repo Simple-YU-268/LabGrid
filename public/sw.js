@@ -1,7 +1,7 @@
 'use strict';
-// Only an anonymous offline notice and icons enter CacheStorage.
-const cacheName='lab-public-v5.5.1',fallback='/offline.html';
-const shell=[fallback,'/icon-192.png','/login.css','/apple-touch-icon.png'];
+// Cache only the anonymous shell. User documents never enter CacheStorage.
+const cacheName='lab-public-v5.5.2',fallback='/offline.html';
+const shell=[fallback,'/icon-192.png','/login.css','/apple-touch-icon.png','/field.css','/field-store.js','/field.js','/record-inputs.js'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName);await cache.addAll(shell);
  await self.skipWaiting();
@@ -10,13 +10,24 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const key of await caches.keys())if(key.startsWith('lab-public-')&&key!==cacheName)await caches.delete(key);
  await self.clients.claim()
 })()));
+async function networkFirst(request,offline){
+ try{
+  const response=await fetch(request);
+  if(response.status<500)return response;
+  return await caches.match(offline)||response
+ }catch(error){
+  const copy=await caches.match(offline);
+  if(copy)return copy;
+  throw error
+ }
+}
 self.addEventListener('fetch',e=>{
  const url=new URL(e.request.url);
  if(url.origin!==self.location.origin||e.request.method!=='GET')return;
- if(e.request.mode==='navigate'&&['/','/dashboard.html','/archive.html','/index.html','/editor','/editor.html'].includes(url.pathname)){
-  e.respondWith(fetch(e.request).catch(()=>caches.match(fallback)));return
+ if(e.request.mode==='navigate'&&['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html'].includes(url.pathname)){
+  e.respondWith(networkFirst(e.request,fallback));return
  }
- if(shell.includes(url.pathname))e.respondWith(fetch(e.request).catch(()=>caches.match(url.pathname)));
+ if(shell.includes(url.pathname))e.respondWith(networkFirst(e.request,url.pathname));
 });
 self.addEventListener('push',e=>{
  let data={};try{data=e.data.json()}catch{}

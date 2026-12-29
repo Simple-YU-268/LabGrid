@@ -331,7 +331,7 @@ async function refresh(force=false){
     render()
   }catch{
     $('sync-error').hidden=false;
-    $('sync-error').innerHTML='工作台暂时无法同步，请检查网络。 '+btn('retry','重试','','action');
+    $('sync-error').innerHTML='工作台暂时无法同步，请检查网络。<a class="btn" href="/offline.html">打开离线记录</a> '+btn('retry','重试','','action');
     if(!loaded)board.innerHTML='';
   }finally{clearTimeout(timeout);syncing=false;if(pending){pending=false;refresh(true)}}
 }

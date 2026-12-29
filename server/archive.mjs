@@ -2,6 +2,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 import {findRun,summary} from './experiments.mjs';
 import {readDoc} from './workspace.mjs';
+import {once} from './receipts.mjs';
 import {agenda} from './ical-feed.ts';
 
 const MiB=1024*1024, maxFile=12*MiB, quota=256*MiB;
@@ -37,7 +38,7 @@ async function parse(req){
   if(!/^.+\.[a-z0-9]+$/i.test(name)||name.length>150||/[\\/:*?"<>|\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(name))return;
   const data=Buffer.from(await file.arrayBuffer()),mime=format(name,data);
   if(!mime)return;
-  return {name,task,caption:caption.trim(),mime,data,digest:createHash('sha256').update(data).digest('hex'),
+  return {mutation:form.get('mutation'),name,task,caption:caption.trim(),mime,data,digest:createHash('sha256').update(data).digest('hex'),
     draftVersion:Number(form.get('draftVersion')),version:Number(form.get('version'))};
 }
 
@@ -128,6 +129,11 @@ export async function archive(req,db,actor){
     const e=findRun(db,actor.id,id);
     if(!e||e.deleted)return missing();
     if(e.state!=='active')return error('实验为只读，请先恢复进行。',423);
+    if(upload&&body.mutation!==null){
+      const {mutation,data,version,...identity}=body;
+      // File bytes are already bound to the request by identity.digest.
+      return once(db,id,mutation,identity,()=>attach(db,e,actor,{...body,version:e.version}));
+    }
     return upload?attach(db,e,actor,body):change(db,e,body);
   });
 }

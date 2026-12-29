@@ -29,7 +29,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const pending=steps.filter(i=>!i.done),focus=pending[0];
   const items=steps.filter(i=>view==='all'||(view==='todo'?!i.done:view==='flag'?i.flagged:i.done));
   const guides=runs.filter(x=>x.record&&x.position!==11&&!x.guidePaused);
-  const controls=`<div class="between page-title"><h1>执行工作台</h1>
+  const controls=`<div class="between page-title"><h1>执行工作台</h1><a class="btn" href="/field.html">${icon('save')}离线记录</a>
    ${navigator.wakeLock?btn('awake',awake()?'关闭常亮':'保持常亮','',awake()?'btn primary':'btn'):''}</div>
    <div class="between filters"><select id="exec-run" aria-label="切换实验">${options([['','全部进行中实验'],...list.map(x=>[x.id,x.project+' / '+x.name])],selected)}</select>
     <div class="row">${selected?btn('records','历史版本','book','btn',`data-id="${selected}"`):''}<a class="action" href="/#calendar">统一时间轴 ›</a></div></div>`;
@@ -57,28 +57,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   else return;
   render()
  });
- function tableRow(f,row=[]){
-  return `<tr>${f.options.map((h,i)=>`<td><input name="cell" aria-label="${safe(h)}" maxlength="100" value="${safe(row[i])}"></td>`).join('')}
-   <td>${btn('removeRow','删除','','action')}</td></tr>`
- }
- function control(f,v,n){
-  const name='answer'+n,id=`name="${name}"`,title=safe(f.label)+(f.required?' *':'');
-  const wrap=control=>`<label class="field">${title}${control}</label>`;
-  const value=`value="${safe(v)}"`;
-  switch(f.type){
-   case 'number':return wrap(`<input ${id} ${value} inputmode="decimal" maxlength="40" placeholder="${safe(f.unit)||'请输入数值'}">
-    <small>${safe(f.unit)} ${f.min!==null?'最小 '+f.min:''} ${f.max!==null?'最大 '+f.max:''} ${f.precision!==null?'最多 '+f.precision+' 位小数':''}</small>`);
-   case 'time':return wrap(`<input type="datetime-local" ${id} ${value}><button type="button" class="action" data-now="${name}">填入当前时间</button>`);
-   case 'memo':return wrap(`<textarea data-formula ${id} maxlength="2000" rows="3">${safe(v)}</textarea>`);
-   case 'choice':return wrap(`<select ${id}>${options([['','请选择'],...f.options.map(x=>[x,x])],v)}</select>`);
-   case 'check':return `<label class="flex"><input type="checkbox" ${id} ${v?'checked':''}>${title}</label>`;
-   case 'multi':return `<div><b>${title}</b><div class="row">${f.options.map(x=>`<label class="flex"><input type="checkbox" ${id} value="${safe(x)}" ${v?.includes(x)?'checked':''}>${safe(x)}</label>`).join('')}</div></div>`;
-   case 'table':return `<div><div class="between"><b>${title}</b>${btn('addRow','添加行','plus','action',`data-row="${n}"`)}</div>
-    <div class="scroll"><table class="exec-table"><thead><tr>${f.options.map(x=>`<th>${safe(x)}</th>`).join('')}<th></th></tr></thead>
-    <tbody id="${name}">${(v?.length?v:[[]]).map(row=>tableRow(f,row)).join('')}</tbody></table></div></div>`;
-   default:return wrap(`<input data-formula ${id} ${value} maxlength="200">`);
-  }
- }
+ const {control,readAnswers,bind}=recordInputs({$,btn,options,dialog,now,when});
  function form(x,i,data){
   const {fields,planned,history,details}=data,prior=history[0];
   const changed=prior&&JSON.stringify(prior.fields)!==JSON.stringify(fields);
@@ -97,13 +76,8 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <label class="field" id="delay-wrap">本轮延期至<input type="datetime-local" name="delay" value="${i.deferred?when(i.start):''}"><small>原定 ${stamp(planned)}，留空恢复原计划。后续步骤不移动。</small></label>
    <label class="field" id="reason-wrap">跳过或更正原因<textarea name="reason" maxlength="500"></textarea></label>
    ${i.revision?btn('taskHistory','查看已保存版本 ('+i.revision+')','book','action',ref(x,i)):''}`,data=>{
-    const answers=Object.fromEntries(fields.map((f,n)=>{
-     const key='answer'+n;
-     if(f.type==='table')return [f.id,Array.from($(key).rows,r=>Array.from(r.querySelectorAll('input'),z=>z.value)).filter(row=>row.some(c=>c.trim()))];
-     if(f.type==='multi')return [f.id,Array.from(dialog.querySelectorAll(`[name="${key}"]:checked`),z=>z.value)];
-     return [f.id,f.type==='check'?!!data[key]:data[key]]
-    }));
-    return mutate({id:x.id,action:'record',key:i.key,version:x.version,draftVersion:x.draftVersion,
+    const answers=readAnswers(fields,data);
+    return mutate({id:x.id,action:'record',key:i.key,base:i.revision,version:x.version,draftVersion:x.draftVersion,
       values:answers,status:data.status,flagged:!!data.flagged,note:data.note,reason:data.reason,
       ...(data.status==='open'?{defer:data.delay||null}:{})},'已保存执行记录');
    },'保存记录');
@@ -115,16 +89,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   }
   $('exec-files').onclick=()=>LabFiles.inline(x,i);
   status.onchange=update;update();initial=fingerprint();
-  form.onclick=e=>{
-   const b=e.target.closest('button');if(!b)return;
-   if(b.dataset.now)form.elements[b.dataset.now].value=when(now());
-   if(b.dataset.do==='removeRow')b.closest('tr').remove();
-   if(b.dataset.row){
-    const table=$('answer'+b.dataset.row);
-    if(table.rows.length<50)table.insertAdjacentHTML('beforeend',tableRow(fields[b.dataset.row]));
-    else $('run-error').textContent='每张表最多 50 行'
-   }
-  }
+  bind(form,fields);
  }
  function detailsOf(r){
   const lines=(r.fields||[]).map(f=>{
@@ -153,7 +118,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const list=data.history.map(r=>`<article class="exec-version">
    <div class="between"><strong>${safe(r.title)}${r.task?' · v'+r.version:''}</strong>
     <span class="tag">${statuses[r.status]}${r.flagged?' · 异常':''}</span></div>
-   <small>${stamp(r.stamp)} · ${safe(r.actor)}${r.draftVersion?' · 流程 v'+r.draftVersion:''}</small>
+   <small>${stamp(r.stamp)} · ${safe(r.actor)}${r.captured?' · 离线记录 '+stamp(r.captured):''}${r.draftVersion?' · 流程 v'+r.draftVersion:''}</small>
    ${detailsOf(r)}${changes(r)}
    ${!key&&r.task?btn('taskHistory','查看该任务的所有版本','','action',ref(x,{key:r.task})):''}
    ${i&&r.version<i.revision&&x.state==='active'?btn('revertRecord','恢复 v'+r.version,'','action',ref(x,i)+` data-version="${data.version}" data-target="${r.version}"`):''}

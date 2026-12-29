@@ -75,8 +75,8 @@ test('service worker caches only public assets and leaves APIs and calendar URLs
  const {fire,cached}=worker();
  await fire('install');
  await fire('activate');
- assert.deepEqual(cached.sort(),['/apple-touch-icon.png','/icon-192.png','/login.css','/offline.html']);
- for(const path of ['/cal/private.ics','/api/workspace','/api/timers','/api/push','/api/calendar']){
+ assert.deepEqual(cached.sort(),['/apple-touch-icon.png','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js']);
+ for(const path of ['/cal/private.ics','/api/field','/api/attachments','/api/workspace','/api/timers','/api/push','/api/calendar']){
   await fire('fetch',{request:{url:'https://lab.example.org'+path,method:'GET',mode:'navigate'},respondWith:()=>assert.fail('unexpected interception')})
  }
 });
@@ -92,4 +92,17 @@ test('notification opens the list with the page closed or focuses an existing ed
  await fire('notificationclick',{notification});
  assert.equal(opened.length,1);
  assert.equal(closed,2); assert.equal(focused,1);assert.equal(message,'open-timers');
+});
+
+test('offline home, workbook and editor navigation return the anonymous cached page on network failure',async()=>{
+ const handlers={};
+ const self={location:{origin:'https://lab.example.org'},addEventListener:(k,f)=>handlers[k]=f};
+ const caches={match:async path=>path};
+ const fetch=async()=>{throw Error('offline')};
+ runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,caches,fetch});
+ for(const path of ['/','/field.html','/editor.html?experiment=private','/field.js']){
+  let response;
+  handlers.fetch({request:{url:self.location.origin+path,method:'GET',mode:'navigate'},respondWith(p){response=p}});
+  assert.equal(await response,path==='/field.js'?path:'/offline.html')
+ }
 });

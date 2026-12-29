@@ -97,6 +97,10 @@ const steps=work.runs.find(r=>r.id==='owner').items.filter(i=>i.group==='步骤'
 assert.deepEqual(steps.map(i=>i.step),['root','approved','peer']);
 assert.equal(steps[1].start,steps[2].start);
 assert.equal(steps[2].done,true);
+assert.match(await (await api('/field.html',null,null,cookie)).text(),/field-store.js/);
+const copy=await (await api('/api/field?id=owner',null,null,cookie)).json();
+assert.equal(copy.answers[0].values.v,'record saved');
+assert.equal(copy.items.find(i=>i.step==='peer').revision,1);
 const journal=await (await api('/api/experiments?records=owner',null,null,cookie)).json();
 assert.equal(journal.history[0].values.v,'record saved');
 assert.equal(journal.history[0].version,1);

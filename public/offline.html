@@ -1,1 +1,42 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>发酵手记</title><link rel="stylesheet" href="/login.css"></head><body><main><img src="/apple-touch-icon.png" alt="" width="64" height="64"><h1>暂时无法连接工作区</h1><p>请检查网络和私人服务器。已保存的计时以服务器时间为准，重新连接后会恢复。</p><a href="/">重新连接</a></main></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#104b43">
+<link rel="manifest" href="/webapp.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/field.css">
+<title>离线记录 · 发酵手记</title>
+</head>
+<body>
+<header><div class="between"><a href="/#execute">‹ 执行工作台</a><span id="network"></span></div>
+<div class="between"><h1>离线记录</h1><button id="lock" hidden>锁定</button></div>
+<div class="between"><span id="status" role="status">未解锁</span><button id="sync" hidden>立即同步</button></div></header>
+<main>
+<div id="message" role="alert"></div><small id="install" role="status"></small>
+<section id="gate">
+<h2>本机加密副本</h2>
+<p>首次使用请联网登录，在此启用并选择实验。在 iPhone 上请先添加到主屏幕，再从主屏幕打开并设置。</p>
+<form id="unlock">
+<label>账号<input id="user" autocomplete="off" autocapitalize="none" required></label>
+<label>本机独立口令<input id="phrase" type="password" minlength="10" autocomplete="off" required></label>
+<label id="again" hidden>再次输入口令<input id="repeat" type="password" autocomplete="new-password"></label>
+<small>至少 10 个字符，请勿使用登录密码。口令无法找回。清除网站数据、设备空间不足或系统回收存储都可能导致未同步内容丢失。</small>
+<div class="row"><button class="primary" id="enter">解锁本机副本</button><button type="button" id="mode" hidden>首次启用</button></div>
+</form>
+<a href="/field.html" id="login">联网登录后启用 ›</a>
+</section>
+<div id="book" hidden>
+<section id="queue" hidden></section>
+<section><h2>我的实验</h2><div class="row"><select id="runs" aria-label="进行中的实验"></select><button id="add">保存到本机</button></div>
+<div id="tabs" class="row"></div></section>
+<div id="work"></div>
+<footer>时间均为北京时间。请保持页面在前台并解锁，直到待同步数为零。<p><button id="clear">移除此账号的本机副本</button></p></footer>
+</div>
+</main>
+<dialog id="modal"></dialog>
+<script src="/field-store.js"></script>
+<script src="/record-inputs.js"></script>
+<script src="/field.js"></script>
+</body></html>

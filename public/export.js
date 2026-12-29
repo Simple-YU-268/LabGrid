@@ -88,8 +88,8 @@ const LabExport=(()=>{
     [({parallel:'并行',relative:'相对时间',fixed:'固定时间',after:'跟随'})[n.mode],n.flow?.path==='yes'?'是分支':n.flow?.path==='no'?'否分支':'',n.flow?.condition?.label].filter(Boolean).join(' · '),n.count,n.len,n.details]));
   include('排期',['时间','类型','事项','处理','延期','异常'],r.items.map(i=>[
     stamp(i.start),i.group,i.title,status[i.status]||(i.done?'完成':'待处理'),i.deferred?'是':'',i.flagged?'是':'']));
-  include('执行记录',['事项','记录时间','操作人','版本','状态','备注','原因','异常'],records.map(v=>[
-    v.title,stamp(v.stamp),v.actor,v.version,status[v.status]+(tasks.has(v.task)?'':'（已移出排期）'),v.note,v.reason,v.flagged?'是':'']));
+  include('执行记录',['事项','同步时间','操作人','版本','状态','备注','原因','异常','离线记录时间'],records.map(v=>[
+    v.title,stamp(v.stamp),v.actor,v.version,status[v.status]+(tasks.has(v.task)?'':'（已移出排期）'),v.note,v.reason,v.flagged?'是':'',stamp(v.captured)]));
   const cells=[];
   for(const v of records)for(const f of v.fields){
     const value=Object.hasOwn(v.values,f.id)?v.values[f.id]:undefined;

@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import {field} from './field.mjs';
 import {archive,uploadCap} from './archive.mjs';
 import {experiments,findRun} from './experiments.mjs';
 import {accounts} from './accounts.mjs';
@@ -22,8 +23,8 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
   'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 
 const jsonError=(error,status=400)=>reply({error},status);
-const privatePages=new Set(['/','/dashboard.html','/archive.html','/index.html','/editor','/editor.html']);
-const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/login.css','/login.js','/login.html','/offline.html']);
+const privatePages=new Set(['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html']);
+const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
   const type=mime[extname(f)];
@@ -34,7 +35,7 @@ function asset(p,session) {
   if(!a)return new Response('Not found',{status:404});
   // Both fields come from our restricted identifier alphabet, never a client-supplied display name.
   const body=session&&a.type.startsWith('text/html')?a.data.toString().replace('<body>',`<body data-username="${session.username}" data-scope="${session.scope}" data-primary="${session.id}">`):a.data;
-  return new Response(body,{headers:{'Content-Type':a.type,'Cache-Control':publicFiles.has(p)?'no-cache':'private,no-store'}})
+  return new Response(body,{headers:{'Content-Type':a.type,'Cache-Control':!session&&publicFiles.has(p)?'no-cache':'private,no-store'}})
 }
 function normalizeOrigin(value){
  const u=new URL(value);
@@ -117,6 +118,8 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
      const changed=jsonError('登录账号或工作区已变化，请重新打开页面。',403);
      changed.headers.set('X-Lab-Session','changed');return changed
    }
+   if(p==='/field.html'&&method==='GET')return asset('/offline.html',session);
+   if(p==='/api/field')return field(req,db,session);
    if(p==='/api/accounts')return users.manage(req,session);
    if(method==='POST'&&p==='/api/session'&&acceptsJson(req,'logout')){
      const body=await req.json().catch(()=>null);
@@ -154,7 +157,7 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
          out.writeHead(actor?403:401,{...common,'Connection':'close'});out.end();return;
        }
      }
-     const cap=uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:url.pathname==='/api/experiments'?256*1024:49152;
+     const cap=uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:['/api/experiments','/api/field'].includes(url.pathname)?256*1024:49152;
      let body;
      if(method==='POST'){
        let n=0;const chunks=[];

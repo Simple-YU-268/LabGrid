@@ -43,7 +43,7 @@ export function lifecycle(db,e,actor,action,reason){
 }
 
 // Called under BEGIN IMMEDIATE, after account, experiment and draft version checks.
-export function record(db,e,actor,body){
+export function record(db,e,actor,body,captured){
   const {key,action}=body;
   const draft=readDoc(db,'draft',e.id);
   const item=agenda(null,draft).find(i=>i.key===key);
@@ -99,7 +99,7 @@ export function record(db,e,actor,body){
     v++;
   }
   append(db,e,actor,key,v+1,action,reason,item.title,status,deferred,
-    {fields,values,note,flagged,planned:item.start,draftVersion:body.draftVersion});
+    {fields,values,note,flagged,captured,planned:item.start,draftVersion:body.draftVersion});
   if(status==='done')db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,key,Date.now());
   else db.prepare('DELETE FROM lab_task_marks WHERE experiment=? AND task=?').run(e.id,key);
   return null;
