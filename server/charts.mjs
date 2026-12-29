@@ -1,0 +1,63 @@
+import {randomUUID} from 'node:crypto';
+import {acceptsJson,reply,transaction} from './db.mjs';
+
+const fail=(error,status=400)=>reply({error},status);
+const validId=id=>typeof id==='string'&&id.length>0&&id.length<=80&&!id.includes('\0');
+
+function list(db,account){
+ // Only an active latest revision makes a chart visible. Restoring a dataset
+ // brings its saved views back, even when a column will need remapping.
+ const rows=db.prepare(`SELECT c.id,c.dataset AS datasetId,c.name,c.version,c.stamp,c.config
+   FROM lab_charts c WHERE c.account=? AND (
+     SELECT d.deleted IS NULL FROM lab_datasets d WHERE d.account=c.account AND d.id=c.dataset
+     ORDER BY d.version DESC LIMIT 1
+   ) ORDER BY c.stamp DESC,c.id`).all(account);
+ return reply({charts:rows.map(r=>({...r,config:JSON.parse(r.config)}))})
+}
+
+// Match columns by definition rather than position. Never persist arbitrary
+// request fields, measurements or derived statistics in a chart.
+function normalize(input,columns){
+ const {kind,x,y,group,aggregate,error}=input??{};
+ if(!['line','bar','scatter'].includes(kind)||!['raw','mean'].includes(aggregate)||
+   !['none','sd','sem'].includes(error)||(aggregate==='raw'&&error!=='none'))return null;
+ const match=ref=>ref===null?null:columns.find(c=>c.name===ref?.name&&c.type===ref.type&&c.unit===ref.unit);
+ const horizontal=match(x),vertical=match(y),series=match(group);
+ if(horizontal===undefined||vertical?.type!=='number'||series===undefined)return null;
+ return {kind,x:horizontal,y:vertical,group:series,aggregate,error}
+}
+
+function write(db,account,body){
+ const {action,datasetId,version}=body,creating=action==='create';
+ if(!['create','save','delete'].includes(action)||!validId(datasetId)||(!creating&&!validId(body.id)))
+  return fail('请选择有效的数据集和图表。');
+ const id=creating?randomUUID():body.id;
+ const dataset=db.prepare(`SELECT deleted,json_extract(payload,'$.columns') AS columns FROM lab_datasets
+   WHERE account=? AND id=? ORDER BY version DESC LIMIT 1`).get(account,datasetId);
+ if(!dataset||dataset.deleted!==null)return fail('数据集不存在或已移入回收站。',404);
+ const where='WHERE account=? AND id=? AND dataset=?';
+ const key=[account,id,datasetId];
+ const previous=creating?null:db.prepare('SELECT version FROM lab_charts '+where).get(...key);
+ if(!creating&&!previous)return fail('找不到该图表。',404);
+ if(version!==(previous?.version??0))return fail('图表已更改，请刷新或另存副本。',409);
+ if(action==='delete'){
+  db.prepare('DELETE FROM lab_charts '+where).run(...key);
+  return reply({id,version:version+1})
+ }
+ const name=typeof body.name==='string'?body.name.trim():'';
+ if(!name||name.length>100||/[\r\n\t\0]/.test(name))return fail('请填写有效的图表名称（最多 100 字）。');
+ const config=normalize(body.config,JSON.parse(dataset.columns));
+ if(!config)return fail('请检查图表配置，确认列名、类型和单位与已保存的数据集一致。');
+ const stamp=Date.now(),values=[name,version+1,stamp,JSON.stringify(config),...key];
+ if(creating)db.prepare('INSERT INTO lab_charts(name,version,stamp,config,account,id,dataset) VALUES(?,?,?,?,?,?,?)').run(...values);
+ else db.prepare('UPDATE lab_charts SET name=?,version=?,stamp=?,config=? '+where).run(...values);
+ return reply({id,datasetId,name,version:version+1,stamp,config})
+}
+
+export async function charts(req,db,user){
+ if(req.method==='GET')return transaction(db,false,()=>list(db,user.id));
+ if(req.method!=='POST'||!acceptsJson(req,'charts'))return fail('无效请求。',403);
+ const body=await req.json().catch(()=>null);
+ if(!body)return fail('无效数据。');
+ return transaction(db,true,()=>write(db,user.id,body))
+}

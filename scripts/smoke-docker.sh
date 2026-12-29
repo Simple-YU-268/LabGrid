@@ -55,10 +55,12 @@ const api = async (path, action, data, cookie = '') => {
 };
 assert.equal((await api('/healthz')).ok, true);
 assert.equal((await fetch(origin + '/api/timers')).status, 401);
+assert.equal((await fetch(origin + '/api/charts')).status,401);
 const login = await api('/api/session', 'login', {password: process.env.LAB_PASSWORD});
 scope=(await login.json()).scope;
 const cookie = login.headers.get('set-cookie').split(';')[0];
 assert.match(await (await api('/',null,null,cookie)).text(),/dashboard.js/);
+assert.match(await (await api('/chart-workbench.js',null,null,cookie)).text(),/createChartWorkbench/);
 assert.match(await (await api('/editor.html',null,null,cookie)).text(),/flow-editor.js/);
 const t0='2027-01-01T12:00';
 const root={key:'root',name:'Root',kind:1,details:'',fixed:t0,offset:0,mode:'relative',base:'',len:10,count:1,gap:1,alerts:[]};
@@ -89,6 +91,13 @@ const datasets=await (await api('/api/datasets',null,null,cookie)).json();
 assert.equal(datasets.list.length,1);
 const saved=await (await api('/api/datasets?id='+datasets.list[0].id,null,null,cookie)).json();
 assert.deepEqual(saved.rows,[['0.00'],['1.20']]);
+const config={kind:'bar',aggregate:'mean',x:null,y:saved.columns[0],group:null,error:'sem'};
+if(mode==='create')await api('/api/charts','charts',{action:'create',version:0,name:'Summary',datasetId:saved.id,config},cookie);
+const {charts}=await (await api('/api/charts',null,null,cookie)).json();
+assert.equal(charts.length,1);
+assert.equal(charts[0].datasetId,saved.id);
+assert.deepEqual(charts[0].config,config);
+assert.equal(saved.version,1);
 assert.equal((await (await api('/api/datasets?source=owner',null,null,cookie)).json()).rows.length,1);
 const report=await (await api('/api/report',null,null,cookie)).json();
 assert.equal(report.files.length,1);
@@ -126,4 +135,4 @@ docker rm "$container" >/dev/null
 container=
 start_container
 check_timer verify
-echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, datasets, parallel experiments and timers persisted across container replacement."
+echo "Passed: health, non-root runtime, authentication, workflow branches, attachments, report, structured records, version history, datasets, saved charts, parallel experiments and timers persisted across container replacement."

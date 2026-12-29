@@ -8,13 +8,33 @@ export function fixturePage(){
    items:[{step:'a',group:'步骤',start:Date.now(),key:'a',title:'核对记录',fieldCount:1}],
    state:'active',color:'#006653',samples:3,notes:2,library:[]};
  let dataset;
+ const savedCharts=new Map();
+ // Same column names, different measurement unit. Require an explicit remap.
+ savedCharts.set('remote',{id:'remote',datasetId:'another',version:1,name:'其他数据集',stamp:Date.now(),
+  config:{kind:'bar',aggregate:'mean',error:'sd',group:{name:'ID',type:'text',unit:''},
+   x:{name:'Time',type:'number',unit:'h'},y:{name:'Value',type:'number',unit:'cm'}}});
+ window.chartWrites=[];
+ window.datasetWrites=0;
  window.fetch=async(path,opts)=>({ok:true,status:200,headers:new Headers(),json:async()=>{
+  if(path.startsWith('/api/charts')){
+   if(opts.method!=='POST')return {charts:JSON.parse(JSON.stringify([...savedCharts.values()]))};
+   const body=JSON.parse(opts.body);
+   window.chartWrites.push(body);
+   const {action,datasetId,name,config}=body;
+   const id=action==='create'?'chart-'+window.chartWrites.length:body.id;
+   const version=(savedCharts.get(id)?.version||0)+1;
+   if(action==='delete'){savedCharts.delete(id);return {id,version}}
+   const chart={id,datasetId,name,version,stamp:Date.now(),config};
+   savedCharts.set(id,chart);
+   return JSON.parse(JSON.stringify(chart))
+  }
   if(!path.startsWith('/api/datasets'))return {runs:[run],now:Date.now()};
   if(opts.method==='POST'){
+   window.datasetWrites++;
    dataset={...JSON.parse(opts.body),id:'test',version:1,stamp:Date.now(),deleted:null};
    return {id:'test',version:1,stamp:dataset.stamp}
   }
-  if(path.includes('?id='))return dataset;
+  if(path.includes('?id='))return JSON.parse(JSON.stringify(dataset));
   return {list:dataset?[dataset]:[]}
  }});
  </script>`;
@@ -26,7 +46,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','datasets.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','chart-workbench.js','datasets.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -80,10 +100,18 @@ export async function exercise(w,layout=false){
  w.location.hash='data';
  const ready=()=>$('#dc-list')&&!$('#data-center').hasAttribute('aria-busy');
  await wait(ready);fit();
- const act=async name=>{
-  click('[data-dc="'+name+'"]');
+ const settled=async()=>{
   await wait(()=>!$('#data-center').hasAttribute('aria-busy'));
   check(!$('#dc-error').textContent,$('#dc-error').textContent)
+ };
+ const act=async name=>{click('[data-dc="'+name+'"]');await settled()};
+ const select=async(s,value)=>{
+  const el=$(s);
+  check(el&&!el.disabled,'unavailable '+s);
+  el.value=value;
+  check(el.value===value,'missing '+s+' option '+value);
+  el.dispatchEvent(new w.Event('change',{bubbles:true}));
+  await settled()
  };
  const input=(s,value)=>{
   const el=$(s);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}))
@@ -102,18 +130,68 @@ export async function exercise(w,layout=false){
  check(all('.dc-chart circle').length===2&&$('.dc-chart polyline'),'line plot');
  fit();
  for(const [kind,mark] of [['bar','rect'],['scatter','circle']]){
-  const sel=$('[data-plot="kind"]');sel.value=kind;sel.dispatchEvent(new w.Event('change',{bubbles:true}));
+  await select('[data-plot="kind"]',kind);
   check(all('.dc-chart '+mark).length===2&&!$('.dc-chart polyline'),kind)
  }
  await act('table');
  await act('append');
  const paste=new w.Event('paste',{bubbles:true,cancelable:true});
- Object.defineProperty(paste,'clipboardData',{value:{getData:()=>'C\t2\t3.00\nD\t3\t4.00'}});
+ Object.defineProperty(paste,'clipboardData',{value:{getData:()=>'A\t0\t3.00\nB\t1\t4.00\nA\t1\t2.00\nB\t0\t0.00'}});
  $('[data-r="2"][data-c="0"]').dispatchEvent(paste);
  await act('table');
  check($('[data-r="3"][data-c="2"]')?.value==='4.00'&&paste.defaultPrevented,'paste range');
  await act('save');await act('back');await act('open');
  check($('[data-r="0"][data-c="2"]').value==='0.20','saved data');
+ await act('plot');
+ const plot=(key,value)=>select('[data-plot="'+key+'"]',value);
+ await plot('kind','bar');await plot('x','1');await plot('y','2');await plot('group','0');
+ await plot('aggregate','mean');await plot('error','sd');
+ const bars=()=>all('.dc-chart rect').length,errors=()=>all('.dc-chart path.dc-error-bar').length;
+ check(bars()===4&&errors()===2&&$('.dc-comparison table'),'two groups, two times and two singletons');
+ input('#dc-query','A');
+ check(bars()===2&&errors()===1,'filtered means and errors');
+ await act('clear');
+ check(bars()===4&&errors()===2&&$('[data-plot=error]').value==='sd','clear filters keeps chart');
+ fit();
+ const title='组间对比 <mm>';
+ input('#dc-chart-name',title);
+ await act('chartSave');
+ const id=$('#dc-chart-list').value,first=w.chartWrites[0],cfg=first.config;
+ check(id&&first.action==='create'&&first.datasetId==='test'&&first.version===0,'chart creation');
+ check(!('rows' in first)&&Object.keys(cfg).sort().join(',')==='aggregate,error,group,kind,x,y','configuration only');
+ check(cfg.x.name==='Time'&&cfg.x.unit==='h'&&cfg.y.name==='Value'&&cfg.y.unit==='mm'&&cfg.y.type==='number'&&cfg.group.name==='ID','column references');
+ await act('back');await act('open');await act('plot');
+ await select('#dc-chart-list',id);
+ check($('#dc-chart-name').value===title&&bars()===4&&errors()===2&&$('[data-plot=error]').value==='sd','reload saved chart');
+ await plot('error','sem');await act('chartSave');
+ const update=w.chartWrites[1];
+ check(update.action==='save'&&update.id===id&&update.version===1&&update.config.error==='sem','chart update');
+ input('#dc-chart-name','另一份图表');
+ await plot('kind','scatter');await act('chartCopy');
+ const copy=$('#dc-chart-list').value;
+ check(copy&&copy!==id&&w.chartWrites[2].action==='create'&&w.chartWrites[2].version===0,'copy saved chart');
+ check(all('.dc-chart circle').length===4&&errors()===2,'scatter with error bars');
+ fit();
+ const confirm=w.confirm;
+ try{
+  w.confirm=()=>false;await act('chartDelete');
+  check(w.chartWrites.length===3,'cancel chart deletion');
+  w.confirm=()=>true;await act('chartDelete')
+ }finally{w.confirm=confirm}
+ check(w.chartWrites[3].action==='delete'&&w.chartWrites[3].id===copy,'delete only copy');
+ await act('back');await act('open');await act('plot');
+ await select('#dc-chart-list',id);
+ check(!all('#dc-chart-list option').some(o=>o.value===copy)&&bars()===4&&$('[data-plot=error]').value==='sem','original preserved');
+ await act('back');await act('analyze');
+ await select('#dc-chart-list','remote');
+ check(!$('.dc-chart')&&$('[data-plot=y]').value==='-2'&&$('[data-dc=chartSave]').disabled,'unit mismatch blocks reuse');
+ await plot('y','2');
+ check(bars()===4&&!$('[data-dc=chartDelete]'),'remap and preview without editing source');
+ await act('chartSave');
+ const reuse=w.chartWrites[4];
+ check(reuse.action==='create'&&reuse.datasetId==='test'&&reuse.config.y.unit==='mm','save local chart with corrected unit');
+ await act('table');
+ check(w.datasetWrites===1&&$('[data-r="5"][data-c="2"]').value==='0.00','chart writes do not change measurements');
  w.location.hash='runs';
  await wait(()=>$('#query'));
  const search=$('#query');search.value='absent';search.dispatchEvent(new w.Event('input',{bubbles:true}));

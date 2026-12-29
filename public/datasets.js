@@ -9,14 +9,15 @@ const dataCenter=(()=>{
  const col=(name,type='text',unit='')=>({name,type,unit});
  const pageSize=30;
  let root,runs=[],list=[],data,history=[],dirty=false,busy=false,trash=false,filter='',search='',view='list',rowIndex=0;
- let metrics=[],page,query,sort,asc,config,preview,matchColumn,matchValue,revision,savedMessage='';
+ let metrics=[],page,query,sort,asc,preview,matchColumn,matchValue,revision,savedMessage='';
  const readonly=()=>!!(data.source||data.deleted||revision);
  const runName=id=>runs.find(r=>r.id===id)?.name||'已移除的实验';
  const runOptions=()=>options([['','全部实验'],...runs.filter(r=>!r.deleted).map(r=>[r.id,r.project+' / '+r.name])],filter);
- const canLeave=()=>!dirty||confirm('放弃此数据集尚未保存的修改？');
+ const workbench=createChartWorkbench({button,options,request:body=>api('',body,'charts')});
+ const canLeave=()=>!dirty&&!workbench.pending()||confirm('放弃尚未保存的数据集或图表修改？');
  const warn=t=>{$('error').textContent=t;$('error').scrollIntoView?.({block:'nearest'})};
- async function api(query='',body){
-  const r=await labFetch('/api/datasets'+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':'datasets'},body:JSON.stringify(body)}:{cache:'no-store'});
+ async function api(query='',body,resource='datasets'){
+  const r=await labFetch('/api/'+resource+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':resource},body:JSON.stringify(body)}:{cache:'no-store'});
   const result=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(result.error||'读取失败，请检查网络后重试。');
   return result
@@ -32,16 +33,17 @@ const dataCenter=(()=>{
   if($('state'))$('state').textContent='尚未保存';
  }
  function reset(){
-  page=0;query='';sort=-1;asc=true;config={};matchColumn=-1;matchValue='';
+  page=0;query='';sort=-1;asc=true;matchColumn=-1;matchValue='';
  }
- function open(value,changed=false,target='table',version=null){
+ function open(value,changed=false,target='table',version=null,copy=false){
   data=value;dirty=changed;revision=version;view=target;reset();savedMessage='';
-  if(data.source){matchColumn=3;matchValue='已完成';config.x=2;config.group=0}
+  if(copy)workbench.detach();else workbench.reset();
+  if(data.source){matchColumn=3;matchValue='已完成'}
   render()
  }
  async function library(){
   const result=await api();
-  list=result.list;dirty=false;data=null;view='list';preview=null;
+  list=result.list;dirty=false;workbench.reset();data=null;view='list';preview=null;
   render()
  }
  function catalog(){
@@ -50,7 +52,8 @@ const dataCenter=(()=>{
   return items.map(d=>`<article class="dc-item"><button class="dc-name" data-dc="open" data-id="${d.id}">
     <strong>${safe(d.name)}</strong><small>${safe(d.links.map(runName).join('、')||'独立数据集')}</small></button>
     <span>${d.row_count} 行 · ${d.col_count} 列</span><small>v${d.version}　${date(d.stamp)}</small>
-    ${button('open',trash?'查看与恢复':'打开','','',`data-id="${d.id}"`)}</article>`).join('')||
+    <div class="row dc-item-actions">${trash?'':button('analyze','分析','tint','chart',`data-id="${d.id}"`)}
+    ${button('open',trash?'查看与恢复':'打开','','',`data-id="${d.id}"`)}</div></article>`).join('')||
     `<div class="dash-empty">${trash?'回收站中没有匹配的数据集':search||filter?'没有匹配的数据集':'还没有数据集。新建表格，或从 Excel 复制数据开始。'}</div>`
  }
  function index(){
@@ -103,7 +106,7 @@ const dataCenter=(()=>{
  }
  function content(){
   const indices=subset();
-  return view==='plot'?dataChart.render(data.columns,indices.map(i=>data.rows[i]),config):grid(indices)
+  return view==='plot'?workbench.render(data,indices.map(i=>data.rows[i]),list,dirty,readonly()):grid(indices)
  }
  function settings(){
   return `<div class="fields"><label class="field">名称<input id="dc-name" value="${safe(data.name)}" maxlength="100"></label>
@@ -191,7 +194,7 @@ const dataCenter=(()=>{
   const result=await api('',body);
   dirty=false;
   if(cmd==='trash'||cmd==='restore'){
-   trash=cmd==='trash';view='list';data=null;render();return library()
+   trash=cmd==='trash';view='list';workbench.reset();data=null;render();return library()
   }
   Object.assign(data,result,{name:name.trim()});revision=null;savedMessage='已保存 · v'+result.version;
   if(view==='settings')view='table';
@@ -207,6 +210,11 @@ const dataCenter=(()=>{
    case 'new':return open({name:'',description:'',links:filter?[filter]:[],columns:[col('样品','sample'),col('组别','category'),col('时间','number','h'),col('读数','number')],rows:[]},true,'settings');
    case 'trashTab':trash=!!Number(b.dataset.trash);break;
    case 'open':return open(await api('?id='+id));
+   case 'analyze':
+    open(await api('?id='+id),false,'plot');
+    await workbench.load(data);break;
+   case 'chartSave':case 'chartCopy':case 'chartDelete':case 'chartRefresh':
+    await workbench.action(cmd,data,dirty,readonly());break;
    case 'latest':if(canLeave())return open(await api('?id='+data.id));return;
    case 'save':case 'trash':case 'restore':case 'revert':return write(cmd);
    case 'copy':{
@@ -214,7 +222,7 @@ const dataCenter=(()=>{
      links:data.links.filter(id=>runs.some(r=>r.id===id&&!r.deleted)),columns:data.columns,
      rows:data.source?subset().map(i=>data.rows[i]):data.rows};
     const error=validate(copy);if(error)throw Error(error);
-    return open(copy,true,'settings')
+    return open(copy,true,'settings',null,true)
    }
    case 'history':history=(await api('?id='+data.id+'&history')).history;view=cmd;break;
    case 'preview':{
@@ -227,7 +235,11 @@ const dataCenter=(()=>{
     if(cmd==='plot'&&!readonly()){
      const error=validate({...data,name:data.name||'预览'});if(error)throw Error(error)
     }
-    view=cmd;break;
+    view=cmd;
+    if(cmd==='plot'){
+     try{await workbench.load(data)}catch(e){render();throw e}
+    }
+    break;
    case 'metrics':{
     const result=await api('?metrics');
     metrics=result.metrics.filter(m=>!data.columns.some(c=>label(c)===label(m)));
@@ -241,6 +253,7 @@ const dataCenter=(()=>{
     data.columns.push(cmd==='reuse'?{...metrics[Number($('metric').value)],type:'number'}:col('指标 '+(data.columns.length+1),'number'));data.rows.forEach(r=>r.push(''));mark();break;
    case 'drop':
     if(data.columns.length<2||!confirm('删除该列及其所有内容？保存后可从历史版本恢复。'))return;
+    workbench.drop(i,data.columns[i]);
     data.columns.splice(i,1);data.rows.forEach(r=>r.splice(i,1));mark();reset();break;
    case 'append':
     if(data.rows.length>=5000||(data.rows.length+1)*data.columns.length>100000)throw Error('已达行数或单元格上限，请拆分数据集。');
@@ -268,6 +281,8 @@ const dataCenter=(()=>{
     data.rows.push(...preview.rows);mark();reset();preview=null;view='table';break
   }
   render();
+  if((cmd==='plot'||cmd==='analyze')&&window.innerWidth<=680)
+   root.querySelector('.dc-chart-head')?.scrollIntoView({block:'start'});
   if(cmd==='append'||cmd==='column')setTimeout(()=>{
    const el=cmd==='append'?root.querySelector(`[data-r="${rowIndex}"]`):root.querySelector('[data-field="name"]:last-of-type[data-index="'+(data.columns.length-1)+'"]');
    el?.focus()
@@ -278,11 +293,12 @@ const dataCenter=(()=>{
   if(view==='import'){preview=null;$('preview').innerHTML='';return}
   if(t===$('search')){search=t.value;$('list').innerHTML=catalog();return}
   if(t===$('query')){query=t.value;page=0;$('content').innerHTML=content();return}
+  if(t===$('chart-name')){workbench.rename(t.value,data);return}
   if(!data||readonly())return;
   if(r!==undefined){
    data.rows[r][c]=t.value;t.setAttribute('aria-invalid',String(!valid(t.value,data.columns[c].type)))
   }else if(field){
-   data.columns[index][field]=t.value;reset()
+   data.columns[index][field]=t.value;workbench.editColumn(Number(index),data.columns[index]);reset()
   }else if(t===$('name'))data.name=t.value;
   else if(t===$('description'))data.description=t.value;
   else if(link)data.links=t.checked?[...data.links,link]:data.links.filter(id=>id!==link);
@@ -299,9 +315,14 @@ const dataCenter=(()=>{
    parse()
   });
   if(t===$('filter')){filter=t.value;$('list').innerHTML=catalog();return}
-  if(t.dataset.plot){
-   config[t.dataset.plot]=t.dataset.plot==='kind'?t.value:Number(t.value);
-   $('content').innerHTML=content();return
+  if(t.dataset.plot||t===$('chart-list')){
+   $('error').textContent='';
+   const key=t.dataset.plot;
+   if(key)workbench.change(key,t.value);
+   else workbench.choose(t.value,data);
+   $('content').innerHTML=content();
+   const control=key?root.querySelector(`[data-plot="${key}"]`):$('chart-list');
+   control?.focus({preventScroll:true});return
   }
   if(t===$('match')){
    matchColumn=Number(t.value);matchValue=data.rows[0]?.[matchColumn]??''
@@ -364,6 +385,11 @@ const dataCenter=(()=>{
   root=document.createElement('section');root.id='data-center';board.replaceChildren(root);
   root.addEventListener('paste',paste);root.addEventListener('input',input);root.addEventListener('change',change);
   root.addEventListener('click',e=>{
+   const jump=e.target.closest('[data-jump]');
+   if(jump){
+    const target=$(jump.dataset.jump);
+    target.focus({preventScroll:true});target.scrollIntoView({block:'start'});return
+   }
    const b=e.target.closest('[data-dc]');if(b)perform(()=>action(b))
   });
   if(view==='import')view=data?'table':'list';
@@ -371,7 +397,7 @@ const dataCenter=(()=>{
   else render()
  }
  addEventListener('beforeunload',e=>{
-  if(dirty){e.preventDefault();e.returnValue=true}
+  if(dirty||workbench.pending()){e.preventDefault();e.returnValue=true}
  });
  return {mount}
 })();

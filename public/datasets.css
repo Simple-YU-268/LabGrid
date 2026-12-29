@@ -19,7 +19,7 @@
 .dc-title h1{margin:4px 0}
 .dc-tabs{border-bottom:1px solid var(--line);padding-bottom:12px}
 .dc-column,.dc-axis{display:grid;gap:12px;align-items:end;grid-template-columns:2fr 1fr 1fr auto}
-.dc-axis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dc-axis{grid-template-columns:repeat(2,minmax(0,1fr))}
 #dashboard :is(.dc-column,.dc-axis) select{width:100%;max-width:100%;min-width:0}
 #dashboard #data-center input[type=checkbox]{width:20px;min-height:20px;height:20px;vertical-align:middle;flex:none}
 .dc-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:8px;max-height:220px;overflow:auto;margin-top:12px}
@@ -45,15 +45,68 @@
 .dc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));background:var(--soft);border-radius:14px;gap:14px;padding:16px}
 .dc-stats b{display:block;font-size:1.16rem}
 @media(max-width:760px){
- .dc-axis,.dc-column{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dc-column{grid-template-columns:repeat(2,minmax(0,1fr))}
  .dc-column{border-bottom:1px solid var(--line);padding-bottom:12px}
  .dc-item{grid-template-columns:1fr auto}
  .dc-item .dc-name{grid-column:1/-1}
  .dc-item span{grid-column:1}
- .dc-item .btn{grid-column:2;grid-row:2/4}
+ .dc-item-actions{grid-column:2;grid-row:2/4}
  .dc-item>small{grid-column:1}
  #data-center .dc-tabs{gap:4px}
  #data-center .dc-tabs .btn{padding:6px 8px}
  #data-center .dc-tools select,#dashboard #dc-query{flex:auto}
  #data-center .dc-grid th button{min-height:44px}
+}
+
+/* The controls stay beside the preview on desktop. Wide plots and comparison
+   tables each scroll within their own column, including on small screens. */
+.dc-jump{display:none}
+#dc-chart-title,#dc-chart-list,.dc-chart-head{scroll-margin-top:12px}
+.dc-chart-head{padding-top:14px;border-top:1px solid var(--line)}
+.dc-chart-head h2{font-size:1.15rem}
+.dc-chart-head h2 svg{color:var(--sea);width:22px;height:22px}
+.dc-chart-head .row{flex:0 1 360px;flex-wrap:nowrap}
+#dashboard #dc-chart-list{flex:1;width:100%;max-width:none}
+#data-center .dc-chart-head .only,#data-center .dc-chart-buttons .only{width:44px}
+.dc-workbench{display:grid;grid-template-columns:minmax(300px,29%) minmax(0,1fr);align-items:start;gap:var(--gap)}
+.dc-inspector{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px;background:var(--soft);border-radius:14px}
+.dc-inspector .field,.dc-output{min-width:0}
+.dc-inspector .field{display:grid;gap:5px;font-weight:550;font-size:.9rem}
+#dashboard .dc-inspector select{padding-inline:9px}
+.dc-chart-buttons{border-top:1px solid var(--line);padding-top:14px}
+#data-center .dc-chart-buttons .btn:not(.only){flex:auto;padding-inline:10px}
+#dc-chart-state{color:var(--sea);font-weight:550}
+#dc-chart-state:empty{display:none}
+#dc-chart-title{font-size:1.15rem}
+#data-center .dc-output{gap:12px}
+.dc-output .dc-stats{gap:10px;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));padding:12px 14px}
+.dc-stats b{font-size:1.05rem}
+.dc-comparison{max-height:340px;border:1px solid var(--line);border-radius:12px}
+.dc-comparison table{width:100%;font-size:.91rem;border-spacing:0;border-collapse:separate}
+.dc-comparison :is(th,td){text-align:right;white-space:nowrap;padding:10px}
+.dc-comparison thead th{position:sticky;top:0;z-index:2;background:var(--soft)}
+.dc-comparison tr th:first-child{position:sticky;left:0;max-width:180px;min-width:88px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.dc-comparison thead tr th:first-child{z-index:3}
+.dc-comparison tbody th{background:var(--surface)}
+.dc-breakdown{min-width:0}
+@media(max-width:960px){
+ .dc-workbench{grid-template-columns:minmax(0,1fr)}
+ .dc-inspector{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+ .dc-inspector .dc-axis{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .dc-chart-buttons{grid-column:2;grid-row:1;border:0;padding:0}
+}
+@media(max-width:680px){
+ .dc-jump{display:inline-flex;min-height:44px}
+ .dc-chart-head .row{flex:1 1 100%}
+ .dc-output:has(.dc-comparison,.dc-chart:not(.dc-compact))::after{content:"宽图和表格可左右滑动查看";color:var(--muted);font-size:.84rem;grid-row:2}
+ .dc-inspector{grid-template-columns:minmax(0,1fr);padding:12px;gap:9px}
+ .dc-inspector .dc-axis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .dc-chart-buttons{grid-column:auto;grid-row:auto}
+ .dc-comparison tr th:first-child{max-width:110px}
+ .dc-output .dc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:620px){
+ .dc-chart.dc-compact{font-size:24px}
+ .dc-chart.dc-compact .dc-error-bar{stroke-width:2.5}
+ .dc-output .dc-comparison{scrollbar-width:thin}
 }
