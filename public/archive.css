@@ -64,3 +64,19 @@ body:has(#archive) #head .brand img{border-radius:9px}
  #paper h2{break-after:avoid}
  #paper thead{display:table-header-group}
 }
+
+.report-results .dc-output{margin-top:20px;padding-block:14px;border-top:1px solid var(--line);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.report-results .dc-output>.between h3{flex:1 1 14rem}
+.report-results .action{min-height:44px}
+.report-results .dc-plot{width:min(100%,900px);margin:auto}
+.report-results .dc-legend small{display:inline}
+#paper .report-results .dc-comparison :is(td,th){min-width:65px;white-space:normal}
+@media print{
+ .report-results :is(.action,.dc-readout,[data-chart-expand],.dc-breakdown){display:none!important}
+ .report-results .dc-plot{break-inside:avoid;print-color-adjust:exact}
+ .report-results .dc-scroll{overflow:visible;max-height:none}
+ .report-results .dc-chart{min-width:0!important;width:100%;font-size:14px}
+ .report-results .dc-current{stroke:none!important}
+ .report-results .dc-stats{grid-template-columns:repeat(4,1fr);break-inside:avoid}
+ #paper .report-results .dc-comparison :is(td,th){min-width:0;position:static}
+}

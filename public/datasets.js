@@ -83,24 +83,15 @@ const dataCenter=(()=>{
  }
  function index(){
   return `<div class="between dash-actions"><div><p class="sub">个人工作区 · ${list.filter(d=>!d.deleted).length} 个数据集</p><h1>实验数据中心</h1></div>
-   <div class="row">${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
+   <div class="row">${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
    <div class="panel dc-source"><div><h2>${icon('chart')} 执行记录汇总</h2><p class="sub">每轮保留最新值</p></div>
     <div class="row"><select id="dc-filter" aria-label="按关联实验筛选">${runOptions()}</select>${button('source','查看汇总','tint')}</div></div>
    <section class="panel dc-box"><div class="between"><div class="row">${['数据集','回收站'].map((t,i)=>button('trashTab',t,trash===!!i?'tint':'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
     <div class="row"><input type="search" id="dc-search" placeholder="搜索名称或实验" aria-label="搜索数据集" value="${safe(search)}">${tool('reload','刷新','redo')}</div></div>
     <div id="dc-list">${catalog()}</div></section>`
  }
- function subset(){
-  const term=query.trim().toLowerCase();
-  const rows=data.rows.map((_,i)=>i).filter(i=>(matchColumn<0||data.rows[i][matchColumn]===matchValue)&&
-   (!term||data.rows[i].some(v=>v.toLowerCase().includes(term))));
-  if(sort>=0)rows.sort((a,b)=>{
-   const x=data.rows[a][sort],y=data.rows[b][sort];
-   if(!x||!y)return +!x- +!y;
-   return (asc?1:-1)*(data.columns[sort].type==='number'?Number(x)-Number(y):x.localeCompare(y,'zh-CN',{numeric:true}))
-  });
-  return rows
- }
+ const filtersNow=()=>({query,matchColumn,matchValue,sort,asc});
+ const subset=()=>LabResults.subset(data,filtersNow());
  const filtered=()=>!!query||matchColumn>=0||sort>=0;
  const doneOnly=()=>data.runId&&matchColumn===3&&matchValue==='已完成'&&!query&&sort<0;
  const filterTitle=()=>'表格筛选与导出'+(doneOnly()?' · 仅已完成':filtered()?' · 已应用':'');
@@ -276,6 +267,8 @@ const dataCenter=(()=>{
     if(!data)return library();
     if(canLeave())return records(data.runId||'',view==='plot',view==='samples');
     return;
+   case 'results':return resultUI.list(api);
+   case 'freeze':return resultUI.start(api,data,workbench.current(data),filtersNow(),runs);
    case 'source':return records(filter,!!filter);
    case 'new':return open({name:'',description:'',links:filter?[filter]:[],columns:[col('样品','sample'),col('组别','category'),col('时间','number','h'),col('读数','number')],rows:[]},true,'settings');
    case 'trashTab':trash=!!Number(b.dataset.trash);break;

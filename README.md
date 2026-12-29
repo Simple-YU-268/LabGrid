@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.8.1 保存分析结果
+
+在图表设置中点「保存本次结果」，可将当时的图、统计量与纳入明细一起加入实验报告。后续更正不会改写原结果。在「数据 → 已存结果」回看、导出明细或调整报告引用。原有「保存图表」仍用于跟随数据更新的图表配置。
+
 ## 5.8.0 样品与实验数据工作台
 
 在「新建实验」点步骤时长，添加「多样品读数」。电脑能从 Excel 粘贴，手机可逐行填。下一轮和「再做一次」沿用样品编号，读数与观测时间留空。打开实验的「数据」可在数据表、样品和分析间切换，点图表「来源」回查原记录。
@@ -157,7 +161,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.8.0-amd64.tar
+docker load -i fermentation-notes-5.8.1-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

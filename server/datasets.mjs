@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 import {readDoc} from './workspace.mjs';
 import '../public/data-model.js';
@@ -123,10 +123,19 @@ export function executionTable(db,account,run){
   links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))}
 }
 
+// A live table can change without a dataset revision. Bind the save request
+// to the complete projection the user saw, including labels and row order.
+export const resultToken=table=>createHash('sha256').update(JSON.stringify(table)).digest('base64url');
+
+export function latestDataset(db,account,id){
+ const row=db.prepare('SELECT * FROM lab_datasets WHERE account=? AND id=? ORDER BY version DESC LIMIT 1').get(account,id);
+ return row&&!row.deleted?full(row):null
+}
+
 function read(db,account,q){
  if(q.has('source')){
   const table=executionTable(db,account,q.get('source'));
-  return table.error?fail(table.error,413):reply(table)
+  return table.error?fail(table.error,413):reply({...table,resultToken:resultToken(table)})
  }
  if(q.has('metrics')){
   // Reuse numeric definitions without copying measurements.

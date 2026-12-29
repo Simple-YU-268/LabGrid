@@ -42,6 +42,12 @@ const LabExport=(()=>{
  const sheetType='application/vnd.openxmlformats-officedocument.spreadsheetml.';
  const main='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ // A result can carry more than 26 columns, including source identifiers.
+ function columnName(i){
+  let name='';
+  do{name=String.fromCharCode(65+i%26)+name;i=Math.floor(i/26)-1}while(i>=0);
+  return name
+ }
  function spreadsheet(sections){
   const z=archive(),refs=[],sheets=[],types=[];
   const relations=links=>`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.join('')}</Relationships>`;
@@ -53,7 +59,7 @@ const LabExport=(()=>{
    sheets.push(`<sheet name="${esc(section.name)}" sheetId="${id}" r:id="rId${id}"/>`);
    // Untrusted free text is always an inline string, never an Excel formula.
    const rows=[section.head,...section.rows].map((row,i)=>`<row r="${i+1}">${row.map((v,j)=>{
-    const address=String.fromCharCode(65+j)+(i+1);
+    const address=columnName(j)+(i+1);
     if(typeof v==='number'&&Number.isFinite(v))return `<c r="${address}"><v>${v}</v></c>`;
     if(String(v??'').length>32767)throw Error('某个单元格超过 Excel 字数限制，请使用 Markdown 导出。');
     return `<c r="${address}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`
@@ -69,6 +75,38 @@ const LabExport=(()=>{
  const wall=t=>String(t||'').replace('T',' ');
  const status={active:'进行中',paused:'暂停',finished:'结束',archived:'归档',skip:'跳过',open:'待完成',done:'完成',hold:'待核对',taken:'已登记',empty:'未登记'};
  const filePath=(file,i)=>'attachments/'+String(i+1).padStart(3,'0')+'-'+file.name;
+ // Only the stored snapshot contributes to these sheets, including when
+ // the live report contains a more recent version of the same task.
+ const resultBasis=c=>({raw:'原始值',mean:'按行均值',sample:'按样品均值'})[c.aggregate]+(c.error==='none'?'':' ± '+c.error.toUpperCase());
+ const resultSource=r=>r.sourceName+(r.sourceVersion==null?' · 版本见明细':' · v'+r.sourceVersion);
+ const metric=c=>c.name+(c.unit?' ['+c.unit+']':'');
+ const detailName=i=>'结果明细 '+(i+1);
+ function resultSections(results){
+  if(!results?.length)return [];
+  const overview={name:'固定结果',head:['明细表','结果名称','保存时间（北京时间）','来源','统计方式','纵轴','横轴','分组依据','图形','有效行','样品数','n','忽略行','筛选列','筛选值','搜索','排序','结果 ID','来源标识'],rows:[]};
+  const summary={name:'分组统计',head:['明细表','分组','统计方式','指标','单位','有效行','样品数','n','均值','中位数','最小值','最大值','SD','SEM'],rows:[]};
+  const points={name:'图表点位',head:['明细表','分组','横轴','指标','单位','数值','n','SD','SEM'],rows:[]};
+  const details=results.map((r,i)=>{
+   const {columns,config:c,analysis:a,filter:f}=r,s=a.summary,y=columns[c.y],id=detailName(i);
+   const axis=(k,fallback='')=>k>=0?metric(columns[k]):fallback;
+   overview.rows.push([id,r.name,stamp(r.stamp),resultSource(r),resultBasis(c),metric(y),axis(c.x,c.aggregate==='raw'?'行序':'整体汇总'),
+    axis(c.group,'不分组'),({bar:'柱状图',line:'折线图',scatter:'散点图'})[c.kind],r.rows.length,s.sampleCount,s.n,a.skipped,axis(f.matchColumn),f.matchValue,f.query,
+    f.sort>=0?axis(f.sort)+(f.asc?' ↑':' ↓'):'',r.id,r.source]);
+   for(const {name,summary:g,points:list} of a.series){
+    summary.rows.push([id,name,resultBasis(c),y.name,y.unit,g.rowCount??g.n,g.sampleCount,g.n,g.mean,g.median,g.min,g.max,g.sd,g.sd==null?null:g.sd/Math.sqrt(g.n)]);
+    for(const p of list)points.rows.push([id,name,p.raw,y.name,y.unit,p.py,p.n,p.sd,p.sem])
+   }
+   // Keep the original decimal strings and zero-padded identifiers intact.
+   const meta=['原表行号','行标识','计划时间','观测时间（来源）','登记时间','更新时间','来源标识','来源版本','统计方式'];
+   const head=[...meta,...columns.map(metric)];
+   const rows=r.rows.map((row,j)=>{
+    const origin=r.sources[j];
+    return [r.indices[j]+1,origin?.rowId,origin?.planned,origin?.observed,origin?.recorded,origin?.updated,r.source,r.sourceVersion==null?row[6]:'v'+r.sourceVersion,resultBasis(c),...row]
+   });
+   return {name:id,head,rows,numeric:columns.flatMap((c,j)=>c.type==='number'?[j+meta.length]:[])}
+  });
+  return [overview,summary,points,...details]
+ }
  function sections(data){
   const {guide:g,run:r,draft:d,records,files,timers,generated}=data;
   const groups=[],include=(name,head,rows)=>groups.push({name,head,rows});
@@ -113,12 +151,13 @@ const LabExport=(()=>{
   include('计时器',['名称','开始','结束','状态','设定秒数'],timers.map(v=>[v.label,stamp(v.started),stamp(v.ended),v.ended?'已结束':v.paused?'已暂停':'运行中',v.duration/1000]));
   include('附件清单',['文件名','关联步骤','说明','上传时间','上传人','字节','包内路径'],files.map((f,i)=>[
    f.name,f.title||'整个实验',f.caption,stamp(f.created),f.actor,f.bytes,filePath(f,i)]));
-  return groups;
+  return [...groups,...resultSections(data.results)];
  }
  function csv(section){
-  const cell=v=>{
+  const cell=(v,i)=>{
    const s=String(v??'');
-   return '"'+(typeof v==='string'&&/^\s*[=+\-@\t\r]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
+   const number=section.numeric?.includes(i)&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s);
+   return '"'+(typeof v==='string'&&!number&&/^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
   };
   return '\ufeff'+[section.head,...section.rows].map(row=>row.map(cell).join(',')).join('\r\n');
  }
@@ -156,6 +195,6 @@ const LabExport=(()=>{
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="sans-serif" fill="#193d37" text-anchor="middle"><defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#647b75"/></marker></defs><rect width="100%" height="100%" fill="white"/><text x="${w/2}" y="33" font-size="19">${esc([...d.title].slice(0,28).join(''))}</text><text x="${w/2}" y="59" font-size="13">计划流程 · 北京时间 · 不含单轮延期</text>${edges.join('')}${nodes.join('')}</svg>`
  }
- return {archive,spreadsheet,sections,csv,markdown,preview,stamp,filePath,flow};
+ return {archive,spreadsheet,sections,csv,markdown,preview,stamp,filePath,flow,resultBasis,resultSource,detailName};
 })();
 if(typeof window==='undefined')globalThis.LabExport=LabExport;

@@ -2,6 +2,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 import {findRun,summary} from './experiments.mjs';
 import {readDoc} from './workspace.mjs';
+import {reportResults} from './results.mjs';
 import {once} from './receipts.mjs';
 import {agenda} from './ical-feed.ts';
 
@@ -98,7 +99,8 @@ function report(db,e){
   const records=db.prepare('SELECT task,version,stamp,actor,reason,title,status,deferred,snapshot '+query+' ORDER BY stamp,id')
     .all(e.id).map(({snapshot,...v})=>({...v,...JSON.parse(snapshot)}));
   const timers=db.prepare('SELECT label,started,ended,paused,duration,paused_total FROM lab_timers WHERE owner=? ORDER BY started').all(e.id);
-  return reply({run,records,timers,guide:readDoc(db,'guide',e.id),draft:readDoc(db,'draft',e.id),files:list(db,e.id),generated:Date.now()});
+  const results=reportResults(db,e.account,e.id);
+  return reply({run,records,timers,results,guide:readDoc(db,'guide',e.id),draft:readDoc(db,'draft',e.id),files:list(db,e.id),generated:Date.now()});
 }
 
 export async function archive(req,db,actor){

@@ -102,6 +102,16 @@ export function openDatabase(filename) {
       dataset TEXT NOT NULL, name TEXT NOT NULL, version INTEGER NOT NULL,
       stamp INTEGER NOT NULL, config TEXT NOT NULL, PRIMARY KEY(account,id)
     )`);
+    // Saved analyses never follow source changes. Only report membership
+    // is editable, and a result remains owned by its original account.
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_results(
+      account TEXT NOT NULL REFERENCES lab_users(id), id TEXT NOT NULL,
+      name TEXT NOT NULL, stamp INTEGER NOT NULL, source TEXT NOT NULL,
+      sourceName TEXT NOT NULL, sourceVersion INTEGER, links TEXT NOT NULL,
+      include INTEGER NOT NULL CHECK(include IN (0,1)),
+      bytes INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(account,id)
+    );
+    CREATE INDEX IF NOT EXISTS lab_results_list ON lab_results(account,stamp DESC);`);
     return db;
   } catch (err) {
     db.close();
@@ -144,7 +154,8 @@ function prepareUpgrade(db,filename){
   const missing=[
     ['lab_users','pre-users-'],['lab_experiments','pre-experiments-'],
     ['lab_execution','pre-5.5-'],['lab_attachments','pre-5.5.1-'],
-    ['lab_sync_receipts','pre-5.5.2-'],['lab_datasets','pre-5.6.0-'],['lab_charts','pre-5.6.1-']
+    ['lab_sync_receipts','pre-5.5.2-'],['lab_datasets','pre-5.6.0-'],['lab_charts','pre-5.6.1-'],
+    ['lab_results','pre-5.8.1-']
   ].find(([name])=>!exists(db,name));
   if(!missing)return;
   const folder=join(dirname(filename),'backups');

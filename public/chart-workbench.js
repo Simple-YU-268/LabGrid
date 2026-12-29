@@ -51,15 +51,7 @@ function createChartWorkbench({button,options,request}){
  }
  // Recommend a time series, a relationship between two measurements, or
  // a category comparison. Only use pairs present in the current view.
- function sampleAxes(data,y){
-  const {columns,samples}=data;
-  if(data.source)return samples?.metrics.includes(y)?{...samples,run:7}:null;
-  // In a standalone table, only an explicit, unambiguous sample ID is usable.
-  if(columns.filter(c=>c.type==='sample').length!==1)return null;
-  return {sample:columns.findIndex(c=>c.type==='sample'),
-   group:columns.findIndex(c=>c.type==='category'&&/^(组别|分组|group|condition)$/i.test(c.name)),
-   run:columns.findIndex(c=>c.name==='实验 ID'&&c.type==='text')}
- }
+ const sampleAxes=(data,y)=>dataChart.sampleAxes?dataChart.sampleAxes(data,y):null;
  function defaults(data,rows){
   const {columns,source,runId,runLabels,samples}=data;
   const time=c=>c.type==='date'||c.type==='time'||c.type==='number'&&/时间|时长|^(time|hour|day|minute)s?$/i.test(c.name);
@@ -264,6 +256,7 @@ function createChartWorkbench({button,options,request}){
     <div class="sub" id="dc-chart-state" role="status">${safe(status(data))}</div>
     <div class="row dc-chart-buttons">
      ${!readonly&&(dirty||!data.id)?button('save','先保存数据集','tint','save'):''}
+     ${data.source||(!dirty&&data.id&&!readonly)?button('freeze','保存本次结果','tint','history',unbound||config.y<0||Object.keys(missing).length?'disabled':''):''}
      ${button('chartSave',own?'更新图表':selected?'保存到本表':'保存图表','primary','save',disabled)}
      ${own?button('chartCopy','另存为','','',disabled)+button('chartDelete','','only danger','trash','aria-label="删除图表" title="删除图表"'):''}
     </div>
@@ -372,5 +365,9 @@ function createChartWorkbench({button,options,request}){
   select(result,data)
  }
  reset();
- return {reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend,plotChanged}
+ function current(data){
+  if(!config||Object.keys(missing).length)throw Error('请先检查图表设置。');
+  return {config:structuredClone(config),name:name.trim()||suggested(data)}
+ }
+ return {current,reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend,plotChanged}
 }

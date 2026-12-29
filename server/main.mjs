@@ -1,6 +1,7 @@
 import {wikiPage,screenshots} from './wiki.mjs';
 import {datasets} from './datasets.mjs';
 import {charts} from './charts.mjs';
+import {results} from './results.mjs';
 import {createServer} from 'node:http';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -155,6 +156,7 @@ export function createLab({filename,password,adminVerifier,sessionKey,setupCode,
    if(p==='/field.html'&&method==='GET')return asset('/offline.html',session);
    if(p==='/api/datasets')return datasets(req,db,session);
    if(p==='/api/charts')return charts(req,db,session);
+   if(p==='/api/results')return results(req,db,session);
    if(p==='/api/field')return field(req,db,session);
    if(p==='/api/accounts')return users.manage(req,session);
    if(method==='POST'&&p==='/api/session'&&acceptsJson(req,'logout')){

@@ -23,6 +23,16 @@ const dataChart=(()=>{
  const byX=(a,b)=>a.px-b.px||a.index-b.index;
  const keyOf=LabData.groupKey;
 
+ function sampleAxes(data,y){
+  const {columns,samples}=data;
+  if(data.source)return samples?.metrics.includes(y)?{...samples,run:7}:null;
+  // In a standalone table, only an explicit, unambiguous sample ID is usable.
+  if(columns.filter(c=>c.type==='sample').length!==1)return null;
+  return {sample:columns.findIndex(c=>c.type==='sample'),
+   group:columns.findIndex(c=>c.type==='category'&&/^(组别|分组|group|condition)$/i.test(c.name)),
+   run:columns.findIndex(c=>c.name==='实验 ID'&&c.type==='text')}
+ }
+
  // Repeated readings never imply independent samples. Only an explicit
  // sample mean changes weighting. Apply the same rule to each X, group and total.
  function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error},{groupLabels,samples,origins}={}){
@@ -156,7 +166,7 @@ const dataChart=(()=>{
   const plot=opener.closest('.dc-plot'),scroll=plot.querySelector('.dc-scroll');
   const current=plot.querySelector('.dc-current'),offset=scroll.scrollLeft;
   const position={left:window.scrollX,top:window.scrollY,behavior:'instant'};
-  const title=plot.closest('.dc-output').querySelector('#dc-chart-title')?.textContent||'图表预览';
+  const title=plot.closest('.dc-output').querySelector('#dc-chart-title,[data-plot-title]')?.textContent||'图表预览';
   const viewer=document.createElement('dialog');
   viewer.className='dc-viewer';
   viewer.setAttribute('aria-label',title);
@@ -246,7 +256,7 @@ const dataChart=(()=>{
   // SVG paints by series, but the cursor travels left to right, including
   // adjacent grouped bars. Keep one focus stop regardless of point count.
   const order=bar&&!mean?points:[...points].sort((a,b)=>a.px-b.px||a.slot-b.slot||a.index-b.index);
-  const indices=new Map(order.map((p,i)=>[p,i+1]));
+  const indices=new Map(order.map((p,i)=>[p.index,i+1]));
   const mode={grouped,overall,mean,measure,bySample};
   // Match bar groups to the legend even in grayscale. Overall bars already
   // have their group names as tick labels. Keep symbols outside the data.
@@ -269,7 +279,7 @@ const dataChart=(()=>{
    if(kind==='line')lines+=`<polyline fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" points="${list.map(p=>X(p)+','+Y(p.py)).join(' ')}"/>`;
    for(const p of list){
     const cx=X(p)+(slots>1?(p.slot-(slots-1)/2)*w:0),cy=Y(p.py);
-    const info=reading(p,name,mode),i=indices.get(p);
+    const info=reading(p,name,mode),i=indices.get(p.index);
     if(i===1)first=safe('1 / '+points.length+' · '+info);
     const attrs=`data-point="${i}"${trace?' data-sources="'+p.sources.join(',')+'"':''}${i===1?' class="dc-current"':''}`;
     const title=`<title>${safe(info)}</title>`;
@@ -330,7 +340,7 @@ const dataChart=(()=>{
  function render(columns,rows,config,context){
   const {x=-1,y,group=-1,kind}=config;
   if(columns[y]?.type!=='number')return '<p class="dash-empty">请选择数值列作为纵轴。</p>';
-  const data=analyze(columns,rows,config,context),s=data.summary;
+  const data=context?.frozen??analyze(columns,rows,config,context),s=data.summary;
   if(!s.n)return '<p class="dash-empty">没有可绘制的成对数据，请检查坐标轴和筛选条件。</p>';
   const groupLabel=group>=0?label(columns[group]):'';
   const xlabel=data.overall?groupLabel||'全部':x<0?'行序':label(columns[x]),ylabel=label(columns[y]);
@@ -344,5 +354,6 @@ const dataChart=(()=>{
   if(data.measure)note+='n 小于 2 时不绘制误差棒。';
   return plot(data,kind,xlabel,ylabel)+`<div class="stack dc-chart-stats"><p class="sub">${note}</p>${cards}${compare(data,xlabel,groupLabel)}</div>`
  }
- return {render,analyze,inspect,swatch}
+ return {render,analyze,inspect,swatch,sampleAxes}
 })();
+globalThis.LabChart=dataChart;

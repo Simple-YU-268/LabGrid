@@ -112,10 +112,53 @@ async function load(message=''){
   showPage(tab,root);
  }catch(e){if(ticket===generation){root.innerHTML=button('retry','重新读取');tell(e.message)}}
 }
+function snapshots(results){
+ if(!results?.length)return '';
+ return `<section class="report-results"><h2>固定分析结果 · ${results.length}</h2>
+  <small>保留保存时的读数和统计方式。下方执行记录显示最新版本。</small>
+  ${results.map((r,i)=>`<section class="dc-output stack" data-result="${i}">
+   <div class="between"><h3>${safe(r.name)}</h3>
+    <div class="row">${button('readings','明细 CSV',i,'action')}${button('figure','图表 SVG',i,'action')}</div></div>
+   <small>${stamp(r.stamp)} · ${safe(LabExport.resultSource(r))} · ${safe(LabExport.resultBasis(r.config))}</small>
+   ${dataChart.render(r.columns,r.rows,r.config,{frozen:r.analysis})}
+  </section>`).join('')}</section>`
+}
+// Serialize only the local chart geometry. SVG downloads must be readable
+// without the app stylesheet and must not depend on the current color scheme.
+function figure(i){
+ const box=root.querySelector('[data-result="'+i+'"]');
+ const plot=box.querySelector('svg.dc-chart');
+ const {width:w,height:h}=plot.viewBox.baseVal;
+ const lines=[box.querySelector('h3').textContent,box.querySelector('.dc-plot b').textContent];
+ const keys=[...box.querySelectorAll('.dc-legend span')];
+ const mark=el=>{
+  const copy=el.cloneNode(true);
+  if(copy.localName==='svg'){
+   copy.removeAttribute('style');copy.setAttribute('width',w);copy.setAttribute('height',h);
+   copy.removeAttribute('role');copy.removeAttribute('tabindex')
+  }
+  for(const node of [copy,...copy.querySelectorAll('[fill],[stroke]')])for(const attr of ['fill','stroke']){
+   const value=node.getAttribute(attr);
+   if(value?.startsWith('var(')){
+    const [name,fallback]=value.slice(4,-1).split(',');
+    node.setAttribute(attr,fallback||({'--surface':'#fff','--ink':'#16181d','--muted':'#515768','--line':'#d9dee7'})[name])
+   }
+  }
+  return new XMLSerializer().serializeToString(copy)
+ };
+ const text=(s,y)=>`<text x="36" y="${y}"${s.length*16>w-60?' textLength="'+(w-60)+'" lengthAdjust="spacingAndGlyphs"':''}>${safe(s)}</text>`;
+ const height=h+110+keys.length*23;
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${height}" width="${w}" height="${height}" fill="#242a35" font-family="sans-serif" font-size="15">
+  <rect fill="white" width="${w}" height="${height}"/>${text(lines[0],24)}${text(lines[1],47)}
+  <g transform="translate(0 60)">${mark(plot)}</g>
+  ${text(box.querySelector('.dc-caption').textContent,85+h)}
+  ${keys.map((el,k)=>`<g transform="translate(18 ${h+104+k*23})">${mark(el.querySelector('path'))}</g>${text(el.textContent,h+109+k*23)}`).join('')}
+ </svg>`
+}
 function report(data){
  run=data.run;files=data.files;groups=sections(data);
  diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
- const images=files.filter(preview);
+ const images=files.filter(preview),fixed=groups.findIndex(s=>s.name==='固定结果');
  document.title=run.name+' · 实验报告';
  root.innerHTML=`<div class="panel file-upload export-box"><div class="row">
   ${button('print','打印 / 存为 PDF','','btn primary')}${button('excel','Excel')}${button('markdown','Markdown')}${button('csv','字段 CSV')}${diagram?button('svg','流程图 SVG'):''}${button('bundle','报告与原件 ZIP')}</div>
@@ -124,7 +167,8 @@ function report(data){
   <article id="paper" class="panel"><p>实验报告　 /　${safe(run.project)}</p><h1>${safe(run.name)}</h1>
   <small>北京时间 · ${stamp(data.generated)}　｜　${data.records.length} 条执行记录 · ${files.length} 个附件</small>
   ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}
-  ${LabExport.preview(groups)}<div id="print-photos"></div></article>`
+  ${snapshots(data.results)}
+  ${LabExport.preview(fixed<0?groups:groups.slice(0,fixed))}<div id="print-photos"></div></article>`
 }
 async function photos(){
  const area=$('print-photos');
@@ -148,13 +192,19 @@ async function photos(){
  }
  area.append(section);tell('照片预览已加入报告，原始文件保留在 ZIP。')
 }
-async function download(key){
+async function download(key,index){
  const prefix=run.name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'-实验报告';
+ if(key==='readings')return save(csv(groups.find(s=>s.name===LabExport.detailName(+index))),prefix+'-'+LabExport.detailName(+index)+'.csv','text/csv;charset=utf-8');
+ if(key==='figure')return save(figure(index),prefix+'-图表 '+(+index+1)+'.svg','image/svg+xml');
  if(key==='svg')return save(diagram,prefix+'.svg','image/svg+xml');
  if(key==='excel')return save(spreadsheet(groups),prefix+'.xlsx');
  if(key==='markdown')return save(markdown(groups),prefix+'.md','text/markdown;charset=utf-8');
  if(key==='csv')return save(csv(groups.find(x=>x.name==='字段明细')),prefix+'-字段.csv','text/csv;charset=utf-8');
  const zip=archive();
+ for(const section of root.querySelectorAll('[data-result]')){
+  const i=section.dataset.result;
+  zip.add('图表/图表 '+(+i+1)+'.svg',figure(i))
+ }
  if(diagram)zip.add('流程图.svg',diagram);
  zip.add('实验报告.md',markdown(groups));
  zip.add('实验报告.xlsx',new Uint8Array(await spreadsheet(groups).arrayBuffer()));
@@ -206,6 +256,8 @@ function ask(key,f){
   load(title+'成功')
  }
 }
+root.addEventListener('keydown',dataChart.inspect);
+root.addEventListener('click',dataChart.inspect);
 root.addEventListener('click',e=>{
  const b=e.target.closest('[data-file-action]');if(!b||busy)return;
  const {fileAction:key,index}=b.dataset,f=files[index];
@@ -215,7 +267,7 @@ root.addEventListener('click',e=>{
   await photos();
   b.textContent=$('print-photos').childElementCount?'移除打印照片':'在打印报告中加入照片'
  });
- if(['csv','bundle','markdown','excel','svg'].includes(key))return operate(()=>download(key));
+ if(['csv','bundle','markdown','excel','svg','readings','figure'].includes(key))return operate(()=>download(key,index));
  if(key==='download')return operate(async()=>save(await blob(f),f.name));
  ask(key,key==='restoreRun'?experiments[index]:f);
 });
