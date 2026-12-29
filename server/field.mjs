@@ -2,6 +2,7 @@ import {transaction,acceptsJson,reply} from './db.mjs';
 import {change,findRun,summary} from './experiments.mjs';
 import {readDoc} from './workspace.mjs';
 import {once} from './receipts.mjs';
+import {sampleRosters,blankReadings} from './execution.mjs';
 
 const error=(error,status=400)=>reply({error},status);
 function pack(db,e){
@@ -9,9 +10,18 @@ function pack(db,e){
  const draft=readDoc(db,'draft',id),guide=readDoc(db,'guide',id);
  const latest=db.prepare('SELECT snapshot,stamp,actor FROM lab_execution WHERE experiment=? AND task=? ORDER BY version DESC LIMIT 1');
  const steps=items.filter(i=>i.step),answers=[];
+ const roster=sampleRosters(db,id,draft);
  let size=0;
  for(const item of steps){
-  if(!item.revision)continue;
+  if(!item.revision){
+   const rows=roster(draft.nodes.find(n=>n.key===item.step),JSON.parse(item.key)[2]);
+   if(rows?.length){
+    item.roster=blankReadings(rows);
+    size+=Buffer.byteLength(JSON.stringify(item.roster));
+    if(size>16*1024*1024)return error('该实验的记录超过离线容量，请使用在线工作台。',413)
+   }
+   continue
+  }
   const row=latest.get(id,item.key);
   size+=Buffer.byteLength(row.snapshot);
   if(size>16*1024*1024)return error('该实验的记录超过离线容量，请使用在线工作台。',413);

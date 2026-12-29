@@ -44,7 +44,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
     ${focus.needsDecision?`<a class="btn" href="/editor.html?experiment=${focus.run.id}&decision=${focus.step}">条件判定</a>`:!focus.fieldCount?btn('mark','完成','tick','btn',ref(focus.run,focus)):''}
     <button class="btn" data-tc="new" data-experiment="${focus.run.id}">${icon('clock')}计时</button></div>
     ${pending[1]?`<small>下一项　${label(pending[1].start)} ${time(pending[1].start)} · ${safe(pending[1].run.name)} / ${safe(pending[1].title)}</small>`:''}</div>`:
-    decisions.length?'':`<div class="panel dash-box"><h2>${steps.length?'当前步骤均已处理':'还没有流程步骤'}</h2><p class="sub">打开实验流程设置排期或继续批次引导。</p></div>`;
+    decisions.length?'':`<div class="panel dash-box"><h2>${steps.length?'当前步骤均已处理':'还没有流程步骤'}</h2>${runs.length===1&&runs[0].hasSamples&&steps.length?`<a class="btn tint" href="/?run=${runs[0].id}#data">${icon('chart')} 数据与图表</a>`:'<p class="sub">打开实验流程设置排期或继续批次引导。</p>'}</div>`;
   return controls+`<div class="dash-columns"><div class="stack">${queue}${hero}
    <section class="panel dash-box">${head('流程任务',`<select id="exec-filter" aria-label="执行筛选">${options([['todo','待完成'],['done','已处理'],['flag','有异常'],['all','全部']],view)}</select>`)}
    ${items.map(entry).join('')||empty('暂无匹配的任务')}</section></div>
@@ -69,6 +69,13 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const unitChanges=[];
   const prefill=f=>{
    const old=prior?.fields.find(a=>a.id===f.id&&a.type===f.type);
+   if(f.type==='samples'){
+    if(!old)return data.roster;
+    if(old.unit!==f.unit){
+     unitChanges.push(safe(f.label)+' 单位已变更，原读数留在历史版本');
+     return prior.values[f.id]?.map(r=>({...r,value:'',observed:''}))
+    }
+   }
    if(old&&f.type==='number'&&f.unit!==old.unit){
     if(prior.values[f.id]!=null&&prior.values[f.id]!=='')
      unitChanges.push(safe(f.label)+' 原记录 '+safe(prior.values[f.id])+' '+safe(old.unit||'（无单位）')+'，现用 '+safe(f.unit||'（无单位）'));
@@ -89,7 +96,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <label class="field" id="delay-wrap">本轮延期至<input type="datetime-local" name="delay" value="${i.deferred?when(i.start):''}"><small>原定 ${stamp(planned)}，留空恢复原计划。后续步骤不移动。</small></label>
    <label class="field" id="reason-wrap">跳过或更正原因<textarea name="reason" maxlength="500"></textarea></label>
    ${i.revision?btn('taskHistory','查看已保存版本 ('+i.revision+')','book','action',ref(x,i)):''}`,data=>{
-    const answers=readAnswers(fields,data);
+    const answers=readAnswers(fields,data);if(!answers)return;
     return mutate({id:x.id,action:'record',key:i.key,base:i.revision,version:x.version,draftVersion:x.draftVersion,
       values:answers,status:data.status,flagged:!!data.flagged,note:data.note,reason:data.reason,
       ...(data.status==='open'?{defer:data.delay||null}:{})},'已保存执行记录');
@@ -108,6 +115,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  function detailsOf(r){
   const lines=(r.fields||[]).map(f=>{
    const v=Object.hasOwn(r.values,f.id)?r.values[f.id]:null;
+   if(f.type==='samples')return `<div>${safe(f.label)}${v?.length?safe(sampleText(v,f.unit)):'　—'}</div>`;
    const formatted=f.type==='table'&&v?f.options.join(' | ')+'\n'+v.map(row=>row.join(' | ')).join('\n'):
     Array.isArray(v)?v.join('、'):v===true?'已勾选':v===false?'未勾选':v;
    return `<div>${safe(f.label)}　${safe(formatted||'—')} ${safe(f.unit)}</div>`

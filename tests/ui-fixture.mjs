@@ -34,6 +34,14 @@ export function fixturePage(){
    dataset={...JSON.parse(opts.body),id:'test',version:1,stamp:Date.now(),deleted:null};
    return {id:'test',version:1,stamp:dataset.stamp}
   }
+  if(path.includes('?source=')){
+   const columns=['实验','步骤','记录时间','状态','异常','备注','版本','实验 ID','任务键','组别','样品编号','重复编号','观测时间','长度']
+    .map((name,i)=>({name,type:({2:'time',9:'category',10:'sample',11:'repeat',12:'time',13:'number'})[i]||'text',unit:i===13?'mm':''}));
+   const rows=['10','12','13'].map((v,i)=>['示例','测量','2027-01-01T10:00','已完成','否','','v1','demo','a','甲',i===2?'02':'01',String(i+1),'',v]);
+   return {source:true,name:'样品示例',links:['demo'],columns,rows,runLabels:{demo:'示例实验'},
+    samples:{group:9,sample:10,repeat:11,observed:12,metrics:[13]},
+    sources:rows.map((r,i)=>({rowId:'r'+i,metric:13,recorded:r[2],planned:'',observed:'',updated:r[2]}))}
+  }
   if(path.includes('?id='))return JSON.parse(JSON.stringify(dataset));
   return {list:dataset?[dataset]:[]}
  }});
@@ -46,7 +54,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','datasets.js','schedule.js','quick-run.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','datasets.js','schedule.js','quick-run.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -167,6 +175,9 @@ export async function exercise(w,layout=false){
  click('#run-form .run-extras summary');
  check(all('.swatch input[aria-label]').length===6,'labels');
  if(layout)check($('.swatch').getBoundingClientRect().width>=44,'small swatch');
+ const sampleKind=$('.qr-field [data-prop=type]');
+ sampleKind.value='samples';sampleKind.dispatchEvent(new w.Event('change',{bubbles:true}));
+ check(sampleKind.value==='samples'&&!$('.qr-field [data-prop=unit]').hidden,'quick sample field includes unit');
  const beforeClose=w.confirm;
  try{
   w.confirm=()=>false;click('#run-form [data-do="close"]');
@@ -395,6 +406,18 @@ export async function exercise(w,layout=false){
  check($('#dc-chart-name').placeholder!==suggested,'new suggestion avoids existing title');
  await act('table');
  check(w.datasetWrites===1&&$('[data-r="5"][data-c="2"]').value==='0.00','chart writes do not change measurements');
+ await act('back');await act('source');await act('samples');
+ check(all('[data-sample-index]').length===2,'one card for a repeated sample');fit();
+ click('[data-sample-index]');
+ check(all('#sample-origin article').length===2&&$('#sample-origin [data-more]').hidden,'two readings without an empty pager');
+ click('#sample-origin [data-dismiss]');await wait(()=>!$('#sample-origin'));
+ await act('plot');await select('[data-plot=error]','sem');
+ check($('[data-plot=aggregate]').value==='sample','sample error bars do not automatically count repeated rows');
+ const result=$('[data-point-info]').textContent;
+ check(result.includes('均值 12')&&result.includes('n = 2')&&result.includes('SEM 1'),'same sample counts once');
+ click('[data-chart-source]');
+ check(all('#sample-origin article').length===3&&$('.sample-history').dataset.key==='a','recover all contributing rows');
+ click('#sample-origin [data-dismiss]');await wait(()=>!$('#sample-origin'));fit();
  w.location.hash='runs';
  await wait(()=>$('#query'));
  const search=$('#query');search.value='absent';search.dispatchEvent(new w.Event('input',{bubbles:true}));

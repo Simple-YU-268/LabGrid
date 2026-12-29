@@ -4,6 +4,12 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.8.0 样品与实验数据工作台
+
+在「新建实验」点步骤时长，添加「多样品读数」。电脑能从 Excel 粘贴，手机可逐行填。下一轮和「再做一次」沿用样品编号，读数与观测时间留空。打开实验的「数据」可在数据表、样品和分析间切换，点图表「来源」回查原记录。
+
+分析区分有效行与样品数。选择「按样品均值」后，同一样品的多次读数先取均值，再计算组均值和 SD 或 SEM。[上手示例](docs/wiki/Records-and-Charts.md) · [统计口径与限制](docs/data-center.md)
+
 ## 5.7.7 跨实验分组与时间修正
 
 跨实验自动选图按实验 ID 区分同名批次，手动按名称合并时提示重名。更正数值不再移动首次登记时间，点数据行号可核对计划、登记与更新时间。历史记录和已保存的图表配置保持原样。
@@ -151,7 +157,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.7.7-amd64.tar
+docker load -i fermentation-notes-5.8.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

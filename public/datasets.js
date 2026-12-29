@@ -3,6 +3,7 @@ const dataCenter=(()=>{
  const {types,label,validate,valid,fromTable,csv}=LabData;
  const $=id=>document.getElementById('dc-'+id);
  const button=(cmd,t,cls='',i='',attrs='')=>`<button type="button" class="btn ${cls}" data-dc="${cmd}" ${attrs}>${icon(i)}${t}</button>`;
+ const tool=(cmd,title,glyph)=>button(cmd,'','only ghost',glyph,`aria-label="${title}" title="${title}"`);
  const options=(items,value)=>items.map(([v,t])=>`<option value="${safe(v)}" ${v===value?'selected':''}>${safe(t)}</option>`).join('');
  const date=t=>new Date(t+28800000).toISOString().slice(0,16).replace('T',' ');
  const actions={create:'新建',save:'保存',trash:'移入回收站',restore:'移出回收站',revert:'恢复历史版本'};
@@ -50,19 +51,20 @@ const dataCenter=(()=>{
  async function loadCharts(){
   try{await workbench.load(data)}catch(e){render();throw e}
  }
- async function records(id,analyze=false){
+ async function records(id,analyze=false,ledger=false){
   const table=await api('?source='+encodeURIComponent(id));
   if(id&&!table.runId){await library();throw Error('实验不可用，已返回数据中心。')}
   filter=id;
   const numbers=table.columns.flatMap((c,i)=>c.type==='number'?[i]:[]);
-  const plot=analyze&&table.rows.some(r=>r[3]==='已完成'&&numbers.some(i=>r[i]!==''));
-  open(table,false,plot?'plot':'table');
+  const showLedger=ledger&&table.samples;
+  const plot=!showLedger&&analyze&&table.rows.some(r=>r[3]==='已完成'&&numbers.some(i=>r[i]!==''));
+  open(table,false,showLedger?'samples':plot?'plot':'table');
   if(plot){await loadCharts();render()}
  }
  async function library(){
   const result=await api();
   if(route){
-   const url=new URL(location.href);url.searchParams.delete('run');
+   const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.delete('samples');
    window.history.replaceState(window.history.state,'',url);
    route='';filter=''
   }
@@ -82,10 +84,10 @@ const dataCenter=(()=>{
  function index(){
   return `<div class="between dash-actions"><div><p class="sub">个人工作区 · ${list.filter(d=>!d.deleted).length} 个数据集</p><h1>实验数据中心</h1></div>
    <div class="row">${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
-   <div class="panel dc-source"><div><h2>${icon('chart')} 执行记录汇总</h2><p class="sub">从结构化记录自动汇集每轮的最新值，可筛选并另存为独立副本。</p></div>
+   <div class="panel dc-source"><div><h2>${icon('chart')} 执行记录汇总</h2><p class="sub">每轮保留最新值</p></div>
     <div class="row"><select id="dc-filter" aria-label="按关联实验筛选">${runOptions()}</select>${button('source','查看汇总','tint')}</div></div>
    <section class="panel dc-box"><div class="between"><div class="row">${['数据集','回收站'].map((t,i)=>button('trashTab',t,trash===!!i?'tint':'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
-    <div class="row"><input type="search" id="dc-search" placeholder="搜索名称或实验" aria-label="搜索数据集" value="${safe(search)}">${button('reload','刷新','','redo')}</div></div>
+    <div class="row"><input type="search" id="dc-search" placeholder="搜索名称或实验" aria-label="搜索数据集" value="${safe(search)}">${tool('reload','刷新','redo')}</div></div>
     <div id="dc-list">${catalog()}</div></section>`
  }
  function subset(){
@@ -109,8 +111,8 @@ const dataCenter=(()=>{
   const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找表格内容" aria-label="查找表格内容" value="${safe(query)}">
     <select id="dc-match" aria-label="筛选列">${options([[-1,'全部行'],...data.columns.map((c,i)=>[i,label(c)])],matchColumn)}</select>
     ${matchColumn<0?'':`<select id="dc-value" aria-label="筛选值">${options(values.map((v,i)=>[i,v||'空值']),values.indexOf(matchValue))}</select>`}
-    ${button('clear','重置','ghost')}${button('export','导出 CSV','','down')}</div>`;
-  if(view!=='plot')return tools;
+    ${tool('clear','重置筛选','reset')}${button('export','导出 CSV','','down')}</div>`;
+  if(view!=='plot'&&view!=='samples')return tools;
   return `<details class="dc-filter-panel" ${filtered()&&!doneOnly()?'open':''}><summary id="dc-filter-title">${filterTitle()}</summary>${tools}</details>`
  }
  function cell(v,i,j){
@@ -150,6 +152,7 @@ const dataCenter=(()=>{
   if(view==='history')return versions();
   if(view==='row')return single();
   const indices=subset();
+  if(view==='samples')return sampleLedger.ledger(data,indices,page);
   if(view!=='plot')return grid(indices);
   const sources=runs.filter(x=>!x.deleted).map(x=>({id:'run:'+x.id,name:x.name+' · 实验数据'}));
   return workbench.render(data,indices.map(i=>data.rows[i]),[...list,...sources],dirty,chartReadonly())
@@ -170,32 +173,26 @@ const dataCenter=(()=>{
  }
  function editor(){
   const ro=readonly();
-  const tabs=[['table','数据表'],['plot','可视化分析'],...(!ro?[['settings','列与关联']]:[]),...(data.id&&!data.source?[['history','历史版本']]:[])];
+  const tabs=[['table','数据表'],...(data.samples?[['samples','样品'],['plot','分析']]:[['plot','可视化分析']]),...(!ro?[['settings','列与关联']]:[]),...(data.id&&!data.source?[['history','历史版本']]:[])];
   const status=data.runId?'自动记录表':data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
   const run=runs.find(x=>x.id===data.runId&&!x.deleted);
   const active=run?.state==='active';
   const hasNumbers=data.columns.some(c=>c.type==='number');
   const info=data.runId&&!data.rows.length?(hasNumbers?'填写第一条数值记录后，这里会自动推荐图表。':'提交执行记录后会自动成表。在流程中添加数值字段还可生成图表。'):data.description;
   return `<div class="between">${button('back','‹ 数据中心','ghost')}<div class="row"><span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
-   ${!ro?button('save','保存数据集',view==='plot'?'':'primary','save',view==='plot'&&data.id&&!dirty?'disabled':''):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):button('reload','刷新汇总')}
-   ${data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本')}
+   ${!ro?button('save','保存数据集',view==='plot'?'':'primary','save',view==='plot'&&data.id&&!dirty?'disabled':''):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):tool('reload','刷新汇总','redo')}
+   ${data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本','','copy')}
    ${data.id&&!ro?button('trash','回收','ghost danger','trash'):''}</div></div>
    <div class="dc-title"><small>${status} · ${data.runId?data.rows.length+' 条记录':safe(data.links.map(runName).join('、')||'未关联实验')}</small>
     <h1>${safe(data.name||'未命名数据集')}</h1><div class="between"><p class="sub">${safe(info)}</p>
     ${active?`<a class="action dc-execute" href="/?run=${encodeURIComponent(run.id)}#execute">${icon('edit')} 去记录</a>`:''}</div></div>
    ${revision?button('latest','返回当前版本'):''}
-   <section class="panel dc-box"><div class="row dc-tabs">${tabs.map(([cmd,t])=>button(cmd,t,cmd===view?'tint':'ghost','','aria-pressed="'+(cmd===view)+'"')).join('')}</div>
-   ${view==='table'||view==='plot'?filters():''}<div id="dc-content" class="stack">${content()}</div></section>`
- }
- function timing(i){
-  const info=data.source&&data.sources?.[i];
-  if(!info)return '';
-  const stamp=v=>v?safe(v.replace('T',' ')):'—';
-  return `<div class="row sub"><span>计划 ${stamp(info.planned)}</span><span>首次登记 ${stamp(info.recorded)}</span><span>更新 ${stamp(info.updated)}</span></div>`
+   <section class="panel dc-box"><div class="row dc-tabs${data.samples?' has-samples':''}">${tabs.map(([cmd,t])=>button(cmd,t,cmd===view?'tint':'ghost',({table:'table',samples:'samples',plot:'chart',history:'history',settings:'columns'})[cmd],'aria-pressed="'+(cmd===view)+'"')).join('')}</div>
+   ${['table','plot','samples'].includes(view)?filters():''}<div id="dc-content" class="stack">${content()}</div></section>`
  }
  function single(){
   return `<div class="between"><h2>第 ${rowIndex+1} 行</h2>${readonly()?'':button('delete','删除行','ghost danger','trash')}</div>
-   ${timing(rowIndex)}<div class="fields">${displayOrder().map(j=>`<label class="field">${safe(label(data.columns[j]))}${cell(data.rows[rowIndex][j],rowIndex,j)}</label>`).join('')}</div>
+   ${data.source?sampleLedger.timing(data.sources?.[rowIndex])+sampleLedger.history(data.rows[rowIndex]):''}<div class="fields">${displayOrder().map(j=>`<label class="field">${safe(label(data.columns[j]))}${cell(data.rows[rowIndex][j],rowIndex,j)}</label>`).join('')}</div>
    <div class="row end">${button('table','返回表格','tint')}${readonly()?'':button('append','再录一行')}</div>`
  }
  function versions(){
@@ -277,7 +274,7 @@ const dataCenter=(()=>{
    case 'back':if(canLeave())await library();return;
    case 'reload':
     if(!data)return library();
-    if(canLeave())return records(data.runId||'',view==='plot');
+    if(canLeave())return records(data.runId||'',view==='plot',view==='samples');
     return;
    case 'source':return records(filter,!!filter);
    case 'new':return open({name:'',description:'',links:filter?[filter]:[],columns:[col('样品','sample'),col('组别','category'),col('时间','number','h'),col('读数','number')],rows:[]},true,'settings');
@@ -305,6 +302,7 @@ const dataCenter=(()=>{
     const old=await api('?id='+data.id+'&version='+i);
     return open(old,false,'table',i!==latest?latest:null)
    }
+   case 'samples':page=0;view=cmd;break;
    case 'table':case 'settings':case 'plot':
     if(cmd==='plot'&&!readonly()){
      const error=validate({...data,name:data.name||'预览'});if(error)throw Error(error)
@@ -414,7 +412,7 @@ const dataCenter=(()=>{
   }
   if(t.dataset.plot||t===$('chart-list')){
    const key=t.dataset.plot;
-   if(key)workbench.change(key,t.value);
+   if(key)workbench.change(key,t.value,data);
    else workbench.choose(t.value,data);
    redrawChart(key?`[data-plot="${key}"]`:'#dc-chart-list');return
   }
@@ -485,7 +483,12 @@ const dataCenter=(()=>{
   root.addEventListener('paste',paste);root.addEventListener('input',input);root.addEventListener('change',change);
   root.addEventListener('keydown',dataChart.inspect);
   root.addEventListener('click',dataChart.inspect);
+  root.addEventListener('chart-source',e=>{
+   sampleLedger.show(data,e.detail,Number(e.target.dataset.metric),e.target)
+  });
   root.addEventListener('click',e=>{
+   const card=e.target.closest('[data-sample-index]');
+   if(card&&view==='samples')return sampleLedger.open(data,subset(),Number(card.dataset.sampleIndex),card);
    if(e.target.closest('[data-chart-recommend]')){
     workbench.recommend(data,subset().map(i=>data.rows[i]));
     redrawChart('[data-chart-recommend]');return
@@ -517,7 +520,7 @@ const dataCenter=(()=>{
   if((direct||changed)&&!busy&&!dirty&&!workbench.pending()){
    root.innerHTML='<p id="dc-error" role="alert" class="bad"></p><p class="sub" role="status">正在读取实验数据…</p>';
    perform(async()=>{
-    try{if(direct)await records(runId,true);else await library()}
+    try{if(direct)await records(runId,true,new URLSearchParams(location.search).get('samples')==='1');else await library()}
     catch(e){render();throw e}
    })
   }else if(view==='list'){render();perform(library)}

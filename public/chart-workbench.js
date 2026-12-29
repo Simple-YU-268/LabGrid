@@ -51,13 +51,23 @@ function createChartWorkbench({button,options,request}){
  }
  // Recommend a time series, a relationship between two measurements, or
  // a category comparison. Only use pairs present in the current view.
- function defaults({columns,source,runId,runLabels},rows){
+ function sampleAxes(data,y){
+  const {columns,samples}=data;
+  if(data.source)return samples?.metrics.includes(y)?{...samples,run:7}:null;
+  // In a standalone table, only an explicit, unambiguous sample ID is usable.
+  if(columns.filter(c=>c.type==='sample').length!==1)return null;
+  return {sample:columns.findIndex(c=>c.type==='sample'),
+   group:columns.findIndex(c=>c.type==='category'&&/^(组别|分组|group|condition)$/i.test(c.name)),
+   run:columns.findIndex(c=>c.name==='实验 ID'&&c.type==='text')}
+ }
+ function defaults(data,rows){
+  const {columns,source,runId,runLabels,samples}=data;
   const time=c=>c.type==='date'||c.type==='time'||c.type==='number'&&/时间|时长|^(time|hour|day|minute)s?$/i.test(c.name);
   const indices=columns.map((_,i)=>i);
   const numeric=indices.filter(i=>columns[i].type==='number');
   const populated=numeric.filter(i=>rows.some(r=>r[i]!==''));
   const values=populated.length?populated:numeric;
-  const y=values.findLast(i=>!time(columns[i]))??values.at(-1)??-1;
+  const y=samples?.metrics.find(i=>values.includes(i))??values.findLast(i=>!time(columns[i]))??values.at(-1)??-1;
   const pairs=y<0?[]:rows.filter(r=>r[y]!=='');
   const complete=i=>pairs.every(r=>r[i]!=='');
   const groupable=i=>{
@@ -70,6 +80,13 @@ function createChartWorkbench({button,options,request}){
   // Identity, never a mutable display name. Keep >8 runs grouped so the
   // picker can request an explicit subset instead of pooling all rows.
   const byRun=source&&!runId&&runLabels&&new Set(pairs.map(r=>r[7])).size>1;
+  const sample=sampleAxes(data,y);
+  if(sample){
+   const timed=sample.observed??indices.find(i=>field(i)&&i!==y&&time(columns[i]));
+   const x=timed!=null&&complete(timed)&&new Set(pairs.map(r=>r[timed])).size>1?timed:-1;
+   const group=byRun?7:sample.group>=0?sample.group:categories[0]??-1;
+   return {kind:'scatter',x,y,group,aggregate:'raw',error:'none'}
+  }
   const group=byRun?7:categories[0]??-1;
   let x=indices.findIndex(i=>field(i)&&i!==y&&time(columns[i])&&complete(i));
   let kind='line',aggregate='raw';
@@ -221,7 +238,9 @@ function createChartWorkbench({button,options,request}){
   const values=(config.groupValues||[]).filter((_,i)=>index!==null&&i!==index);
   setGroups(values)
  }
- function settings(data,dirty,readonly,groups){
+ function settings(data,dirty,readonly,groups,sample,unbound){
+  const modes=[['raw','原始值'],['mean',sample?'按行均值':'均值']];
+  if(sample||unbound)modes.push(['sample','按样品均值']);
   const {columns}=data;
   const cols=columns.map((c,i)=>[i,label(c)]);
   const numbers=cols.filter(([i])=>columns[i].type==='number');
@@ -229,15 +248,15 @@ function createChartWorkbench({button,options,request}){
     ${config[key]===-2?`<option value="-2" disabled selected>请重新选择 · ${safe(missing[key])}</option>`:''}
     ${options(items,config[key])}</select></label>`;
   const own=owns(data)&&!readonly;
-  const disabled=dirty||!data.id||readonly||!numbers.length||Object.keys(missing).length?'disabled':'';
+  const disabled=dirty||!data.id||readonly||unbound||!numbers.length||Object.keys(missing).length?'disabled':'';
   const hint=data.runId?'图表跟随本实验的执行记录更新。筛选和排序仅影响当前视图。':data.source?'先另存筛选结果并保存数据集，即可保存图表。':readonly?'只读预览。请在当前版本中保存图表。':
    dirty||!data.id?'请先保存数据集，再保存图表。':'对比分组随图表保存。表格筛选和排序仅影响当前视图。';
   return `<div class="dc-inspector" id="dc-chart-controls" tabindex="-1">
    <div class="dc-axis">
-    ${input('x','横轴',[[-1,config.aggregate==='mean'?'整体汇总':'行序'],...cols])}${input('y','纵轴',numbers)}
-    ${input('aggregate','显示方式',[['raw','原始值'],['mean','均值']])}${input('error','误差棒',errors)}
+    ${input('x','横轴',[[-1,config.aggregate==='raw'?'行序':'整体汇总'],...cols])}${input('y','纵轴',numbers)}
+    ${input('aggregate','显示方式',modes)}${input('error','误差棒',errors)}
    </div>
-   <p class="sub">${config.aggregate==='raw'?'选择误差棒会自动切换到均值。':config.x<0?'每组汇总为一个均值。':'合并同组中横轴相同的有效读数。'}</p>
+   <p class="sub">${config.aggregate==='sample'?'同一样品先取均值，再按样品统计。':config.aggregate==='raw'?(sample&&data.source?'选择误差棒时按样品计算。可切换到按行均值。':'选择误差棒会自动切换到均值。'):config.x<0?'每组汇总为一个均值。':'合并同组中横轴相同的有效读数。'}</p>
    ${input('group','分组依据',[[-1,'不分组'],...cols])}
    ${groups}
    <div class="dc-chart-save">
@@ -274,14 +293,20 @@ function createChartWorkbench({button,options,request}){
   rendered=snapshot();
   const head=library(data,datasets);
   const comparisonView=comparison(data,rows);
-  const controls=settings(data,dirty,readonly,comparisonView.controls);
+  const sample=sampleAxes(data,config.y);
+  const unbound=config.aggregate==='sample'&&(!sample||config.sample&&!match(data.columns[sample.sample],config.sample));
+  const controls=settings(data,dirty,readonly,comparisonView.controls,sample,unbound);
   const invalid=Object.values(missing);
   let plot='';
   if(invalid.length)plot=`<p class="notice warn" role="alert">找不到列名、类型和单位都匹配的列（${safe(invalid.join('、'))}）。请重新选择标记的字段。</p>`;
+  else if(unbound)plot='<p class="notice warn" role="alert">当前指标缺少匹配的样品编号。请改用原始值，核对编号列后重新选择统计方式。</p>';
   else if(config.y<0)plot='<p class="dash-empty">'+(data.source?'在流程中添加数值字段并填写记录，即可分析。':'需要至少一列数值。请在「列与关联」中设置。')+'</p>';
   else if(data.runId&&!rows.length)plot='<p class="dash-empty">'+(data.rows.length?'没有符合筛选条件的记录。请重置筛选后再试。':'还没有执行记录。可先保存图表设置，记录后重新打开即可查看。')+'</p>';
   else if(comparisonView.count||!comparisonView.notice){
-   plot=dataChart.render(data.columns,rows,config,{groupLabels:config.group===7?data.runLabels:null});
+   // The filtered rows retain object identity even after sorting and grouping.
+   // Ordinary datasets (including copied snapshots) never link to live records.
+   const origins=data.source?new Map(data.rows.map((row,i)=>[row,i])):null;
+   plot=dataChart.render(data.columns,rows,config,{groupLabels:config.group===7?data.runLabels:null,samples:sample,origins});
    if(data.source&&config.group===0&&!data.runId){
     const names=new Map();
     if(rows.some(r=>names.has(r[0])?names.get(r[0])!==r[7]:(names.set(r[0],r[7]),false)))
@@ -289,7 +314,7 @@ function createChartWorkbench({button,options,request}){
    }
   }
   const suggestion=!invalid.length&&config.y>=0?`<div class="dc-recommend">
-    ${!selected&&rendered===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
+    ${!selected&&rendered===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':sample?'按样品查看读数':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
     <button type="button" class="action" data-chart-recommend>自动选图</button></div>`:'';
   return head+`<div class="between dc-chart-actions">${toolbar()}${suggestion}</div><div class="dc-workbench">${controls}
    <section class="stack dc-output" aria-label="图表预览与统计">
@@ -303,14 +328,18 @@ function createChartWorkbench({button,options,request}){
   document.getElementById('dc-chart-title').textContent=name.trim()||suggested(data);
   document.getElementById('dc-chart-state').textContent=status(data)
  }
- function change(key,value){
+ function change(key,value,data){
   const valueForKey=axes.includes(key)?Number(value):value;
   if(config[key]===valueForKey)return;
   const before=snapshot();
   config[key]=valueForKey;
   delete missing[key];
   if(key==='group')delete config.groupValues;
-  if(key==='error'&&value!=='none')config.aggregate='mean';
+  if(key==='aggregate')delete config.sample;
+  if(key==='error'&&value!=='none'&&config.aggregate==='raw'){
+   // For sample records, repeated rows may come from the same specimen.
+   config.aggregate=data?.source&&sampleAxes(data,config.y)?'sample':'mean'
+  }
   if(key==='aggregate'&&value==='raw')config.error='none';
   record(before)
  }
@@ -331,6 +360,11 @@ function createChartWorkbench({button,options,request}){
   const update=own&&cmd==='chartSave';
   const title=!update&&own&&requested===selected.name?requested.slice(0,95).toWellFormed()+' · 副本':requested;
   const payload={...config};
+  if(config.aggregate==='sample'){
+   const sample=sampleAxes(data,config.y);
+   if(!sample||config.sample&&!match(data.columns[sample.sample],config.sample))throw Error('请核对样品编号列。');
+   payload.sample=data.columns[sample.sample]
+  }
   for(const key of axes)payload[key]=data.columns[config[key]]??null;
   const result=await request({action:update?'save':'create',id:update?selected.id:undefined,datasetId:data.id,
     version:update?selected.version:0,name:title,config:payload});

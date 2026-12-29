@@ -90,14 +90,21 @@ const LabExport=(()=>{
     stamp(i.start),i.group,i.title,status[i.status]||(i.done?'完成':'待处理'),i.deferred?'是':'',i.flagged?'是':'']));
   include('执行记录',['事项','同步时间','操作人','版本','状态','备注','原因','异常','离线记录时间'],records.map(v=>[
     v.title,stamp(v.stamp),v.actor,v.version,status[v.status]+(tasks.has(v.task)?'':'（已移出排期）'),v.note,v.reason,v.flagged?'是':'',stamp(v.captured)]));
-  const cells=[];
+  const cells=[],measurements=[];
   for(const v of records)for(const f of v.fields){
     const value=Object.hasOwn(v.values,f.id)?v.values[f.id]:undefined;
     const add=(val,row='',column='')=>cells.push([v.title,stamp(v.stamp),f.label,row,column,val,f.unit||'',v.task]);
-    if(f.type==='table'&&value?.length)value.forEach((row,i)=>row.forEach((x,j)=>add(x,i+1,f.options[j])));
+    if(f.type==='samples'){
+     for(const [i,row] of (value||[]).entries()){
+      measurements.push([v.title,f.label,row.group,row.sample,row.repeat,row.value,f.unit,wall(row.observed),v.version,v.task,row.id]);
+      for(const [k,label] of [['group','组别'],['sample','样品编号'],['repeat','重复编号'],['value','读数'],['observed','观测时间']])
+       cells.push([v.title,stamp(v.stamp),f.label,i+1,label,row[k],k==='value'?f.unit:'',v.task])
+     }
+    }else if(f.type==='table'&&value?.length)value.forEach((row,i)=>row.forEach((x,j)=>add(x,i+1,f.options[j])));
     else add(Array.isArray(value)?value.join('、'):typeof value==='boolean'?(value?'是':'否'):value);
   }
   include('字段明细',['事项','记录时间','字段','行号','列名','原始值','单位','任务标识'],cells);
+  if(measurements.length)include('多样品读数',['事项','指标','组别','样品编号','重复编号','读数','单位','观测时间','版本','任务标识','行标识'],measurements);
   include('样品台账',['样品编号','组别','状态','实际时间','指标 A','指标 B','说明','来源'],samples.map(([key,v])=>{
    const [h,w]=key.split('-');
    return [g.id+'-'+h.padStart(3,'0')+'H-'+w,g.groups[w.charCodeAt(0)-65],v.status==='skip'?'缺样':status[v.status]||v.status,wall(v.time),v.od,v.gas,[v.why,v.reason].filter(Boolean).join(' / '),v.demo?'模拟值':''];

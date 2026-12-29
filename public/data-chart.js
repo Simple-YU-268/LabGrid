@@ -23,10 +23,25 @@ const dataChart=(()=>{
  const byX=(a,b)=>a.px-b.px||a.index-b.index;
  const keyOf=LabData.groupKey;
 
- // Keep the plotted population and the comparison tables identical. Each
- // original row contributes once even when points are collapsed to means.
- function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error},{groupLabels}={}){
-  const mean=aggregate==='mean',bar=kind==='bar',overall=mean&&x<0;
+ // Repeated readings never imply independent samples. Only an explicit
+ // sample mean changes weighting. Apply the same rule to each X, group and total.
+ function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error},{groupLabels,samples,origins}={}){
+  const bySample=aggregate==='sample',mean=aggregate==='mean'||bySample,bar=kind==='bar',overall=mean&&x<0;
+  const sample=samples===null?-1:samples?.sample??columns.findIndex(c=>c.type==='sample');
+  const keyColumn=samples?.group??columns.findIndex(c=>c.type==='category'&&/^(组别|分组|group|condition)$/i.test(c.name));
+  function summarize(list){
+   if(sample<0)return stats(list,y);
+   const ids=new Map();
+   for(const row of list){
+    if(!row[sample]?.trim())continue;
+    const key=JSON.stringify([row[samples?.run],row[keyColumn],row[sample]]);
+    const entry=ids.get(key)||{n:0,mean:0};
+    entry.mean+=(+row[y]-entry.mean)/++entry.n;
+    ids.set(key,entry)
+   }
+   const result=bySample?stats(Array.from(ids.values(),v=>[String(v.mean)]),0):stats(list,y);
+   return {...result,rowCount:list.length,sampleCount:ids.size}
+  }
   const type=columns[x]?.type||'number';
   const measure=mean&&['sd','sem'].includes(error)?error:null;
   const groupType=columns[group]?.type;
@@ -38,6 +53,7 @@ const dataChart=(()=>{
    const key=keyFor(row);
    if(chosen&&!chosen.has(key))continue;
    visible++;
+   if(bySample&&!row[sample]?.trim())continue;
    if(row[y]===''||!valid(row[y],'number')||x>=0&&(row[x]===''||!valid(row[x],type)))continue;
    pairs.push(row);indices.push(visible);
    if(!groups.has(key)&&groups.size<=styles.length){
@@ -45,7 +61,7 @@ const dataChart=(()=>{
     groups.set(key,{name,colorIndex:chosen?.get(key)??groups.size,rows:[],points:[],buckets:new Map()})
    }
   }
-  const summary=stats(pairs,y),skipped=visible-pairs.length;
+  const summary=summarize(pairs),skipped=visible-pairs.length;
   const limit=()=>({summary,skipped,warning:groups.size>styles.length?
    '请在「对比分组」中选择需要比较的组，单图最多显示 8 个分组。':'请缩小筛选范围，单图最多显示 120 根柱或 5000 个点。'});
   if(groups.size>styles.length)return limit();
@@ -69,22 +85,25 @@ const dataChart=(()=>{
    if(!point){
     if(points.length>=(bar?120:5000))return limit();
     point={px:tick.px,raw:mean?tick.raw:raw,index:points.length,slot:g.slot,py:+row[y],value:row[y],n:1,margin:null};
+    if(origins)point.sources=[];
+    if(!mean&&samples)point.sample=row[sample];
     g.points.push(point);points.push(point);
     if(mean){g.buckets.set(tick,point);point.rows=[]}
    }
+   if(origins)point.sources.push(origins.get(row));
    if(mean)point.rows.push(row)
   }
   const series=ordered.map(g=>({
-   name:g.name,styleIndex:g.colorIndex,color:styles[g.colorIndex].color,points:g.points.sort(byX),summary:stats(g.rows,y)
+   name:g.name,styleIndex:g.colorIndex,color:styles[g.colorIndex].color,points:g.points.sort(byX),summary:summarize(g.rows)
   }));
   if(mean)for(const p of points){
-   const s=stats(p.rows,y);
+   const s=summarize(p.rows);
    delete p.rows;
-   Object.assign(p,{py:s.mean,value:fmt(s.mean),n:s.n,sd:s.sd,sem:sem(s)});
+   Object.assign(p,{py:s.mean,value:fmt(s.mean),n:s.n,rowCount:s.rowCount,sampleCount:s.sampleCount,sd:s.sd,sem:sem(s)});
    if(measure)p.margin=p[measure]
   }
   const ticks=bar&&!mean?points:[...levels.values()].sort(byX);
-  return {summary,skipped,series,points,ticks,mean,bar,measure,grouped:group>=0,type,overall}
+  return {summary,skipped,series,points,ticks,mean,bar,measure,grouped:group>=0,type,overall,bySample,trace:!!origins,y}
  }
 
  // Use readable decimal steps and always enclose the entire uncertainty range.
@@ -102,8 +121,10 @@ const dataChart=(()=>{
   return [...new Set([lo,lo+(hi-lo)/2,hi])]
  }
 
- function reading(p,name,{grouped,overall,mean,measure}){
+ function reading(p,name,{grouped,overall,mean,measure,bySample}){
   const parts=[grouped?'分组 '+name:'',overall?'':'横轴 '+p.raw,(mean?'均值 ':'原始值 ')+p.value,'n = '+p.n];
+  if(p.sample)parts.push('样品 '+p.sample);
+  if(bySample)parts.push(p.rowCount+' 行，按样品计');
   if(measure){
    parts.push(measure.toUpperCase()+' '+fmt(p.margin)+(p.margin===null?'（缺少重复）':''));
    if(p.margin!==null)parts.push('下限 '+fmt(p.py-p.margin),'上限 '+fmt(p.py+p.margin))
@@ -161,6 +182,11 @@ const dataChart=(()=>{
  function inspect(e){
   const button=e.target.closest?.('button');
   if(e.type==='click'&&button){
+   if(button.matches('[data-chart-source]')){
+    const indices=button.closest('.dc-plot').querySelector('.dc-current').dataset.sources;
+    if(indices)button.dispatchEvent(new CustomEvent('chart-source',{bubbles:true,detail:indices.split(',').map(Number)}));
+    return
+   }
    if(button.matches('[data-chart-expand]'))return expand(button);
    if(button.matches('[data-chart-close]'))return button.closest('dialog').close()
   }
@@ -201,7 +227,7 @@ const dataChart=(()=>{
   if(!step||button.disabled)svg.focus({preventScroll:true})
  }
 
- function plot({summary,skipped,series,points,ticks,mean,bar,measure,grouped,type,overall},kind,xlabel,ylabel){
+ function plot({summary,skipped,series,points,ticks,mean,bar,measure,grouped,type,overall,bySample,trace,y},kind,xlabel,ylabel){
   const values=points.flatMap(p=>[p.py-(p.margin??0),p.py+(p.margin??0)]);
   if(bar)values.push(0);
   const ys=gridValues(Math.min(...values),Math.max(...values));
@@ -221,7 +247,7 @@ const dataChart=(()=>{
   // adjacent grouped bars. Keep one focus stop regardless of point count.
   const order=bar&&!mean?points:[...points].sort((a,b)=>a.px-b.px||a.slot-b.slot||a.index-b.index);
   const indices=new Map(order.map((p,i)=>[p,i+1]));
-  const mode={grouped,overall,mean,measure};
+  const mode={grouped,overall,mean,measure,bySample};
   // Match bar groups to the legend even in grayscale. Overall bars already
   // have their group names as tick labels. Keep symbols outside the data.
   const keyHeight=bar&&series.length>1&&!overall?20:0;
@@ -245,7 +271,7 @@ const dataChart=(()=>{
     const cx=X(p)+(slots>1?(p.slot-(slots-1)/2)*w:0),cy=Y(p.py);
     const info=reading(p,name,mode),i=indices.get(p);
     if(i===1)first=safe('1 / '+points.length+' · '+info);
-    const attrs=`data-point="${i}"${i===1?' class="dc-current"':''}`;
+    const attrs=`data-point="${i}"${trace?' data-sources="'+p.sources.join(',')+'"':''}${i===1?' class="dc-current"':''}`;
     const title=`<title>${safe(info)}</title>`;
     if(bar){
      marks+=`<rect fill="${color}" x="${cx-w*.44}" width="${w*.88}" y="${Math.min(cy,Y(0))}" height="${Math.max(1,Math.abs(cy-Y(0)))}" rx="3" ${attrs}>${title}</rect>`;
@@ -264,35 +290,38 @@ const dataChart=(()=>{
   const size=pad+width+76,count=points.length+(bar?' 根柱':' 个点');
   const minWidth=compact?Math.max(280,bar?ticks.length*slots*16:0):Math.round(size*.78);
   const errorBars=`<g pointer-events="none" fill="none">${errors}</g>`;
-  const method=mean?'均值'+(measure?' ± '+measure.toUpperCase():''):'原始值';
+  const method=mean?(bySample?'样品均值':'均值')+(measure?' ± '+measure.toUpperCase():''):'原始值';
   const nav=points.length>1?`<div class="flex dc-point-nav">
     <div class="sub grow">点选图中数据<span>或按左右键</span>查看读数</div>
     <button type="button" class="btn only" data-point-step="-1" aria-label="上一项" title="上一项" disabled>${icon('M15 6l-6 6 6 6')}</button>
     <button type="button" class="btn only" data-point-step="1" aria-label="下一项" title="下一项">${icon('M9 6l6 6-6 6')}</button>
    </div>`:'';
   return `<div class="dc-plot">
-   <div class="flex"><div class="between grow"><b>${safe(ylabel)} · ${method}</b><span class="sub">${summary.n} 行 · ${count} · 忽略 ${skipped} 行</span></div>
+   <div class="flex"><div class="between grow"><b>${safe(ylabel)} · ${method}</b><span class="sub">${summary.rowCount??summary.n} 行 · ${summary.sampleCount==null?'':summary.sampleCount+' 样品 · '}${count}${skipped?' · 忽略 '+skipped+' 行':''}</span></div>
     <button type="button" class="btn tint" data-chart-expand aria-haspopup="dialog" aria-label="放大查看图表">${icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')}放大</button></div>
    <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} ${310+keyHeight}" role="slider" tabindex="0"
     aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1" aria-valuetext="${first}"
     aria-label="${safe(ylabel+' / '+xlabel+'，'+method+'，'+count)}">${grid}<g class="dc-series">${lines}${bar?marks+errorBars:errorBars+marks}</g></svg></div>
    <div class="dc-caption">${safe(xlabel)}</div>${legend?`<div class="row dc-legend">${legend}</div>`:''}
    <div class="dc-readout">${nav}
-    <div data-point-info role="status" aria-atomic="true">${first}</div></div></div>`
+    <div class="dc-reading"><div data-point-info role="status" aria-atomic="true">${first}</div>
+     ${trace?`<button class="action" type="button" data-chart-source data-metric="${y}" aria-haspopup="dialog" aria-label="查看当前数据点的来源">${icon('M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19')}来源</button>`:''}</div></div></div>`
  }
 
  function table(title,headers,body){
   return `<div class="dc-scroll dc-comparison"><table aria-label="${safe(title)}"><thead><tr>${headers.map(h=>`<th scope="col">${safe(h)}</th>`).join('')}</tr></thead>
    <tbody>${body.map(([first,...rest])=>`<tr><th scope="row">${safe(first)}</th>${rest.map(v=>`<td>${safe(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
  }
- function compare({series,points,grouped,mean,overall},xlabel,groupLabel){
+ function compare({series,points,grouped,mean,overall,bySample,summary},xlabel,groupLabel){
+  const counts=summary.sampleCount==null?['行数 n']:bySample?['行数','样品 n']:['行数 n','样品数'];
+  const sizes=s=>summary.sampleCount==null?[s.n]:[s.rowCount,s.sampleCount];
   let html='';
-  if(grouped)html='<b>分组对比</b>'+table('分组对比',[groupLabel,'行数 n','均值','中位数','最小值','最大值','SD','SEM'],
-   series.map(({name,summary:s})=>[name,s.n,...[s.mean,s.median,s.min,s.max,s.sd,sem(s)].map(fmt)]));
+  if(grouped)html='<b>分组对比</b>'+table('分组对比',[groupLabel,...counts,'均值','中位数','最小值','最大值','SD','SEM'],
+   series.map(({name,summary:s})=>[name,...sizes(s),...[s.mean,s.median,s.min,s.max,s.sd,sem(s)].map(fmt)]));
   if(mean&&!(overall&&grouped)){
    const group=g=>grouped?[g]:[];
-   const detail=table('各横轴值的统计',[xlabel,...group(groupLabel),'行数 n','均值','SD','SEM'],
-    [...points].sort((a,b)=>a.px-b.px||a.slot-b.slot).map(p=>[p.raw,...group(series[p.slot].name),p.n,p.value,fmt(p.sd),fmt(p.sem)]));
+   const detail=table('各横轴值的统计',[xlabel,...group(groupLabel),...counts,'均值','SD','SEM'],
+    [...points].sort((a,b)=>a.px-b.px||a.slot-b.slot).map(p=>[p.raw,...group(series[p.slot].name),...sizes(p),p.value,fmt(p.sd),fmt(p.sem)]));
    html+=`<details class="dc-breakdown"><summary>按横轴查看均值与误差（${points.length} 项）</summary>${detail}</details>`
   }
   return html
@@ -305,12 +334,12 @@ const dataChart=(()=>{
   if(!s.n)return '<p class="dash-empty">没有可绘制的成对数据，请检查坐标轴和筛选条件。</p>';
   const groupLabel=group>=0?label(columns[group]):'';
   const xlabel=data.overall?groupLabel||'全部':x<0?'行序':label(columns[x]),ylabel=label(columns[y]);
-  const statsList=[['有效行',s.n],['已忽略',data.skipped],['均值',s.mean],['中位数',s.median],['最小值',s.min],['最大值',s.max],['样本标准差',s.sd]];
+  const statsList=[['有效行',s.rowCount??s.n],...(s.sampleCount==null?[]:[['样品数',s.sampleCount]]),['已忽略',data.skipped],['均值',s.mean],['中位数',s.median],['最小值',s.min],['最大值',s.max],['样本标准差',s.sd]];
   const cards=`<div class="dc-stats">${statsList.map(([t,v])=>`<div><small>${t}</small><b>${fmt(v)}</b></div>`).join('')}</div>`;
   if(data.warning)return cards+`<p class="notice warn">${data.warning}</p>`;
-  let note='统计仅含筛选后横纵坐标均有效的原始行。n 为行数，不一定代表独立重复数。';
+  let note=data.bySample?'每个样品先取均值，再对样品等权统计。n 为样品数，忽略无编号行。':'统计仅含筛选后横纵坐标均有效的原始行。n 为行数，不一定代表独立重复数。';
   if(data.overall)note+=data.grouped?'每组取一个均值。':'所有有效行取一个均值。';
-  else if(data.mean)note+='同组、同一横轴值的行取均值。';
+  else if(data.mean)note+=data.bySample?'同组内各横轴值分别计算，组统计合并各时点。':'同组、同一横轴值的行取均值。';
   if(data.mean||data.grouped)note+='SD 为样本标准差，SEM = SD / √n。';
   if(data.measure)note+='n 小于 2 时不绘制误差棒。';
   return plot(data,kind,xlabel,ylabel)+`<div class="stack dc-chart-stats"><p class="sub">${note}</p>${cards}${compare(data,xlabel,groupLabel)}</div>`

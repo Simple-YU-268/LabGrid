@@ -62,7 +62,7 @@
 .qr-options>.dash-pair{padding-bottom:6px}
 .qr-measure{grid-template-columns:minmax(0,1fr) minmax(72px,41%);gap:5px}
 #run-form .qr-measure select{padding-inline:6px}
-.qr-field{grid-template-columns:minmax(0,1.5fr) minmax(80px,1fr) minmax(0,1fr) auto 44px;gap:6px}
+.qr-field{grid-template-columns:minmax(0,1.5fr) minmax(8rem,1fr) minmax(0,1fr) auto 44px;gap:6px}
 .qr-field:has([data-prop=unit][hidden]){grid-template-columns:minmax(0,2.5fr) minmax(80px,1fr) auto 44px}
 .qr-check{min-height:44px;font-size:.9rem;cursor:pointer}
 .qr-check input{margin:0;flex:none;width:19px;height:19px;accent-color:var(--primary)}
@@ -100,10 +100,10 @@
  #run-form .qr-settings summary{gap:7px}
  #run-form select.qr-kind{width:6.5em;padding-inline:6px 16px;font-size:max(16px,.875rem)}
  .qr-type:after{right:5px}
- .qr-field,.qr-field:has([data-prop=unit][hidden]){grid-template-columns:minmax(0,1fr) minmax(82px,32%) 44px}
+ .qr-field,.qr-field:has([data-prop=unit][hidden]){grid-template-columns:minmax(0,1fr) minmax(8rem,38%) 44px}
  .qr-field [data-quick=dropField]{grid-column:3;grid-row:1}
  .qr-field [data-prop=unit]{grid-column:1}
- .qr-field [data-prop=type]{grid-column:2}
+ #run-form .qr-field [data-prop=type]{grid-column:2;padding-inline:5px}
  .qr-time{grid-template-columns:minmax(0,1fr) minmax(105px,32%);gap:8px}
  #run-form .qr-time :is(input,select){padding-inline:6px}
  .qr-props .dash-pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -135,7 +135,7 @@
   .qr-field,.qr-field:has([data-prop=unit][hidden]){grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}
   .qr-field [data-quick=dropField]{grid-column:3;grid-row:1}
   .qr-field [data-prop=unit]{grid-column:1}
-  .qr-field [data-prop=type]{grid-column:2}
+  #run-form .qr-field [data-prop=type]{grid-column:2;padding-inline:5px}
  }
 }
 @container (max-width:17.5rem){
@@ -145,7 +145,7 @@
  .qr-type{flex:none}
  .qr-summary{width:auto;margin-left:auto}
  .qr-props .dash-pair,.qr-field,.qr-field:has([data-prop=unit][hidden]){grid-template-columns:minmax(0,1fr)}
- .qr-field [data-quick=dropField]{grid-column:1;grid-row:auto}
+ #run-form .qr-field [data-prop=type],.qr-field [data-quick=dropField]{grid-column:1;grid-row:auto}
 }
 @container (max-width:14rem){
  #run-form #qr-estimate{flex-basis:100%}

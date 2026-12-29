@@ -25,9 +25,16 @@ const projectPicker=()=>`<select aria-label="项目筛选" id="project">${option
 const empty=t=>`<div class="dash-empty">${t}</div>`;
 const head=(title,extra='',symbol='')=>`<div class="between dash-head"><h2>${symbol?`<i class="section-${symbol}">${icon(symbol)}</i>`:''}${title}</h2>${extra}</div>`;
 const dot=x=>`<i class="color-dot" style="--run:${x.color}"></i>`;
-function toast(message){
-  $('toast').textContent=message;
-  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('toast').textContent='',3500);
+function toast(message,results){
+  const toast=$('toast');
+  toast.textContent=message;
+  if(results){
+    const a=document.createElement('a');
+    a.href='/?run='+encodeURIComponent(results)+'#data';
+    a.textContent='查看数据';
+    toast.append(a)
+  }
+  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>toast.textContent='',results?6500:3500);
 }
 function navigation(){
   const tabs=[['today','今日','grid'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
@@ -83,9 +90,9 @@ function card(x){
       <a href="/?run=${x.id}#data">${icon('chart')} 数据</a>
       ${btn('copy','再做一次','redo','action',`data-id="${x.id}"`)}
     </div>
-    <div class="row archive-links"><a href="/archive.html?experiment=${x.id}#files">${icon('up')} 图片与附件</a><a href="/archive.html?experiment=${x.id}#report">${icon('book')} 实验报告</a></div>
+    <div class="row archive-links"><a href="/archive.html?experiment=${x.id}#files">${icon('attach')} 附件</a><a href="/archive.html?experiment=${x.id}#report">${icon('file')} 实验报告</a></div>
     <div class="run-foot"><a href="${link(x)}">${icon('flow')} 引导</a><a href="/editor.html?experiment=${x.id}">流程</a>
-    <a href="${link(x,'samples')}">样品 ${x.samples}</a><a href="${link(x,'log')}">日志 ${x.notes}</a></div>`}
+    ${x.hasSamples&&x.customOnly&&!x.samples?`<a href="/?run=${x.id}&samples=1#data">${icon('samples')} 样品</a>`:`<a href="${link(x,'samples')}">样品 ${x.samples}</a>`}<a href="${link(x,'log')}">日志 ${x.notes}</a></div>`}
   </article>`
 }
 function cards(list){
@@ -111,7 +118,7 @@ function today(){
   return `<div class="between dash-actions"><div class="grow"><div>
     <p class="sub">${date(t).replace('-','年').replace('-','月')}日　星期${weekdays[week(t)]} · 北京时间</p>
     <h1>今日工作台</h1></div></div>
-    <div class="row">${projectPicker()}${btn('note','快速记录','note')}${btn('new','新建实验','plus','btn primary')}</div></div>
+    <div class="row">${projectPicker()}${btn('note','写日志','note')}${btn('new','新建实验','plus','btn primary')}</div></div>
   <section class="dash-hero" aria-label="项目概览">
     <dl class="dash-metrics">${[['今日待办',due.length,'flow'],['已逾期',late,'overdue'],['进行中实验',list.length,'flask']].map(([k,v,symbol])=>
       `<div class="metric-${symbol}${symbol==='overdue'&&v?' has-late':''}"><dt><i>${icon(symbol)}</i>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -239,8 +246,8 @@ function manage(x){
 }
 function note(selected){
   const list=(page()==='execute'?live():active()).filter(x=>x.record&&x.position!==11&&!x.guidePaused);
-  if(!list.length)return showForm('快速记录','<p>请先创建实验或打开初始实验完成批次设置。</p>'+btn('new','新建实验','plus','btn primary'));
-  showForm('快速记录',`<label class="field">写入实验<select name="id">${options(list.map(x=>[x.id,x.project+' / '+x.name]),selected||'')}</select></label>
+  if(!list.length)return showForm('写日志','<p>请先创建实验或打开初始实验完成批次设置。</p>'+btn('new','新建实验','plus','btn primary'));
+  showForm('写日志',`<label class="field">写入实验<select name="id">${options(list.map(x=>[x.id,x.project+' / '+x.name]),selected||'')}</select></label>
     <label class="field">日志内容<textarea name="text" rows="5" required maxlength="2000" placeholder="记录观察或备注"></textarea></label>`,data=>{
     const x=list.find(r=>r.id===data.id);
     return mutate({...data,action:'note',version:x.version,docsVersion:x.docsVersion},'已写入实验日志')
@@ -280,7 +287,8 @@ async function mutate(body,message,destination=''){
     if(body.action==='restore'||body.action==='edit'){
       project='';calendarRun='';query='';filter='all';location.hash='runs';
     }
-    toast(message);
+    const readings=body.action==='record'&&body.status==='done'&&Object.values(body.values||{}).some(v=>Array.isArray(v)&&v[0]?.sample);
+    toast(message,readings&&body.id);
     etag='';await refresh(true);window.dispatchEvent(new Event('experiment-updated'));
   }catch(e){if(dialog.open)$('run-error').textContent=e.message;else toast(e.message)}
   finally{busy=false;if(submit)submit.disabled=false}

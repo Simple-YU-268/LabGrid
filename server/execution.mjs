@@ -2,6 +2,7 @@ import {reply} from './db.mjs';
 import {Schedule} from './schedule.mjs';
 import {agenda} from './ical-feed.ts';
 import {readDoc} from './workspace.mjs';
+import '../public/data-model.js';
 
 const fail=(error,status=400)=>reply({error},status);
 const text=(v,n)=>typeof v==='string'&&v.length<=n;
@@ -13,8 +14,37 @@ export function states(db,id){
   return new Map(rows.map(r=>[r.task,r]));
 }
 
+// Look back by occurrence, not save time. A later correction to round one
+// must not override the roster of round two. Cache lookups for offline packs.
+export function sampleRosters(db,id,draft){
+  const cache=new Map();
+  const get=db.prepare('SELECT status,snapshot FROM lab_execution WHERE experiment=? AND task=? ORDER BY version DESC LIMIT 1');
+  return (node,before)=>{
+    const field=node.recordFields?.find(f=>f.type==='samples');
+    if(!field)return;
+    for(let j=before-1;j>=0;j--){
+      const key=JSON.stringify([draft.id,node.key,j]);
+      if(!cache.has(key)){
+        const record=get.get(id,key);
+        const saved=record&&record.status!=='skip'?JSON.parse(record.snapshot):null;
+        const rows=saved?.fields?.some(f=>f.type==='samples'&&f.id===field.id)&&Object.hasOwn(saved.values,field.id)?saved.values[field.id]:null;
+        cache.set(key,rows?.map(({id,group,sample,repeat})=>({id,group,sample,repeat})))
+      }
+      if(cache.get(key)?.length)return cache.get(key)
+    }
+    return node.sampleRoster?.field===field.id?node.sampleRoster.rows:[]
+  }
+}
+export const blankReadings=rows=>rows.map(row=>({...row,value:'',observed:''}));
+
 function inputOK(f,v,complete){
   if(v===undefined)return !complete||!f.required;
+  if(f.type==='samples'){
+    const required=complete&&f.required;
+    return Schedule.validSampleRows(v,true)&&(!required||v.length>0)&&v.every(r=>
+      text(r.value,40)&&(!required||r.value!=='')&&LabData.valid(r.value,'number')&&
+      (r.observed===''||Schedule.fixed(r.observed)))
+  }
   if(v==='')return !['check','multi','table'].includes(f.type)&&(!complete||!f.required);
   if(v===false)return f.type==='check'&&(!complete||!f.required);
   if(Array.isArray(v)&&!v.length)return ['multi','table'].includes(f.type)&&(!complete||!f.required);
@@ -123,6 +153,9 @@ export function records(db,actor,q){
     const i=agenda(null,draft).find(i=>i.key===key);
     if(!i)return fail('任务已变化，请刷新。',409);
     const n=draft.nodes.find(n=>n.key===i.step);
+    if(!history.length&&n.recordFields?.some(f=>f.type==='samples')){
+      response.roster=blankReadings(sampleRosters(db,e.id,draft)(n,JSON.parse(key)[2]))
+    }
     Object.assign(response,{fields:n.recordFields||[],details:n.details,planned:i.start,
       draftVersion:db.prepare("SELECT max(version) v FROM lab_revisions WHERE owner=? AND kind='draft'").get(e.id).v});
   }

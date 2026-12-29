@@ -17,20 +17,32 @@ export function executionTable(db,account,run){
   ({name,type:i===2?'time':i===0||i===3||i===4?'category':'text',unit:''}));
  const sources=[],runLabels=Object.create(null);
  const indices=new Map(),rows=[],links=new Set(),names=new Set(columns.map(c=>c.name));
+ // Bind samples after all existing columns, even when a scalar and a
+ // multi-sample reading share a label. Saved scalar charts retain their axes.
+ const metrics=new Map(),readings=[];
+ const metricKey=f=>JSON.stringify([f.label,f.unit]);
+ function addColumn(name,type,unit=''){
+  const c={name,type,unit};
+  let suffix=1;
+  while(names.has(LabData.label(c)))c.name=name+' · '+(++suffix);
+  names.add(LabData.label(c));
+  return columns.push(c)-1
+ }
  function project(fields,row,values){
   const seen=new Map();
   for(const f of fields||[]){
+   if(f.type==='samples'){
+    metrics.set(metricKey(f),f);
+    continue
+   }
    const id=JSON.stringify([f.label,f.unit||'',f.type,f.type==='table'?f.options:null]);
    const n=(seen.get(id)||0)+1;seen.set(id,n);
    const key=id+n;
    if(!indices.has(key)){
     // An unused form field must never prevent loading existing measurements.
     if(!row&&(columns.length>=256||rows.length*(columns.length+1)>300000))return;
-    indices.set(key,columns.length);
-    const c={name:f.label,unit:f.unit||'',type:['number','time'].includes(f.type)?f.type:['choice','check'].includes(f.type)?'category':'text'};
-    let suffix=1;
-    while(names.has(LabData.label(c)))c.name=f.label+' · '+(++suffix);
-    names.add(LabData.label(c));columns.push(c)
+    const type=['number','time'].includes(f.type)?f.type:['choice','check'].includes(f.type)?'category':'text';
+    indices.set(key,addColumn(f.label,type,f.unit))
    }
    if(!row)continue;
    const v=Object.hasOwn(values,f.id)?values[f.id]:undefined;
@@ -57,8 +69,24 @@ export function executionTable(db,account,run){
     r.flagged?'是':'否',s.note,'v'+r.version,r.experiment,r.task];
   links.add(r.experiment);
   project(s.fields,row,s.values);
-  rows.push(row);sources.push(source);
-  size+=Buffer.byteLength(JSON.stringify(row));
+  const field=s.fields?.find(f=>f.type==='samples');
+  const list=field&&Object.hasOwn(s.values,field.id)?s.values[field.id]:[];
+  // Keep any task-level values on their own row, never repeated across
+  // samples, and never attributed to an arbitrary sample's group.
+  if(!list.length||row.slice(9).some(value=>value!=='')){
+   rows.push(row);sources.push(source);
+   size+=Buffer.byteLength(JSON.stringify(row))
+  }
+  if(list.length){
+   const base=row.slice(0,9),key=metricKey(field);
+   size+=list.length*Buffer.byteLength(JSON.stringify(base))+Buffer.byteLength(JSON.stringify(list));
+   for(const reading of list){
+    const target=base.slice(),origin={...source,rowId:reading.id,observed:reading.observed};
+    rows.push(target);
+    sources.push(origin);
+    readings.push({target,key,reading,origin})
+   }
+  }
   if(columns.length>256||rows.length*columns.length>300000||size>8*1024*1024)
    return {error:'汇总过大，请按实验分别查看。'}
  }
@@ -69,7 +97,27 @@ export function executionTable(db,account,run){
   const draft=readDoc(db,'draft',run);
   for(const node of draft?.nodes||[])project(node.recordFields)
  }
- return {source:true,runLabels,sources,...(experiment?{id:'run:'+run,runId:run}:{}),
+ let samples;
+ if(metrics.size){
+  const width=columns.length+4+metrics.size;
+  if(width>256||rows.length*width>300000){
+   if(readings.length)return {error:'汇总过大，请按实验分别查看。'}
+  }else{
+   samples={group:addColumn('组别','category'),sample:addColumn('样品编号','sample'),
+    repeat:addColumn('重复编号','repeat'),observed:addColumn('观测时间','time'),metrics:[]};
+   for(const [key,f] of metrics){
+    const index=addColumn(f.label,'number',f.unit);
+    samples.metrics.push(index);
+    indices.set(key,index)
+   }
+   for(const {target,key,reading,origin} of readings){
+    for(const attr of ['group','sample','repeat','observed'])target[samples[attr]]=reading[attr];
+    origin.metric=indices.get(key);
+    target[origin.metric]=reading.value
+   }
+  }
+ }
+ return {source:true,runLabels,sources,...(samples?{samples}:{}),...(experiment?{id:'run:'+run,runId:run}:{}),
   name:experiment?experiment.name+' · 实验数据':'执行记录汇总',
   description:'记录时间取首次登记，更正不改时间。北京时间。',
   links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))}

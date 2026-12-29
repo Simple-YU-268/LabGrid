@@ -39,14 +39,22 @@ function list(db,account){
 
 // Match columns by definition rather than position. Never persist arbitrary
 // request fields, measurements or derived statistics in a chart.
-function normalize(input,columns){
+function normalize(input,columns,sampleMetrics){
  const {kind,x,y,group,aggregate,error}=input??{};
- if(!['line','bar','scatter'].includes(kind)||!['raw','mean'].includes(aggregate)||
+ if(!['line','bar','scatter'].includes(kind)||!['raw','mean','sample'].includes(aggregate)||
    !['none','sd','sem'].includes(error)||(aggregate==='raw'&&error!=='none'))return null;
  const match=ref=>ref===null?null:columns.find(c=>c.name===ref?.name&&c.type===ref.type&&c.unit===ref.unit);
  const horizontal=match(x),vertical=match(y),series=match(group);
  if(horizontal===undefined||vertical?.type!=='number'||series===undefined)return null;
- return {kind,x:horizontal,y:vertical,group:series,aggregate,error}
+ const config={kind,x:horizontal,y:vertical,group:series,aggregate,error};
+ if(aggregate==='sample'){
+  // Never silently reuse an unrelated ID column on another table.
+  const sample=match(input.sample);
+  if(sample?.type!=='sample'||columns.filter(c=>c.type==='sample').length!==1||
+     sampleMetrics&&!sampleMetrics.includes(columns.indexOf(vertical)))return null;
+  config.sample=sample
+ }
+ return config
 }
 
 function write(db,account,body){
@@ -55,13 +63,13 @@ function write(db,account,body){
   return fail('请选择有效的数据集和图表。');
  const id=creating?randomUUID():body.id;
  const run=datasetId.startsWith('run:')?datasetId.slice(4):'';
- let columns;
+ let columns,sampleMetrics;
  if(run){
   if(!activeRun(db,account,run))return fail('实验不存在或已移入回收站。',404);
   if(action!=='delete'){
    const table=executionTable(db,account,run);
    if(table.error)return fail(table.error,413);
-   columns=table.columns
+   columns=table.columns;sampleMetrics=table.samples?.metrics||[]
   }
  }else{
   const dataset=db.prepare(`SELECT deleted,json_extract(payload,'$.columns') AS columns FROM lab_datasets
@@ -80,7 +88,7 @@ function write(db,account,body){
  }
  const name=typeof body.name==='string'?body.name.trim():'';
  if(!name||name.length>100||/[\r\n\t\0]/.test(name))return fail('请填写有效的图表名称（最多 100 字）。');
- const config=normalize(body.config,columns);
+ const config=normalize(body.config,columns,sampleMetrics);
  if(!config)return fail('请检查图表配置，确认列名、类型和单位与已保存的数据集一致。');
  const {groupValues}=body.config;
  if(groupValues!==undefined){

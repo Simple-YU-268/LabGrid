@@ -176,3 +176,36 @@
 .dc-title .dc-execute{min-height:44px}
 .dc-schema{display:grid;gap:12px;border-radius:12px;padding:16px;background:var(--soft)}
 .dc-schema .tag{white-space:normal;overflow-wrap:anywhere}
+
+/* Switch between the rows, samples and plot without another navigation bar. */
+#data-center .dc-tabs.has-samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,390px)}
+#data-center .dc-tabs.has-samples .btn{gap:5px;white-space:nowrap;padding-inline:4px}
+#data-center .dc-tabs.has-samples svg,.sample-history svg,.run-foot svg{width:18px;height:18px;vertical-align:middle}
+.sample-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,306px),1fr));gap:10px}
+.sample-card{display:grid;align-items:center;gap:12px;grid-template-columns:36px minmax(0,1fr) minmax(0,auto) 16px;padding:15px;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:14px;min-height:74px}
+.sample-card:hover{border-color:var(--primary)}
+.sample-card small,.sample-card>svg,#sample-origin small,.sample-times{color:var(--muted)}
+.sample-card small{display:block;margin-top:4px;line-height:1.4}
+.sample-card>svg{width:16px;height:16px}
+.sample-badge{display:grid;place-items:center;height:36px;background:var(--purple-bg);color:var(--purple);border-radius:11px}
+.sample-badge svg{height:23px;width:23px}
+.sample-gap{color:var(--warning)}
+.sample-latest{text-align:right;font-variant-numeric:tabular-nums}
+#sample-origin{width:min(96vw,560px);max-height:88dvh;padding:18px 22px;overflow:auto;overflow-wrap:anywhere}
+#sample-origin [hidden]{display:none}
+#toast a{pointer-events:auto;color:inherit;display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -10px 16px;text-decoration:underline;text-underline-offset:3px}
+#sample-origin h2{font-size:1.18rem;flex:1;min-width:0}
+#sample-origin article{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+#sample-origin h3{font-size:1rem;margin:5px 0 10px}
+#sample-origin .between strong{font-size:1.15rem;font-variant-numeric:tabular-nums}
+.sample-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:6px 12px;margin-block:10px;font-size:.875rem;font-variant-numeric:tabular-nums}
+.sample-history{min-height:44px;display:flex;gap:6px;align-items:center;color:var(--primary)}
+#sample-origin .btn.only{min-width:44px;min-height:44px}
+@media(max-width:480px){
+ .sample-card{padding:12px 10px;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,42%) 16px}
+ .sample-badge{display:none}
+ #sample-origin{padding:12px 16px}
+}
+@media(max-width:360px){
+ #data-center .dc-tabs svg{display:none}
+}

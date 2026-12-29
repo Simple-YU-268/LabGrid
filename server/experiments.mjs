@@ -1,4 +1,4 @@
-import {states,record,records,lifecycle} from './execution.mjs';
+import {states,record,records,lifecycle,sampleRosters} from './execution.mjs';
 import {Schedule} from './schedule.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {acceptsJson, reply, transaction} from './db.mjs';
@@ -38,6 +38,7 @@ export function summary(db,e){
   const last=guide?.log.at(-1);
   return {...row,items,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
     customOnly:guide?.customOnly===true,plan:guide?.plan,...workflowInfo(draft),libraryInfo:library.map(workflowInfo),
+    hasSamples:!!draft?.nodes.some(n=>n.recordFields?.some(f=>f.type==='samples')),
     notes:guide?.log.length||0,samples:Object.keys(guide?.samples||{}).length,
     last:last?{text:last.text.slice(0,120),at:last.recorded}:null,
     pending:items.filter(i=>i.needsDecision).length,draft:draft?.title,library:library.map(x=>x.title),
@@ -130,7 +131,7 @@ function create(db,actor,body){
       for(const n of draft.nodes)if(n.mode==='fixed')n.fixed=Schedule.time(Schedule.minute(n.fixed)+delta);
     }
   }
-  // Copy only layout and workflow definitions. Logs, samples, timers and
+  // Copy layouts and blank sample rosters. Logs, readings, timers and
   // completion state belong exclusively to the source experiment.
   const guide={ver:1,id:'EXP-'+id.slice(0,8).toUpperCase(),owner:meta.assignee||actor.username,
     plan,groups:original?.groups||['分组 A','分组 B','分组 C','分组 D'],n:original?.n||2,rep:original?.rep||2,
@@ -139,9 +140,17 @@ function create(db,actor,body){
   if(body.again?original?.customOnly:body.customOnly)guide.customOnly=true;
   if(!valid('guide',guide))return fail('请核对计划时间');
   if(draft){
+    if(body.again){
+      const roster=sampleRosters(db,body.source,draft);
+      for(const node of draft.nodes){
+        const rows=roster(node,node.count);
+        if(rows?.length)node.sampleRoster={field:node.recordFields.find(f=>f.type==='samples').id,rows};
+        else delete node.sampleRoster
+      }
+    }
     draft={...draft,id:randomUUID(),revision:1,t0:plan};
     try{Schedule.calc(draft,{conflicts:false})}catch(e){return fail(e.message)}
-    Schedule.resetDecisions(draft);
+    Schedule.resetDecisions(draft,body.again);
   }
   db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));
   db.prepare('INSERT INTO lab_experiments(id,account,name,project,color,tag,assignee) VALUES(?,?,?,?,?,?,?)')

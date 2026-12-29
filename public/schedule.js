@@ -39,20 +39,37 @@ const Schedule=(()=>{
   if(s.flow){delete s.flow.wait;delete s.flow.path}
   return s
  }
- function resetDecisions(doc){
-  for(const s of doc.nodes)if(s.flow?.condition)s.flow.condition.value=null;
+ function resetDecisions(doc,keepRoster=false){
+  for(const s of doc.nodes){
+   if(s.flow?.condition)s.flow.condition.value=null;
+   // Reusable templates and simulations contain the form, not the sample list.
+   if(!keepRoster)delete s.sampleRoster
+  }
   return doc
  }
- const fieldTypes={text:'短文本',memo:'长文本',number:'数值',choice:'单选',multi:'多选',check:'勾选',time:'日期时间',table:'表格'};
+ const fieldTypes={text:'短文本',memo:'长文本',number:'数值',choice:'单选',multi:'多选',check:'勾选',time:'日期时间',table:'表格',samples:'多样品读数'};
+ // A row ID stays stable through corrections. A sample number is a label,
+ // so repeated measurements of the same sample may have different row IDs.
+ function validSampleRows(rows,readings=false){
+  const ids=new Set(),keys=['id','group','sample','repeat'];
+  if(readings)keys.push('value','observed');
+  return Array.isArray(rows)&&rows.length<=50&&rows.every(r=>{
+   if(!r||!validKey(r.id)||ids.has(r.id)||Object.keys(r).some(k=>!keys.includes(k)))return false;
+   ids.add(r.id);
+   return [r.group,r.sample,r.repeat].every(v=>typeof v==='string'&&v.length<=40&&!/[\r\n\t\0]/.test(v)&&v===v.trim())&&r.sample!==''
+  })
+ }
  function checkFields(fields=[]){
   requireThat(Array.isArray(fields)&&fields.length<=20,'每步最多设置 20 个字段。');
+  requireThat(fields.filter(f=>f?.type==='samples').length<=1,'每一步只能添加一个多样品读数字段。');
   const ids=new Set(),names=new Set();
   for(const f of fields){
    requireThat(f&&validKey(f.id)&&!ids.has(f.id)&&typeof f.label==='string'&&f.label.trim()&&f.label.length<=40&&!names.has(f.label.trim())&&
     typeof f.type==='string'&&Object.hasOwn(fieldTypes,f.type)&&typeof f.required==='boolean','请核对字段类型、名称，避免重名。');
-   const extra=f.type==='number'?['unit','min','max','precision']:['choice','multi','table'].includes(f.type)?['options']:[];
+   const extra=f.type==='samples'?['unit']:f.type==='number'?['unit','min','max','precision']:['choice','multi','table'].includes(f.type)?['options']:[];
    requireThat(Object.keys(f).every(k=>['id','type','required','label',...extra].includes(k)),'表单包含未知属性。');
    ids.add(f.id);names.add(f.label.trim());
+   if(f.type==='samples')requireThat(typeof f.unit==='string'&&f.unit.length<=16&&!/[\r\n\t\0]/.test(f.unit+f.label),'请核对多样品读数名称与单位。');
    if(f.type==='number'){
     requireThat(typeof f.unit==='string'&&f.unit.length<=16&&[f.min,f.max].every(n=>n===null||finite(n))&&
      (f.min===null||f.max===null||f.min<=f.max)&&(f.precision===null||whole(f.precision,0,8)),'请检查单位、数值范围及小数位。');
@@ -85,6 +102,10 @@ const Schedule=(()=>{
    requireThat(s&&validKey(s.key)&&!map.has(s.key)&&whole(s.kind,0,5)&&typeof s.name==='string'&&s.name.trim()&&(calendar||s.name.length<=50)&&typeof s.details==='string'&&s.details.length<=1800,'请核对步骤编号、类型、名称和说明。');
    requireThat(['relative','after','parallel','fixed'].includes(s.mode)&&validKey(s.base||'none')&&typeof s.base==='string'&&fixed(s.fixed)&&whole(s.offset,-525600,525600)&&whole(s.len,0,525600)&&whole(s.count,1,99)&&whole(s.gap,1,525600),'单项时长与间隔最多 365 天，每步可重复 1 至 99 次。');
    checkLogic(s);checkFields(s.recordFields);
+   if(s.sampleRoster!==undefined){
+    const r=s.sampleRoster;
+    requireThat(r&&validKey(r.field)&&Object.keys(r).every(k=>['field','rows'].includes(k))&&validSampleRows(r.rows),'请核对样品清单。');
+   }
    requireThat(!['after','parallel'].includes(s.mode)||s.offset>=0,'跟随步骤的等待时间不能小于零。');
    requireThat(validAlerts(s.alerts),'每步最多 8 个提醒，最多提前 30 天。');
    requireThat(s.alertOverride===undefined||typeof s.alertOverride==='boolean','请检查步骤的自定义提醒设置。');
@@ -181,7 +202,7 @@ const Schedule=(()=>{
   return [...new Set([...a.keys(),...b.keys()])].map(uid=>({uid,old:a.get(uid),next:b.get(uid)}))
    .filter(x=>!x.old||!x.next||x.old.at!==x.next.at||x.old.until!==x.next.until);
  }
- return {fieldTypes,checkFields,clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
+ return {fieldTypes,checkFields,validSampleRows,clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
   parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes};
 })();
 if(typeof module!=='undefined')module.exports=Schedule;

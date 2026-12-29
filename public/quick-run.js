@@ -82,7 +82,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   field.className='qr-field';
   field.dataset.key=S.id();
   field.innerHTML=`<input data-prop="label" aria-label="字段名称" maxlength="40" placeholder="字段名称" required>
-    <select data-prop="type" aria-label="字段类型">${options([['number','数值'],['text','文本'],['check','勾选'],['time','时间'],['memo','长文本']],'number')}</select>
+    <select data-prop="type" aria-label="字段类型">${options([['number','数值'],['samples','多样品读数'],['text','文本'],['check','勾选'],['time','时间'],['memo','长文本']],'number')}</select>
     <input data-prop="unit" aria-label="字段单位" maxlength="16" placeholder="单位">
     <label class="qr-check"><input type="checkbox" data-prop="required">必填</label>
     ${tool('dropField','移除记录字段',icon('x'))}`;
@@ -97,7 +97,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   const fields=Array.from(row.querySelectorAll('.qr-field'),el=>{
    const type=val(el,'type');
    return {id:el.dataset.key,label:val(el,'label'),type,required:prop(el,'required').checked,
-    ...(type==='number'?{unit:val(el,'unit'),precision:null,min:null,max:null}:{})}
+    ...(type==='number'?{unit:val(el,'unit'),precision:null,min:null,max:null}:type==='samples'?{unit:val(el,'unit')}:{})}
   });
   const choice=val(row,'kind'),name=val(row,'name');
   return {key:row.dataset.key,kind:choice==='auto'?inferQuickKind(name,fields.length):Number(choice),name,details:'',
@@ -216,6 +216,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     row.querySelector('.qr-repeat').hidden=count<=1;
     prop(row,'gap').disabled=count<=1;
     const fields=row.querySelectorAll('.qr-field').length;
+    const types=row.querySelectorAll('[data-prop=type]');
+    const samples=Array.from(types).find(t=>t.value==='samples');
+    for(const t of types)t.querySelector('option[value=samples]').disabled=!!samples&&samples!==t;
     const kind=prop(row,'kind'),autoLabel=name||fields?'自动 · '+S.types[inferQuickKind(name,fields)]:'自动';
     kind.setAttribute('aria-label','步骤 '+(i+1)+' 类型');
     // Update the automatic option only. The current selection belongs to this row.
@@ -261,7 +264,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    $('.qr-time').classList.toggle('single',reuse);
    info.innerHTML=guideOnly?'<b>批次引导</b><p>从文档核对开始，默认次日启动批次。</p>':
     `<b>${safe(original?.name||template?.label)}</b>
-     <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段 · ':''}${original?'沿用分组、流程、提醒和图表设置。原记录保留在原实验。':'套用模板，清空判定结果。'}</p>
+     <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段 · ':''}${original?original.hasSamples?'沿用流程、样品清单和图表。读数与观测时间留空。':'沿用分组、流程、提醒和图表设置。原记录保留在原实验。':'套用模板，清空判定结果。'}</p>
      ${detail?.fixedCount?`<label class="qr-check"><input type="checkbox" id="qr-shift" checked>随新起点平移 ${detail.fixedCount} 个固定时刻</label>`:''}
      ${original&&!original.customOnly?'<small>保留原有批次引导日程。</small>':''}`;
    button.textContent='开始实验';preview()
@@ -326,6 +329,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      copy.querySelectorAll('[data-prop]').forEach((to,i)=>{
       to.value=inputs[i].value;to.checked=inputs[i].checked;to.hidden=inputs[i].hidden
      });
+     for(const f of copy.querySelectorAll('.qr-field'))if(val(f,'type')==='samples')prop(f,'label').placeholder='指标名称';
      expand(row,false);row.after(copy);prop(copy,'name').select();LabMotion.enter(copy);break
     }
    }
@@ -356,7 +360,11 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   list.addEventListener('dragend',()=>{dragged=null});
   form.addEventListener('input',e=>{
    message.textContent='';
-   if(e.target.dataset.prop==='type')prop(e.target.closest('.qr-field'),'unit').hidden=e.target.value!=='number';
+   if(e.target.dataset.prop==='type'){
+    const field=e.target.closest('.qr-field');
+    prop(field,'unit').hidden=!['number','samples'].includes(e.target.value);
+    prop(field,'label').placeholder=e.target.value==='samples'?'指标名称':'字段名称'
+   }
    if(e.target!==source)preview()
   });
   source?.addEventListener('change',choose);

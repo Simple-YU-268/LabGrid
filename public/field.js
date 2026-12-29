@@ -56,6 +56,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  function describe(b,fields=[]){
   const lines=fields.map(f=>{
    const value=b.values?.[f.id];
+   if(f.type==='samples')return f.label+(value?.length?sampleText(value,f.unit):'　—');
    const display=f.type==='table'&&Array.isArray(value)?[f.options.join(' | '),...value.map(row=>row.join(' | '))].join('\n'):
     Array.isArray(value)?value.join('、'):typeof value==='boolean'?value?'已勾选':'未勾选':value;
    return f.label+'　'+(display||'—')+(f.unit?' '+f.unit:'')
@@ -164,6 +165,20 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
   dialog.innerHTML=`<div class="between"><h2 id="field-title">${safe(title)}</h2>${btn('cancel','关闭')}</div>${html}<p id="run-error" role="alert"></p>`;
   if(!dialog.open)dialog.showModal()
  }
+ // Include unsynced earlier rounds of this step, never their readings or times.
+ function roster(p,i,f){
+  const [draft,step,round]=JSON.parse(i.key);
+  for(let j=round-1;j>=0;j--){
+   const key=JSON.stringify([draft,step,j]);
+   const local=vault.state.jobs.find(job=>job.body.id===p.id&&job.body.key===key&&job.body.action==='record');
+   if(local&&!local.blocked&&local.body.status!=='skip'&&local.body.draftVersion===p.draftVersion){
+    const prior=local.body.values[f.id];
+    if(prior?.length)return prior.map(({id,group,sample,repeat})=>({id,group,sample,repeat,value:'',observed:''}))
+   }
+   if(p.answers.some(a=>a.key===key&&a.values[f.id]?.length)&&p.items.some(item=>item.key===key&&item.status!=='skip'))break
+  }
+  return i.roster
+ }
  function edit(action,p,i,old){
   const fields=i?node(p,i).fields:[],prior=old?.body||(i&&answer(p,i))||{};
   const changed=i&&prior.fields&&JSON.stringify(prior.fields)!==JSON.stringify(fields);
@@ -172,7 +187,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
    <small>${safe(node(p,i).details)} · ${stamp(i.start)} 北京时间</small>
    ${changed?'<p class="warning">表单已变更，原字段保留在历史中，请重新填写。</p>':''}
    ${correction?'<p class="warning">请核对本机内容，将以新版本提交并保留原历史。</p>':''}
-   ${fields.map((f,n)=>control(f,changed?undefined:prior.values?.[f.id],n)).join('')}
+   ${fields.map((f,n)=>control(f,changed?undefined:prior.values?.[f.id]??(f.type==='samples'&&!i.revision?roster(p,i,f):undefined),n)).join('')}
    <label>现场备注<textarea name="note" maxlength="2000">${safe(prior.note)}</textarea></label>
    <label class="flex"><input type="checkbox" name="flagged" ${prior.flagged?'checked':''}>标记异常</label>
    <label>处理方式<select name="status">${options(statuses,prior.status||i.status)}</select></label>
@@ -191,7 +206,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
     const body={id:p.id,action,mutation:crypto.randomUUID(),captured:old?.body.captured||Date.now()};
     if(action==='record'){
      if((i.done||correction||data.status==='skip')&&!data.reason.trim())throw Error('请填写更正或跳过原因。');
-     const values=readAnswers(fields,data);
+     const values=readAnswers(fields,data);if(!values)return;
      if(data.status==='done')for(const f of fields){
       const v=values[f.id];
       if(f.required&&(!v||Array.isArray(v)&&!v.length||typeof v==='string'&&!v.trim()))throw Error('请填写「'+f.label+'」，也可以先保存为待完成。')

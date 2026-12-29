@@ -41,3 +41,8 @@ dialog.dc-viewer{
  .dc-viewer .dc-chart.dc-compact{font-size:16px}
  .dc-viewer .dc-caption::after{display:block;content:"左右滑动查看整图";font-size:.84rem}
 }
+
+.dc-reading{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.dc-reading [data-point-info]{min-width:0}
+.dc-reading [data-chart-source]{display:inline-flex;align-items:center;gap:4px;min-height:44px;flex:none;white-space:nowrap}
+.dc-reading [data-chart-source] svg{width:17px;height:17px;stroke-width:1.8}

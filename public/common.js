@@ -1,6 +1,16 @@
 'use strict';
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ samples:'M3 3h8m2 0h8M5 3v15a2 2 0 1 0 4 0V3m6 0v15a2 2 0 0 0 4 0V3M5 10h4m6 3h4',
+ table:'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 9h18M3 15h18M10 9v11',
+ history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
+ chevron:'m9 5 7 7-7 7',
+ columns:'M4 5h16v14H4ZM10 5v14m5-14v14',
+ reset:'M3 5v6h6M3 11a9 9 0 1 1 2 7',
+ copy:'M9 8h10a1 1 0 0 1 1 1v11H9ZM5 16H4V4h11v1',
+ search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0m-2 6 5 5',
+ file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6m-6 4h4',
+ attach:'M20 11 11 20a5 5 0 0 1-7-7L14 3a3.5 3.5 0 0 1 5 5L9 18a2 2 0 0 1-3-3l9-9',
  help:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M9 9a3 3 0 1 1 4.7 2.45c-1 .64-1.7 1-1.7 2.55m0 3h.01',
  overdue:'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18M12 7v6m0 3h.01',
  chart:"M3 3v18h18M8 16v-4m5 4V5m5 11V9",
