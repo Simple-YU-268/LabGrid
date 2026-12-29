@@ -65,7 +65,7 @@ function shell(){
  $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>
  ${mainNavigation('studio')}
  <div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}${iconBtn('help','使用说明','info')}</div></div>`;
- $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${badge('自定义流程')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存模板','save')+btnMain('run','试运行','play')}</div></div>`
+ $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${btn('empty','新建流程','plus','action')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存模板','save')+btnMain('run','试运行','play')}</div></div>`
 }
 function render(rep='all'){
  $('doc-name').textContent=d.title;
@@ -199,6 +199,12 @@ function templates(){
  <div class="between top"><h3>我的模板</h3>${btn('import','导入 JSON','up','action')}</div>
  ${lib.length?lib.map((v,i)=>`<div class="lib-row"><button class="grow" data-a="load:${i}"><b>${safe(v.title)}</b><span class="desc">${v.nodes.length} 步 · T0 ${fmt(v.t0,true)}</span></button>${iconBtn('delLib:'+i,'删除已保存的模板','trash')}</div>`).join(''):'<p class="sub top8">保存的模板会自动同步到同一账号的其他设备。</p>'}<input type="file" hidden id="fileInput" accept=".json,application/json">`)
 }
+let blankTarget;
+function confirmBlank(){
+ if(LabSync.snapshot().readOnly)return err('当前实验只读，无法新建流程。');
+ blankTarget=d;
+ box('新建空白流程？','<p>将替换当前草稿「'+safe(d.title)+'」。如需保留，请取消并先保存为模板。</p>','emptyOk','确认新建')
+}
 function loadDoc(obj){
  const clean=JSON.parse(JSON.stringify(obj),(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v);S.calc(clean);clean.id=S.id();clean.revision=1;S.resetDecisions(clean);
  if(changed(next=>{for(const k of Object.keys(next))delete next[k];Object.assign(next,clean)},'','all',clean.nodes[0]?.key||'')){tab='design';hide();render();window.scrollTo(0,0);toast('已载入草稿。可用撤销恢复。')}
@@ -298,7 +304,10 @@ function perform(a){
   case 'saveOk':return proposedSave();
   case 'library':return templates();
   case 'standard':return loadDoc(S.base());
-  case 'empty':return loadDoc({...S.base(d.t0),title:'新建实验流程',nodes:[]});
+  case 'empty':return confirmBlank();
+  case 'emptyOk':
+   if(blankTarget!==d||LabSync.snapshot().readOnly)return err('草稿或权限已变更，请关闭后重试。');
+   return loadDoc({...S.base(d.t0),title:'新建实验流程',nodes:[]});
   case 'load':return loadDoc(read(LIB,[])[i]);
   case 'delLib':return box('移除已保存的模板？',notice('将从所有设备的模板库移除「'+safe(read(LIB,[])[i].title)+'」，不影响当前草稿。',true),'removeLib:'+i,'移除');
   case 'removeLib':{const a=read(LIB,[]);a.splice(i,1);if(write(LIB,a))templates();else err('保存失败。');return}
@@ -397,6 +406,10 @@ function applyCloud(keys,initial=false){
  if(keys.includes('draft')||keys.includes('guide'))render();
  if(initial){
   const url=new URL(location.href),key=url.searchParams.get('decision');
+  if(url.searchParams.get('newFlow')==='1'){
+   url.searchParams.delete('newFlow');history.replaceState(null,'',url);
+   if(!key)return confirmBlank()
+  }
   if(key){
    url.searchParams.delete('decision');history.replaceState(null,'',url);
    if(ex.pending.some(b=>b.key===key)&&!LabSync.snapshot().readOnly)FlowUI.command('resolve',key)

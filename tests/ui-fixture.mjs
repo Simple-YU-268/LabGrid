@@ -53,6 +53,12 @@ export async function exercise(w,layout=false){
  await wait(()=>$('.dash-week'));
  check(all('.dash-nav a').length===5&&!$('.dash-nav button'),'navigation destinations');
  check(all('.dash-week button[aria-label]').length===7,'week labels');
+ const newFlow=$('.dash-actions [data-do="newFlow"]');
+ check(!!newFlow,'new workflow on dashboard');
+ if(layout){
+  const rect=newFlow.getBoundingClientRect();
+  check(rect.height>=44&&rect.bottom<w.innerHeight&&rect.right<=w.innerWidth,'workflow shortcut must be reachable on first screen');
+ }
  fit();
  click('[data-do="new"]');
  check(all('.swatch input[aria-label]').length===6,'labels');

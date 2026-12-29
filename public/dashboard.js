@@ -99,9 +99,9 @@ function today(){
     <i aria-hidden="true"><i style="width:${100*n/peak}%"></i></i>
     <small>${n?n+' 项':'—'}</small></button>`).join('');
   const late=pending.filter(i=>i.start<now()).length;
-  return `<div class="between dash-actions"><div>
+  return `<div class="between dash-actions"><div class="grow between"><div>
     <p class="sub">${date(t).replace('-','年').replace('-','月')}日　星期${weekdays[week(t)]} · 北京时间</p>
-    <h1>今日工作台</h1></div>
+    <h1>今日工作台</h1></div>${btn('newFlow','新建流程','flow','action')}</div>
     <div class="row">${projectPicker()}${btn('note','快速记录','note')}${btn('new','新建实验','plus','btn primary')}</div></div>
   <section class="dash-hero" aria-label="项目概览">
     <dl class="dash-metrics">${[['今日待办',due.length],['已逾期',late],['进行中实验',list.length]].map(([k,v],i)=>
@@ -123,7 +123,7 @@ function catalog(){
   const matches=runs.filter(x=>(!project||x.project===project)&&
     (filter==='trash'?x.deleted:!x.deleted&&(filter==='all'||x.state===filter))&&
     [x.name,x.record,x.project,x.tag,x.assignee].some(v=>v?.toLowerCase().includes(query.toLowerCase())));
-  return `<div class="between page-title"><h1>我的实验</h1><div class="row"><a class="btn" href="/archive.html#trash">${icon('trash')} 回收站</a>${btn('new','新建实验','plus','btn primary')}</div></div>
+  return `<div class="between page-title"><h1>我的实验</h1><div class="row"><a class="btn" href="/archive.html#trash">${icon('trash')} 回收站</a>${btn('newFlow','新建流程','flow')}${btn('new','新建实验','plus','btn primary')}</div></div>
     <div class="row filters"><input type="search" id="query" placeholder="搜索名称、批次、标签或负责人" aria-label="搜索实验" value="${safe(query)}">
     ${projectPicker()}<select id="state" aria-label="实验状态">${options([['all','全部状态'],...Object.entries(states)],filter)}</select></div>
     <div id="run-list">${matches.length?Array.from(new Set(matches.map(x=>x.project))).map(p=>`<section class="dash-group">${head(safe(p),`<span class="sub">${matches.filter(x=>x.project===p).length} 个实验</span>`)}${cards(matches.filter(x=>x.project===p))}</section>`).join(''):empty(query||project||filter!=='all'?'没有匹配的实验。'+btn('resetFilters','清除筛选','','action'):'新建实验后，可在这里管理批次和样品。')}</div>`
@@ -205,6 +205,19 @@ function showForm(title,content,submit,button='保存'){
   };
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
+}
+function newFlow(){
+  const list=active();
+  const open=id=>location.assign('/editor.html?experiment='+encodeURIComponent(id)+'&newFlow=1');
+  if(list.length===1)return open(list[0].id);
+  if(!list.length)return showForm('新建流程','<p>当前项目没有进行中的实验。请先新建实验，或切换项目。</p>'+btn('new','新建实验','plus','btn primary'));
+  showForm('新建流程',`<label class="field">选择进行中的实验<select name="experiment" required>
+    ${options(list.map(x=>[x.id,x.project+' / '+x.name]),'')}</select></label>
+    <p class="sub">进入编辑器后，确认新建才会替换该实验的草稿。</p>`,
+    ({experiment})=>{
+      if(active().some(x=>x.id===experiment))return open(experiment);
+      $('run-error').textContent='实验状态已变更，请重新选择。';
+    },'前往编辑器');
 }
 function edit(x,copy=false){
   const create=!x||copy;
@@ -296,6 +309,7 @@ document.addEventListener('click',e=>{
   if(id&&(!x||x.deleted&&!['restore','manage'].includes(a))){toast('该实验已变更，请刷新后再试');return}
   if(a==='resetFilters'){project=query=calendarRun='';filter='all';render();$('query').focus();return}
   if(a==='new')return edit();
+  if(a==='newFlow')return newFlow();
   if(a==='note')return note(id);
   if(['awake','fill','taskHistory','records','revertRecord'].includes(a))return execution.action(a,x,key,b);
   if(a==='manage')return manage(x);

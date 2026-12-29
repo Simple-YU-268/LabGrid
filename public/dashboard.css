@@ -20,6 +20,8 @@ body:has(#run-form[open]){overflow:hidden}
 .dash-actions{margin:24px 0 18px;gap:14px}
 .dash-actions h1,.page-title h1{font-size:clamp(1.65rem,3vw,2.1rem);line-height:1.24;letter-spacing:0;font-weight:700}
 .dash-actions h1{margin-top:5px}
+.dash-actions [data-do="newFlow"]{min-height:44px;font-size:.95rem;background:var(--wash);padding-inline:12px;border-radius:10px}
+.dash-actions [data-do="newFlow"]:hover{background:var(--soft)}
 .dash-actions>.row{gap:10px}
 .dash-hero{
  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:clamp(24px,4vw,56px);
@@ -139,6 +141,12 @@ body:has(#run-form[open]){overflow:hidden}
  .dash-week>div+div{margin:0 -5px}
  .dash-week button{gap:3px;border-radius:11px}
  .dash-actions{margin:16px 0;gap:12px}
+ .dash-actions>.between{display:grid;grid-template-columns:1fr auto;gap:0 8px}
+ .dash-actions>.between>div{display:contents}
+ .dash-actions>.between .sub{grid-column:1/-1}
+ .page-title .row:has([data-do="newFlow"]){gap:6px}
+ .page-title .row:has([data-do="newFlow"]) .btn{font-size:.875rem;padding-inline:9px}
+ .page-title .row:has([data-do="newFlow"]) svg{display:none}
  .dash-actions>.row{width:100%;gap:7px}
  .dash-actions .btn{padding:8px 10px;flex:auto;font-size:.875rem;gap:5px}
  #dashboard .dash-actions select{min-width:6rem;flex:1 1 6rem;max-width:100%;padding-inline:8px}
