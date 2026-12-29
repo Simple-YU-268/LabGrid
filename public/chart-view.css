@@ -1,8 +1,22 @@
+/* These colors are data categories, independent of action and status colors.
+   Keep the group swatches and enlarged plot in the same theme as the chart. */
+@media screen and (prefers-color-scheme:dark){
+ :root{
+  --series-0:#68adff;--series-1:#c299ff;--series-2:#ff9c54;--series-3:#49d1e2;
+  --series-4:#ff8bc1;--series-5:#f2c54b;--series-6:#acbecf;--series-7:#ff766d
+ }
+}
+@media (forced-colors:active){
+ .dc-chart :is(.dc-symbol,rect),.dc-swatch path{fill:CanvasText}
+ .dc-chart polyline,.dc-chart .dc-error-bar{stroke:CanvasText}
+ .dc-chart circle[data-point]{fill:none;pointer-events:all}
+ .dc-chart [data-point].dc-current{stroke:Highlight}
+}
 .dc-plot{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
-.dc-plot [data-chart-expand],.dc-viewer [data-chart-close]{flex:none;padding-inline:12px}
+.dc-plot [data-chart-expand],.dc-viewer [data-chart-close]{flex:none;min-height:44px;padding-inline:12px}
 .dc-point-nav{margin-bottom:6px}
-.dc-point-nav .btn.only{width:44px;height:44px;color:var(--sea)}
-.dc-point-nav .btn:not(:disabled):hover{background:var(--wash);border-color:var(--sea)}
+.dc-point-nav .btn.only{width:44px;height:44px;color:var(--primary)}
+.dc-point-nav .btn:not(:disabled):hover{background:var(--primary-bg);border-color:var(--primary)}
 @media(pointer:coarse),(max-width:620px){
  .dc-point-nav .sub span{display:none}
  .dc-plot .between{row-gap:2px}

@@ -16,5 +16,9 @@
 !scripts/
 !scripts/backup.mjs
 !scripts/restore-db.mjs
+!docs/
+!docs/wiki/
+!docs/wiki/*.md
+!docs/wiki/wiki-*.png
 **/.*
 **/*.local.*

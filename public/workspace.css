@@ -1,19 +1,20 @@
 
 #ws-loading{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center;text-align:center;padding:25px}
-#ws-loading>div{max-width:420px}#ws-loading strong{color:var(--sea);font-size:1.42rem}#ws-loading p{margin:10px auto 20px;color:var(--muted)}#ws-loading button{margin:auto}
-.ws-control,.alarm-open{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:.875rem;font-weight:550;color:var(--sea);min-height:39px;white-space:nowrap}
-.ws-control{border-radius:9px;padding:6px 9px;background:var(--wash)}
-.ws-control[data-state=err],.ws-summary[data-state=err],#ws-alert,.ws-warning{color:var(--yellow);background:var(--sand)}
-.ws-control[data-state=wait]{color:var(--yellow);background:var(--sand)}
+#ws-loading>div{max-width:420px}#ws-loading strong{color:var(--primary);font-size:1.42rem}#ws-loading p{margin:10px auto 20px;color:var(--muted)}#ws-loading button{margin:auto}
+.ws-control,.alarm-open{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:.875rem;font-weight:550;color:var(--primary);min-height:44px;white-space:nowrap}
+.ws-control{border-radius:12px;padding:6px 9px;background:var(--soft);color:var(--muted)}
+.ws-control[data-state=ok] svg,.ws-summary[data-state=ok] svg{color:var(--success)}
+.ws-control[data-state=err],.ws-summary[data-state=err]{color:var(--error);background:var(--error-bg)}
+.ws-control[data-state=wait],.ws-summary[data-state=wait],#ws-alert,.ws-warning{color:var(--warning);background:var(--warning-bg)}
 #head .tools .ws-control svg{width:20px;height:20px}
-#ws-alert{width:100%;min-height:36px;text-align:center;padding:7px 10px;font-size:.9rem}
+#ws-alert{width:100%;min-height:44px;text-align:center;padding:7px 10px;font-size:.9rem}
 #ws-panel,#alarm-panel{width:min(535px,94vw);overflow-wrap:anywhere}
 .ws-sub,.alarm-privacy{font-size:.9rem;line-height:1.65;color:var(--muted);margin:8px 0}
 .ws-doc{border-top:1px solid var(--line);padding:13px 0}
 .ws-doc .ws-sub{margin:4px 0}
 .ws-summary,.ws-rev{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .ws-summary,.ws-warning,.alarm-card{padding:13px 15px;border-radius:12px;margin:14px 0}
-.ws-summary,.alarm-card{background:var(--wash);color:var(--sea)}
+.ws-summary,.alarm-card{background:var(--soft);color:var(--ink)}
 .ws-summary b,.ws-doc h3{display:flex;align-items:center;gap:7px}
 .ws-summary button{flex:none}
 .ws-summary .fine{margin-top:5px}
@@ -21,20 +22,20 @@
 .ws-footer{margin-top:15px}
 .ws-desc{padding:8px 12px;margin:10px 0;background:var(--bg);color:var(--muted);font-size:.9rem;border-radius:9px;max-height:230px;overflow:auto}
 .ws-desc div{padding:4px 0}
-.ws-sub a{color:var(--sea)}
+.ws-sub a{color:var(--primary)}
 #alarm-panel details{margin:12px 0}
-#alarm-panel summary{color:var(--sea);font-weight:550;cursor:pointer}
+#alarm-panel summary{color:var(--primary);font-weight:550;cursor:pointer}
 #alarm-panel .action{margin:9px 0}
 .alarm-privacy{font-size:.82rem}
 .alarm-copy{display:flex;align-items:center;gap:8px;margin:10px 0}
 .alarm-copy input{font-family:monospace;min-width:0}
-.alarm-msg:not(:empty){margin-top:10px;border-left:3px solid #5aa487;padding:5px 10px;background:var(--soft);font-size:.89rem}
-.alarm-msg.danger{border-color:#cd824d}
+.alarm-msg:not(:empty){margin-top:10px;border-left:3px solid var(--success);padding:5px 10px;background:var(--soft);font-size:.89rem}
+.alarm-msg.danger{border-color:var(--error)}
 .alarm-open{border:1px solid var(--line);padding:8px 15px;border-radius:9px}
 #tc-pop:not(.tc-focus)>.alarm-open{margin-top:16px;width:100%}
 #tc-pop .alarm-open span{white-space:normal}
-#tc-pop.tc-focus .alarm-open{background:#ffffff0f;color:#ddfaee;border-color:#ffffff38;margin-top:14px}
-#tc-pop.tc-focus .alarm-open[data-warn="1"]{color:#ffe5b9}
+#tc-pop.tc-focus .alarm-open{background:var(--soft);border-color:transparent;margin-top:14px}
+#tc-pop.tc-focus .alarm-open[data-warn="1"]{color:var(--warning);background:var(--warning-bg)}
 .tc-focus .tc-center:has(.alarm-open){padding-block:20px}
 .tc-focus .tc-center:has(.alarm-open) .tc-row{margin-top:22px}
 #tc-pop.tc-focus .tc-face:has(+.tc-meta+.tc-meter){margin-top:2vh}

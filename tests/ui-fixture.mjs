@@ -73,6 +73,13 @@ export async function exercise(w,layout=false){
  await wait(()=>$('.dash-week'));
  check(all('.dash-nav a').length===5&&!$('.dash-nav button'),'navigation destinations');
  check(all('.dash-week button[aria-label]').length===7,'week labels');
+ check(!!$('#head a.open-wiki[href="/wiki.html"][aria-label]'),'dashboard help entry');
+ if(layout){
+  for(const control of all('#head .tools a,#head .tools button,.dash-actions button,.dash-week button,.run-shortcuts a,.run-shortcuts button')){
+   const box=control.getBoundingClientRect();
+   check(box.height>=44&&box.width>=44,'small control '+control.outerHTML.slice(0,56))
+  }
+ }
  const start=$('.dash-actions [data-do="new"]');
  check(start&&!$('[data-do="newFlow"]'),'single experiment entry');
  if(layout){

@@ -2,7 +2,19 @@
 const dataChart=(()=>{
  const {label,stats,valid}=LabData;
  const fmt=v=>v==null?'—':String(+v.toPrecision(6));
- const colors=['var(--sea)','var(--focus)','var(--yellow)','var(--red)','#9663c2','#388fac','#c06495','#898d25'];
+ // Bind both cues to the saved comparison slot. Fallbacks keep SVG marks
+ // distinct in light contexts where the theme stylesheet isn't available.
+ const styles=[
+  ['#1466d7','M-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0'],
+  ['#8744c7','M-5-5H5V5H-5Z'],
+  ['#bd5400','M0-6.5 6.4 5H-6.4Z'],
+  ['#007e92','M0-7 6.5 0 0 7-6.5 0Z'],
+  ['#bd2f73','M-2-6H2V-2H6V2H2V6H-2V2H-6V-2H-2Z'],
+  ['#926900','M-6.4-5H6.4L0 6.5Z'],
+  ['#4d6681','M-6-3.5-3.5-6 0-2.5 3.5-6 6-3.5 2.5 0 6 3.5 3.5 6 0 2.5-3.5 6-6 3.5-2.5 0Z'],
+  ['#bc392c','M0-7 2-2.2 7-2 3 1.4 4.5 6.3 0 3.3-4.5 6.3-3 1.4-7-2-2-2.2Z']
+ ].map(([hex,shape],i)=>({color:'var(--series-'+i+','+hex+')',shape}));
+ const swatch=i=>`<svg class="dc-swatch" viewBox="-8 -8 16 16" aria-hidden="true"><path fill="${styles[i].color}" d="${styles[i].shape}"/></svg>`;
  const short=s=>{
   const n=/[^\x00-\x7f]/.test(s)?8:12;
   return s.length>n?s.slice(0,n-1)+'…':s
@@ -28,15 +40,15 @@ const dataChart=(()=>{
    visible++;
    if(row[y]===''||!valid(row[y],'number')||x>=0&&(row[x]===''||!valid(row[x],type)))continue;
    pairs.push(row);indices.push(visible);
-   if(!groups.has(key)&&groups.size<=colors.length){
+   if(!groups.has(key)&&groups.size<=styles.length){
     const name=group<0?'全部':row[group]||'（空白）';
     groups.set(key,{name,colorIndex:chosen?.get(key)??groups.size,rows:[],points:[],buckets:new Map()})
    }
   }
   const summary=stats(pairs,y),skipped=visible-pairs.length;
-  const limit=()=>({summary,skipped,warning:groups.size>colors.length?
+  const limit=()=>({summary,skipped,warning:groups.size>styles.length?
    '请在「对比分组」中选择需要比较的组，单图最多显示 8 个分组。':'请缩小筛选范围，单图最多显示 120 根柱或 5000 个点。'});
-  if(groups.size>colors.length)return limit();
+  if(groups.size>styles.length)return limit();
   // A saved comparison keeps its group order and colours even if a group
   // is absent or the new table has its rows in a different order.
   const ordered=[...groups.values()].sort((a,b)=>a.colorIndex-b.colorIndex);
@@ -63,7 +75,7 @@ const dataChart=(()=>{
    if(mean)point.rows.push(row)
   }
   const series=ordered.map(g=>({
-   name:g.name,color:colors[g.colorIndex],points:g.points.sort(byX),summary:stats(g.rows,y)
+   name:g.name,styleIndex:g.colorIndex,color:styles[g.colorIndex].color,points:g.points.sort(byX),summary:stats(g.rows,y)
   }));
   if(mean)for(const p of points){
    const s=stats(p.rows,y);
@@ -210,6 +222,9 @@ const dataChart=(()=>{
   const order=bar&&!mean?points:[...points].sort((a,b)=>a.px-b.px||a.slot-b.slot||a.index-b.index);
   const indices=new Map(order.map((p,i)=>[p,i+1]));
   const mode={grouped,overall,mean,measure};
+  // Match bar groups to the legend even in grayscale. Overall bars already
+  // have their group names as tick labels. Keep symbols outside the data.
+  const keyHeight=bar&&series.length>1&&!overall?20:0;
   let grid='',lines='',marks='',errors='',legend='',first='';
   for(const [i,v] of ys.entries()){
    grid+=`<path d="M${pad} ${Y(v)}h${width}" stroke="var(--line)" stroke-width="1.2"/><text x="${pad-12}" y="${Y(v)+5}" text-anchor="end">${labels[i]}</text>`
@@ -219,20 +234,26 @@ const dataChart=(()=>{
    if(X(p)-last<(type==='time'?150:120))continue;
    last=X(p);
    const tick=type==='time'?p.raw.replace('T',' '):short(p.raw);
-   grid+=`<text x="${X(p)}" y="294" text-anchor="middle">${safe(tick)}</text>`
+   grid+=`<text x="${X(p)}" y="294" transform="translate(0 ${keyHeight})" text-anchor="middle">${safe(tick)}</text>`
   }
   if(bar)grid+=`<path d="M${pad} ${Y(0)}h${width}" stroke="var(--muted)"/>`;
-  for(const {name,points:list,color,summary:s} of series){
-   if(grouped)legend+=`<span><i style="background:${color}"></i>${safe(name)} · n = ${s.n}</span>`;
-   if(kind==='line')lines+=`<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" points="${list.map(p=>X(p)+','+Y(p.py)).join(' ')}"/>`;
+  for(const {name,points:list,color,styleIndex,summary:s} of series){
+   const symbol=(cx,cy)=>`<path class="dc-symbol" d="${styles[styleIndex].shape}" transform="translate(${cx} ${cy})" fill="${color}" stroke="var(--surface,#fff)" stroke-width="1" pointer-events="none"/>`;
+   if(grouped)legend+=`<span>${swatch(styleIndex)}${safe(name)} <small>n = ${s.n}</small></span>`;
+   if(kind==='line')lines+=`<polyline fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" points="${list.map(p=>X(p)+','+Y(p.py)).join(' ')}"/>`;
    for(const p of list){
     const cx=X(p)+(slots>1?(p.slot-(slots-1)/2)*w:0),cy=Y(p.py);
     const info=reading(p,name,mode),i=indices.get(p);
     if(i===1)first=safe('1 / '+points.length+' · '+info);
     const attrs=`data-point="${i}"${i===1?' class="dc-current"':''}`;
     const title=`<title>${safe(info)}</title>`;
-    marks+=bar?`<rect fill="${color}" x="${cx-w*.44}" width="${w*.88}" y="${Math.min(cy,Y(0))}" height="${Math.max(1,Math.abs(cy-Y(0)))}" rx="2" ${attrs}>${title}</rect>`:
-     `<circle fill="${color}" stroke="var(--surface)" stroke-width="1" cx="${cx}" cy="${cy}" r="4.5" ${attrs}>${title}</circle>`;
+    if(bar){
+     marks+=`<rect fill="${color}" x="${cx-w*.44}" width="${w*.88}" y="${Math.min(cy,Y(0))}" height="${Math.max(1,Math.abs(cy-Y(0)))}" rx="3" ${attrs}>${title}</rect>`;
+     if(keyHeight)marks+=symbol(cx,280)
+    }else{
+     // Keep a uniform hit target and focus ring around every marker shape.
+     marks+=`<circle fill="transparent" cx="${cx}" cy="${cy}" r="8" ${attrs}>${title}</circle>`+symbol(cx,cy)
+    }
     if(p.margin!=null){
      const top=Y(p.py+p.margin),bottom=Y(p.py-p.margin);
      const path=`M${cx-6} ${top}h12M${cx} ${top}V${bottom}M${cx-6} ${bottom}h12`;
@@ -252,7 +273,7 @@ const dataChart=(()=>{
   return `<div class="dc-plot">
    <div class="flex"><div class="between grow"><b>${safe(ylabel)} · ${method}</b><span class="sub">${summary.n} 行 · ${count} · 忽略 ${skipped} 行</span></div>
     <button type="button" class="btn tint" data-chart-expand aria-haspopup="dialog" aria-label="放大查看图表">${icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')}放大</button></div>
-   <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} 310" role="slider" tabindex="0"
+   <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} ${310+keyHeight}" role="slider" tabindex="0"
     aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1" aria-valuetext="${first}"
     aria-label="${safe(ylabel+' / '+xlabel+'，'+method+'，'+count)}">${grid}${lines}${bar?marks+errorBars:errorBars+marks}</svg></div>
    <div class="dc-caption">${safe(xlabel)}</div>${legend?`<div class="row dc-legend">${legend}</div>`:''}
@@ -294,5 +315,5 @@ const dataChart=(()=>{
   if(data.measure)note+='n 小于 2 时不绘制误差棒。';
   return plot(data,kind,xlabel,ylabel)+`<div class="stack dc-chart-stats"><p class="sub">${note}</p>${cards}${compare(data,xlabel,groupLabel)}</div>`
  }
- return {render,analyze,inspect}
+ return {render,analyze,inspect,swatch}
 })();

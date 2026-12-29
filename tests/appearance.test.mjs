@@ -16,20 +16,27 @@ function ratio(a,b){
  return (Math.max(...values)+.05)/(Math.min(...values)+.05)
 }
 
-test('primary, secondary, selected, warning and error text stay readable in both themes',()=>{
+test('semantic colors maintain text and control contrast in both themes',()=>{
  const palettes=[...css.matchAll(/:root\s*\{([^}]+)\}/g)].slice(0,2);
  assert.equal(palettes.length,2);
  for(const [,block] of palettes){
   const colors=Object.fromEntries([...block.matchAll(/--([\w-]+):(#\w{6})/g)].map(m=>[m[1],m[2]]));
-  for(const [a,b] of [['ink','surface'],['ink','soft'],['muted','surface'],['muted','bg'],['muted','track'],
-    ['sea','surface'],['sea','wash'],['on-accent','sea'],['yellow','sand'],['red','error-wash'],['red','surface']]){
+  const text=(a,b)=>{
    const value=ratio(colors[a],colors[b]);
    assert.ok(value>=4.5,`${a} on ${b}: ${value}`)
+  };
+  for(const bg of ['bg','surface','soft','track']){
+   for(const role of ['ink','muted','primary','warning','error','success','purple','teal'])text(role,bg)
   }
-  for(const role of ['focus','control-line'])assert.ok(ratio(colors[role],colors.surface)>=3)
+  for(const role of ['primary','success','warning','error','purple','teal']){
+   text(role,role+'-bg');text('ink',role+'-bg');text('muted',role+'-bg')
+  }
+  text('on-primary','primary');
+  for(const role of ['focus','control-line']){
+   for(const bg of ['bg','surface','soft'])assert.ok(ratio(colors[role],colors[bg])>=3,role+' on '+bg)
+  }
  }
- assert.ok(ratio('#d2eee5','#0d4941')>=4.5);
- assert.ok(ratio('#0b4739','#ccf4e4')>=4.5);
+ assert.match(css,/--info:var\(--primary\)/);
  for(const file of stylesheets)assert.doesNotMatch(read(file),/--([\w-]+):\s*var\(--\1\)/,file)
 });
 

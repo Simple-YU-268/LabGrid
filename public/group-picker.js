@@ -39,7 +39,7 @@ function openGroupPicker({data,group,values=[],onApply}){
   el('clear').disabled=!picked.size;
   chosen.innerHTML=[...picked].map(([k,v],i)=>{
    const absent=!byKey.has(k),text=safe(label(v)+(absent?'（本表缺失）':''));
-   return `<button type="button" data-group-remove="${i}" class="${absent?'absent':''}" aria-label="移除 ${text}" title="${text}"><span>${text}</span>${icon('x')}</button>`
+   return `<button type="button" data-group-remove="${i}" class="${absent?'absent':''}" aria-label="移除 ${text}" title="${text}">${dataChart.swatch?.(i)??''}<span>${text}</span>${icon('x')}</button>`
   }).join('');
   for(const box of results.querySelectorAll('[data-group-item]')){
    box.checked=picked.has(items[box.dataset.groupItem].key);

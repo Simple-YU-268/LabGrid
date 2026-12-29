@@ -2,7 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id), board=$('board'), dialog=$('run-form');
 const states={active:'进行中',paused:'已暂停',finished:'已结束',archived:'已归档',trash:'回收站'};
-const colors=['#097563','#466ac5','#b16924','#995785','#63813d','#b44946'];
+const colors=['#096ad8','#824bc9','#b2540b','#bd3c75','#087d93','#097563'];
 const day=86400000, bj=28800000;
 const date=t=>new Date(t+bj).toISOString().slice(0,10);
 const time=t=>new Date(t+bj).toISOString().slice(11,16);
@@ -23,7 +23,7 @@ const link=(x,target='guide')=>`/${target==='studio'?'editor':'index'}.html?expe
 const options=(items,selected)=>items.map(([v,t])=>`<option value="${safe(v)}" ${v===selected?'selected':''}>${safe(t)}</option>`).join('');
 const projectPicker=()=>`<select aria-label="项目筛选" id="project">${options([['','全部项目'],...projects().map(x=>[x,x])],project)}</select>`;
 const empty=t=>`<div class="dash-empty">${t}</div>`;
-const head=(title,extra='')=>`<div class="between dash-head"><h2>${title}</h2>${extra}</div>`;
+const head=(title,extra='',symbol='')=>`<div class="between dash-head"><h2>${symbol?`<i class="section-${symbol}">${icon(symbol)}</i>`:''}${title}</h2>${extra}</div>`;
 const dot=x=>`<i class="color-dot" style="--run:${x.color}"></i>`;
 function toast(message){
   $('toast').textContent=message;
@@ -34,7 +34,8 @@ function navigation(){
   $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="发酵手记 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">发酵手记</a>
     <nav class="nav dash-nav" aria-label="工作台">${tabs.map(([k,t,i])=>
       `<a class="tab" href="/#${k}">${icon(i)}${t}</a>`).join('')}</nav>
-    <div class="tools"><button class="btn tc-launch" data-tc="manage" aria-label="全部计时器" aria-haspopup="dialog">${icon('clock')}<span>计时器</span></button>
+    <div class="tools"><a class="open-wiki" href="/wiki.html" aria-label="使用指南" title="使用指南">${icon('help')}<span>使用指南</span></a>
+    <button class="btn tc-launch" data-tc="manage" aria-label="全部计时器" aria-haspopup="dialog">${icon('clock')}<span>计时器</span></button>
     <button class="dash-profile" data-lab="home" aria-label="账号、订阅与设备" aria-haspopup="dialog">${icon('user')}<span>${safe(labAccount.username)}</span></button></div></div>`;
   highlight()
 }
@@ -57,9 +58,9 @@ function entry(i){
   const url=record?`data-do="fill" ${ref}`:i.needsDecision?`href="/editor.html?experiment=${x.id}&decision=${i.step}"`:timer?`data-tc="choose" data-key="${safe(i.key)}"`:`href="${link(x,target)}"`;
   const tag=timer||record?'button':'a';
   return `<div class="dash-task ${i.done?'is-done':''}" style="--run:${x.color}">
-    <time class="${late?'danger':''}"><small>${datePart}</small>${time(i.start)}</time>
+    <time class="${late?'late':''}"><small>${datePart}</small>${time(i.start)}</time>
     <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${i.needsDecision?' · 待判定':''}${i.flagged?' · 异常':''}${i.deferred?' · 已延期':''}${late?' · 已逾期':''}</small></${tag}>
-    ${i.group==='步骤'?btn(i.done||i.fieldCount||page()==='execute'?'fill':'mark',i.done?(i.status==='skip'?'已跳过':'已完成'):i.fieldCount||page()==='execute'?'记录':'完成','','action',ref):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
+    ${i.group==='步骤'?btn(i.done||i.fieldCount||page()==='execute'?'fill':'mark',i.done?(i.status==='skip'?'已跳过':'已完成'):i.fieldCount||page()==='execute'?'记录':'完成','',i.status==='skip'?'action skipped':'action',ref):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
 }
 function card(x){
   const tasks=x.items?.filter(i=>i.group==='步骤')||[],total=tasks.length||11;
@@ -70,7 +71,7 @@ function card(x){
   const decision=tasks.find(i=>i.needsDecision);
   const title=`<b>${safe(x.name)}</b>`;
   return `<article class="run-card" style="--run:${x.color}">
-    <div class="between"><span class="run-project">${dot(x)}${safe(x.project)}</span><span class="fine">${states[x.deleted?'trash':x.state]}</span></div>
+    <div class="between"><span class="run-project">${dot(x)}${safe(x.project)}</span><span class="fine run-status ${x.deleted?'trash':x.state}">${x.deleted?'':icon(({paused:'pause',finished:'tick'})[x.state])}${states[x.deleted?'trash':x.state]}</span></div>
     <div class="run-name">${x.deleted?title:`<a href="${open}">${title}</a>`}${btn('manage','', 'more','btn only',`aria-label="管理 ${safe(x.name)}" data-id="${x.id}"`)}</div>
     <div class="fine">${[x.record,x.assignee,x.tag].filter(Boolean).map(safe).join(' · ')}</div>
     ${x.deleted?`<p class="sub">${date(x.deleted)} 移入回收站</p>${btn('restore','恢复实验','','action',`data-id="${x.id}"`)}`:`
@@ -92,7 +93,7 @@ function cards(list){
 }
 function clocks(selected){
   const rows=(window.labTimers||[]).filter(r=>page()==='execute'||!project||run(r.experiment)?.project===project);
-  return head('全局计时',`<button data-tc="new" data-experiment="${selected|| (page()==='execute'?'select':project?(active()[0]?.id||'select'):primaryExperiment)}" class="action">＋ 新建计时</button>`)+
+  return head('全局计时',`<button data-tc="new" data-experiment="${selected|| (page()==='execute'?'select':project?(active()[0]?.id||'select'):primaryExperiment)}" class="action">＋ 新建计时</button>`,'clock')+
     (rows.map(r=>`<button class="dash-clock" data-tc="choose" data-key="${r.id}"><span>${safe(r.label)}<small>${safe(r.experimentName)} · <span data-status="${r.id}">同步中</span></small></span><b data-display="${r.id}">--:--:--</b></button>`).join('')||empty('暂无计时'))
 }
 function today(){
@@ -112,18 +113,18 @@ function today(){
     <h1>今日工作台</h1></div></div>
     <div class="row">${projectPicker()}${btn('note','快速记录','note')}${btn('new','新建实验','plus','btn primary')}</div></div>
   <section class="dash-hero" aria-label="项目概览">
-    <dl class="dash-metrics">${[['今日待办',due.length],['已逾期',late],['进行中实验',list.length]].map(([k,v],i)=>
-      `<div ${i===1&&v?'class="has-late"':''}><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <dl class="dash-metrics">${[['今日待办',due.length,'flow'],['已逾期',late,'overdue'],['进行中实验',list.length,'flask']].map(([k,v,symbol])=>
+      `<div class="metric-${symbol}${symbol==='overdue'&&v?' has-late':''}"><dt><i>${icon(symbol)}</i>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <div class="dash-week"><div class="between"><h2>七日待办</h2><a href="/#calendar">查看日历 <span aria-hidden="true">›</span></a></div>
       <div>${weekStrip}</div></div></section>
   <div class="dash-columns"><div class="stack">
-   <section class="panel dash-box">${head('今日待办',`<span class="sub">${due.length} 项</span>`)}
+   <section class="panel dash-box">${head('今日待办',`<span class="sub">${due.length} 项</span>`,'flow')}
    ${due.map(entry).join('')||empty(next?'下次待办 · '+label(next.start)+' '+time(next.start)+'　'+safe(next.title):list.length?'今天没有待办。可在实验中安排新步骤。':'当前项目没有进行中的实验。可新建实验或切换项目。')}
    ${overdue.length?`<details id="overdue" ${expanded?'open':''}><summary>前几日未完成 · ${overdue.length} 项</summary>${overdue.slice().reverse().map(entry).join('')}</details>`:''}</section>
-   <section>${head('进行中的实验','<a class="action" href="/#runs">全部实验 ›</a>')}${cards(list.slice(0,6))}</section>
+   <section>${head('进行中的实验','<a class="action" href="/#runs">全部实验 ›</a>','flask')}${cards(list.slice(0,6))}</section>
   </div><aside class="stack">
    <section class="panel dash-box" id="dash-clocks">${clocks()}</section>
-   <section class="panel dash-box">${head('最近记录')}${logs.map(x=>`<a class="dash-log" href="${link(x,'log')}"><small>${dot(x)}${safe(x.name)} · ${safe(x.last.at.slice(5).replace('T',' '))}</small><p>${safe(x.last.text)}</p></a>`).join('')||empty('保存实验日志后会显示在这里')}</section>
+   <section class="panel dash-box">${head('最近记录','','book')}${logs.map(x=>`<a class="dash-log" href="${link(x,'log')}"><small>${dot(x)}${safe(x.name)} · ${safe(x.last.at.slice(5).replace('T',' '))}</small><p>${safe(x.last.text)}</p></a>`).join('')||empty('保存实验日志后会显示在这里')}</section>
    <button class="panel dash-subscribe" data-lab="cal">${icon('cal')} 订阅到系统日历 <span>›</span></button>
   </aside></div>`;
 }

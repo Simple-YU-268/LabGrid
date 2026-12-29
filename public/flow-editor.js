@@ -45,7 +45,7 @@ const FlowUI=(()=>{
    const {x,y}=pos.get(key),c=s.flow?.condition;
    for(const parent of S.parents(s)){
     const p=pos.get(parent),a=p.x+cw/2,b=p.y+ch,m=x+cw/2,v=y-8;
-    const color=state==='skipped'?'var(--muted)':s.flow?.path?'var(--yellow)':s.mode==='parallel'?'var(--focus)':'var(--sea)';
+    const color=state==='skipped'?'var(--muted)':s.flow?.path?'var(--purple)':s.mode==='parallel'?'var(--teal)':'var(--primary)';
     const path=y===p.y?`M${p.x+cw} ${y+ch/2} H${x-7}`:y-p.y===dy?
       `M${a} ${b} C${a} ${b+24},${m} ${y-28},${m} ${v}`:
       `M${a} ${b} V${b+15} H${a<=m?16:w-16} V${y-22} H${m} V${v}`;

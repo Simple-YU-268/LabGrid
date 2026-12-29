@@ -80,7 +80,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   return `${text('project','所属项目',x?.project||project||'默认项目',40,'required list="projects"')}
    <datalist id="projects">${projects().map(p=>`<option value="${safe(p)}"></option>`).join('')}</datalist>
    <div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
-   <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span>${palette.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['松绿','蓝色','琥珀','紫红','草绿','砖红'][i]||'原实验颜色'}" ${c===color?'checked':''}><span></span></label>`).join('')}</div>`
+   <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span>${palette.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['蓝色','紫色','橙色','玫红','青色','松绿'][i]||'原实验颜色'}" ${c===color?'checked':''}><span></span></label>`).join('')}</div>`
  }
  const title=name=>text('name','实验名称',name,60,'required placeholder="输入实验名称" autocomplete="off"');
  function edit(x){

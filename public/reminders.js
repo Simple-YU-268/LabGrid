@@ -46,6 +46,7 @@ function overview(){
  ${row('install','grid',standalone()?'网页 App 已安装':'添加到主屏幕','在 iPhone 上以独立窗口打开')}
  ${window.LabSync&&!document.body.classList.contains('run-readonly')?row('restore','up','导入原有数据','迁入当前实验，保留历史版本'):''}
  ${row('accounts','user',labAccount.admin?'成员管理':'修改密码','当前账号 · '+safe(labAccount.username))}
+ <a class="lab-choose" href="/wiki.html"><i>${icon('book')}</i><span><b>使用指南</b><small>快速上手、流程与绘图、常见问题</small></span><span aria-hidden="true" style="flex:none">›</span></a>
  <div class="lab-footer"><span>个人工作区</span>${a('logout','退出登录','action')}</div>`)
 }
 const check=(key,label,details,checked)=>`<label class="lab-option"><input type="checkbox" name="${key}" ${checked?'checked':''}><span><b>${label}</b><small>${details}</small></span></label>`;

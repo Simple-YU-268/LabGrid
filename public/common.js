@@ -1,6 +1,8 @@
 'use strict';
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ help:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M9 9a3 3 0 1 1 4.7 2.45c-1 .64-1.7 1-1.7 2.55m0 3h.01',
+ overdue:'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18M12 7v6m0 3h.01',
  chart:"M3 3v18h18M8 16v-4m5 4V5m5 11V9",
  trash:'M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
  plus:'M12 5v14M5 12h14',

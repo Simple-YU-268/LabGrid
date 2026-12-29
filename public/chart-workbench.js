@@ -159,7 +159,7 @@ function createChartWorkbench({button,options,request}){
     <div class="row"><select id="dc-chart-list" aria-label="打开已保存图表或复用其他数据集的图表">
      <option value="">${charts?.length?'新图表':'新图表 · 暂无已保存图表'}</option>
      ${group('当前数据集',local)}${group('复用其他数据集的配置',other)}</select>
-     ${button('chartRefresh','','only','redo','aria-label="刷新图表列表" title="刷新图表列表"')}</div></div>${toolbar()}`
+     ${button('chartRefresh','','only','redo','aria-label="刷新图表列表" title="刷新图表列表"')}</div></div>`
  }
  // Build the picker from the whole dataset so temporary table filters cannot
  // erase a saved comparison. Only the matching rows feed the chart and tables.
@@ -180,7 +180,7 @@ function createChartWorkbench({button,options,request}){
   const tags=groupValues.map((v,i)=>{
    const missing=!groups.has(key(v)),title=display(v)+(missing?'（本表缺失）':'');
    return `<button type="button" class="dc-picked${missing?' dc-absent':''}" data-unpick="${i}" aria-label="移除分组 ${safe(title)}" title="${safe(title)}">
-    <span>${safe(title)}</span>${icon('x')}</button>`
+    ${dataChart.swatch?.(i)??''}<span>${safe(title)}</span>${icon('x')}</button>`
   }).join('');
   const controls=`<div class="dc-group-tools">
    <div class="between"><label for="dc-group-pick">对比分组 <small class="sub">${selected?'已选 '+selected+' / 8':'共 '+groups.size+' 组'}</small></label>
@@ -279,7 +279,7 @@ function createChartWorkbench({button,options,request}){
   const suggestion=!invalid.length&&config.y>=0?`<div class="dc-recommend">
     ${!selected&&snapshot()===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
     <button type="button" class="action" data-chart-recommend>自动选图</button></div>`:'';
-  return head+suggestion+`<div class="dc-workbench">${controls}
+  return head+`<div class="between dc-chart-actions">${toolbar()}${suggestion}</div><div class="dc-workbench">${controls}
    <section class="stack dc-output" aria-label="图表预览与统计">
     <div class="between"><h3 id="dc-chart-title" tabindex="-1">${safe(name.trim()||suggested(data))}</h3><span class="tag neutral">${comparisonView.count} / ${data.rows.length} 行</span></div>
     ${comparisonView.notice}${plot}

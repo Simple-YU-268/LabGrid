@@ -2,6 +2,18 @@
 
 用于实验室的自托管日历和记录工具。每个账号都有独立工作区，同一账号可在电脑与手机之间同步，支持将日程订阅到系统日历，也可以将网页安装到 iPhone 主屏幕。
 
+**[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
+
+## 5.7.1 界面与使用指南
+
+登录页和工作台右上角的「使用指南」可搜索帮助、查看示例截图，复制练习数据。已缓存指南的设备在离线时也能查阅。网页与项目 Wiki 共用同一套文档。
+
+工作台使用中性背景和蓝色主操作，紫色、青色区分模块。成功、警告和错误都有文字或图形提示。图表使用八种形状辅助区分数据组。[查看 UI 色彩规范与对比度](docs/ui-colors.md)
+
+![今日工作台](docs/wiki/wiki-overview.png)
+
+## 功能概览
+
 | 功能 | 使用方式 |
 | --- | --- |
 | 今日工作台 | 按项目查看今日待办、逾期提醒、未来七天、最近日志和全局计时 |
@@ -119,7 +131,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.7.0-amd64.tar
+docker load -i fermentation-notes-5.7.1-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

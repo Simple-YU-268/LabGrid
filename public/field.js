@@ -8,7 +8,10 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  const {control,readAnswers,bind}=recordInputs({$,btn,options,dialog,now:Date.now,when});
  const statuses=[['open','待完成'],['done','完成'],['skip','跳过']];
  let vault,create=false,busy=false,runs=[],selected='',dirty=false;
- const notify=msg=>$('message').textContent=msg;
+ const notify=(msg,warning=false)=>{
+  $('message').classList.toggle('warning',warning);
+  $('message').textContent=msg
+ };
  const index=(a,label,i,cls)=>btn(a,label,'',cls,'data-index="'+i+'"');
  const pack=id=>vault.state.packs.find(p=>p.id===id);
  const node=(p,i)=>p.nodes.find(n=>n.key===i.step);
@@ -116,7 +119,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
    }
   }
   if(packs.length)await save({packs});
-  notify(errors.join('　')||(vault.state.jobs.length?'部分内容仍待同步，请查看下方提示。':''))
+  notify(errors.join('　')||(vault.state.jobs.length?'部分内容仍待同步，请查看下方提示。':''),!errors.length)
  }
  const retry=()=>{if(vault&&!dialog.open&&navigator.onLine&&!document.hidden)return exclusive(sync)};
  function lock(){

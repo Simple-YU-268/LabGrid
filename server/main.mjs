@@ -1,3 +1,4 @@
+import {wikiPage,screenshots} from './wiki.mjs';
 import {datasets} from './datasets.mjs';
 import {charts} from './charts.mjs';
 import {createServer} from 'node:http';
@@ -26,12 +27,18 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
 
 const jsonError=(error,status=400)=>reply({error},status);
 const privatePages=new Set(['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html']);
-const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/appearance.css','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js']);
+const publicFiles=new Set(['/wiki.html','/wiki.css','/wiki.js','/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/appearance.css','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
   const type=mime[extname(f)];
   if(type)staticFiles.set('/'+f,{type,data:readFileSync(resolve(root,'public',f))});
 }
+for(const name of screenshots){
+  publicFiles.add('/'+name);
+  staticFiles.set('/'+name,{type:mime['.png'],data:readFileSync(resolve(root,'docs/wiki',name))});
+}
+const wiki=staticFiles.get('/wiki.html');
+wiki.data=Buffer.from(wikiPage(wiki.data.toString()));
 function asset(p,session,adminLogin) {
   const a=staticFiles.get(p);
   if(!a)return new Response('Not found',{status:404});

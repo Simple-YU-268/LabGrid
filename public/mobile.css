@@ -18,33 +18,35 @@ body:has(#lab-settings[open]){overflow:hidden}
 .lab-caption{justify-content:space-between;padding:19px 22px 12px}
 .lab-nav{gap:4px;border-bottom:1px solid var(--line);padding:0 20px;background:var(--surface);position:sticky;top:0;z-index:2}
 .lab-tab{font-size:.91rem;flex:1;white-space:nowrap;min-height:44px;border-bottom:2px solid transparent;color:var(--muted);font-weight:520}
-.lab-tab.on{color:var(--sea);border-color:currentColor;font-weight:650}
+.lab-tab.on{color:var(--primary);border-color:currentColor;font-weight:650}
 .lab-body{padding:19px 22px 22px;line-height:1.6}
 .lab-body .tag{font-size:.82rem}
 .lab-choose{width:100%;text-align:left;min-height:80px;padding:13px 0;border-bottom:1px solid var(--line)}
 .lab-choose:first-child{padding-top:0}
-.lab-choose i{display:grid;place-items:center;border-radius:12px;height:41px;width:41px;background:var(--wash);color:var(--sea);flex:none}
+.lab-choose i{display:grid;place-items:center;border-radius:12px;height:41px;width:41px;background:var(--primary-bg);color:var(--primary);flex:none}
+.lab-choose[data-lab=restore] i{color:var(--muted);background:var(--soft)}
+.lab-choose>svg{color:var(--muted)}
 .lab-choose span{flex:1}
 #lab-settings small,.lab-card p,.lab-steps p,.lab-desc,.lab-hint,.lab-footer{display:block;color:var(--muted);font-size:.9rem;line-height:1.55;margin:4px 0 0}
 .lab-footer{display:flex;justify-content:space-between;margin-top:16px}
-.lab-card,.lab-hint,.lab-app{background:var(--wash);border-radius:13px;padding:15px;margin:0 0 14px;overflow-wrap:anywhere}
-.lab-hint{margin:14px 0;font-size:.875rem;background:var(--soft)}
+.lab-card,.lab-hint,.lab-app{background:var(--soft);border-radius:13px;padding:15px;margin:0 0 14px;overflow-wrap:anywhere}
+.lab-hint{margin:14px 0;font-size:.875rem}
 .lab-desc{margin:9px 0 16px}
 .lab-card details{margin-top:12px}
-.lab-card summary,.lab-link{cursor:pointer;font-weight:550;font-size:.9rem;color:var(--sea)}
+.lab-card summary,.lab-link{min-height:44px;cursor:pointer;font-weight:550;font-size:.9rem;color:var(--primary)}
 .lab-card details input{margin:10px 0;font-size:1rem}
 .lab-inline{flex-wrap:wrap;gap:8px}
 .lab-inline>.btn{padding:10px 13px;text-decoration:none;min-height:44px;flex:auto}
 .lab-option{cursor:pointer;align-items:flex-start;min-height:56px;padding:12px 0;border-bottom:1px solid var(--line)}
-.lab-option input{width:20px;height:20px;flex:none;accent-color:var(--sea);margin:3px 0 0 1px}
+.lab-option input{width:20px;height:20px;flex:none;accent-color:var(--primary);margin:3px 0 0 1px}
 .lab-option b{font-size:.96rem}
 .lab-wide{width:100%;min-height:45px}
 .lab-steps{list-style:none;padding:0;counter-reset:step}
 .lab-steps li{counter-increment:step;padding:7px 0 11px 39px;position:relative}
-.lab-steps li:before{content:counter(step);position:absolute;left:0;top:5px;display:grid;place-items:center;color:var(--sea);background:var(--wash);width:28px;height:28px;border-radius:50%;font-size:.89rem;font-weight:600}
+.lab-steps li:before{content:counter(step);position:absolute;left:0;top:5px;display:grid;place-items:center;color:var(--primary);background:var(--primary-bg);width:28px;height:28px;border-radius:50%;font-size:.89rem;font-weight:600}
 .lab-app img{border-radius:14px}
-#lab-notice:not(:empty){padding:10px 15px;margin:0 22px 20px;background:var(--wash);font-size:.9rem;color:var(--sea);border-radius:10px;overflow-wrap:anywhere}
-#lab-notice.caution:not(:empty){background:var(--sand);color:var(--yellow)}
+#lab-notice:not(:empty){padding:10px 15px;margin:0 22px 20px;background:var(--primary-bg);font-size:.9rem;color:var(--primary);border-radius:10px;overflow-wrap:anywhere}
+#lab-notice.caution:not(:empty){background:var(--warning-bg);color:var(--warning)}
 @media(display-mode:standalone){
  body{padding-bottom:calc(24px + env(safe-area-inset-bottom));padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
  #head{padding-top:env(safe-area-inset-top)}#tc-dock{top:env(safe-area-inset-top)}
@@ -65,7 +67,7 @@ body:has(#lab-settings[open]){overflow:hidden}
 #head .tab{text-decoration:none}
 #head .short-name{display:none}
 #head .brand{letter-spacing:0}
-#head .tab:focus-visible{outline:2px solid var(--sea);outline-offset:-3px;border-radius:6px}
+#head .tab:focus-visible{outline:2px solid var(--primary);outline-offset:-3px;border-radius:6px}
 .draft-source{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:.94rem}
 #modal[open]{display:flex;flex-direction:column;overflow:hidden;padding:0}
 #modal .boxhead,#modal .modal-actions,#modal .tc-mini{flex-shrink:0}
@@ -74,12 +76,12 @@ body:has(#lab-settings[open]){overflow:hidden}
 #modal .modal-body{overflow:auto;overscroll-behavior:contain;padding:6px 24px 20px;overflow-wrap:anywhere}
 #modal .modal-actions{padding:14px 24px;border-top:1px solid var(--line)}
 #modal:has(.modal-actions) .modal-body{padding-bottom:12px}
-#modal .bad:not(:empty),#modal #issue:not(:empty){position:sticky;bottom:0;background:var(--error-wash);color:var(--red);padding:8px}
+#modal .bad:not(:empty),#modal #issue:not(:empty){position:sticky;bottom:0;background:var(--error-bg);color:var(--error);padding:8px}
 .tc-active #modal .tc-mini{margin:0;border-radius:0}
 #discard-dialog{max-width:min(92vw,390px)}
 #discard-dialog h2{font-size:1.16rem}
 #discard-dialog p{margin:6px 0 20px}
-#discard-dialog [value=discard]{color:var(--red)}
+#discard-dialog [value=discard]{color:var(--error)}
 @media screen and (max-width:710px){
  html{--nav-space:calc(42px + .96rem + env(safe-area-inset-bottom));scroll-padding-bottom:var(--nav-space)}
  body{padding-bottom:calc(var(--nav-space) + 16px)}
@@ -104,10 +106,10 @@ body:has(#lab-settings[open]){overflow:hidden}
  .event .stamp{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px}
  .event .stamp .fine{margin:0}
  #toast{bottom:calc(var(--nav-space) + 12px)}
- .hero{margin:12px 0 10px;padding:13px 16px;min-height:0;border-radius:13px;background:#104b43}
- .hero h1{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;margin:0}
+ .hero{margin:10px 0 16px}
+ .hero h1{font-size:1.42rem;margin-block:6px}
  .hero .row{max-width:100%;gap:6px 10px}
- .hero .row:last-child{margin-top:6px}
+ .hero .row:last-child{margin-top:5px}
  .hero .hero-id,.hero .sim,.hero .meta{font-size:.84rem}
  .hero .meta:first-child,.hero .hero-id{max-width:100%}
  .hero .meta+.meta{display:none}
@@ -145,8 +147,8 @@ body:has(#lab-settings[open]){overflow:hidden}
 #lab-settings label.field input{width:100%;margin-top:5px}
 
 #run-bar{display:flex;align-items:center;gap:12px;padding-top:12px;font-size:.9rem}
-#run-bar a{color:var(--sea);font-weight:650;flex:none;text-decoration:none;padding:6px 0}
+#run-bar a{min-width:44px;color:var(--primary);font-weight:650;flex:none;text-decoration:none;padding:6px 0}
 #run-bar strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:500;color:var(--muted)}
-#run-bar small{color:var(--yellow);flex:none}
+#run-bar small{color:var(--warning);flex:none}
 .run-readonly main :is(input,textarea,select,[draggable=true]){pointer-events:none;opacity:.7}
 #tc-form select,#lab-experiment{width:100%;max-width:100%;text-overflow:ellipsis}
