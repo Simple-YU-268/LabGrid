@@ -298,12 +298,19 @@ const dataCenter=(()=>{
   if(r!==undefined){
    data.rows[r][c]=t.value;t.setAttribute('aria-invalid',String(!valid(t.value,data.columns[c].type)))
   }else if(field){
-   data.columns[index][field]=t.value;workbench.editColumn(Number(index),data.columns[index]);reset()
+   const column=data.columns[index],oldType=column.type;
+   column[field]=t.value;workbench.editColumn(Number(index),column,oldType);reset()
   }else if(t===$('name'))data.name=t.value;
   else if(t===$('description'))data.description=t.value;
   else if(link)data.links=t.checked?[...data.links,link]:data.links.filter(id=>id!==link);
   else return;
   mark()
+ }
+ function updateGroups(){
+  $('error').textContent='';
+  $('content').innerHTML=content();
+  const picker=$('group-pick');
+  (picker.disabled?$('group-all'):picker)?.focus({preventScroll:true})
  }
  function change(e){
   const t=e.target;
@@ -315,6 +322,9 @@ const dataCenter=(()=>{
    parse()
   });
   if(t===$('filter')){filter=t.value;$('list').innerHTML=catalog();return}
+  if(t===$('group-pick')&&t.value!==''){
+   workbench.pick(Number(t.value));updateGroups();return
+  }
   if(t.dataset.plot||t===$('chart-list')){
    $('error').textContent='';
    const key=t.dataset.plot;
@@ -384,7 +394,13 @@ const dataCenter=(()=>{
   if(filter&&!runs.some(r=>!r.deleted&&r.id===filter))filter='';
   root=document.createElement('section');root.id='data-center';board.replaceChildren(root);
   root.addEventListener('paste',paste);root.addEventListener('input',input);root.addEventListener('change',change);
+  root.addEventListener('keydown',dataChart.inspect);
+  root.addEventListener('click',dataChart.inspect);
   root.addEventListener('click',e=>{
+   const unpick=e.target.closest('[data-unpick],#dc-group-all');
+   if(unpick){
+    workbench.unpick(unpick.id==='dc-group-all'?null:Number(unpick.dataset.unpick));updateGroups();return
+   }
    const jump=e.target.closest('[data-jump]');
    if(jump){
     const target=$(jump.dataset.jump);

@@ -125,3 +125,50 @@ test('compact plots use readable ticks, while long labels and dense bars keep sc
   assert.equal(count(edges,/<circle /g),2)
  }
 });
+
+test('one keyboard stop reads points in visual order and reports the actual error bounds',()=>{
+ for(const kind of ['line','scatter','bar']){
+  const html=render(columns,rows,{...config,kind});
+  assert.equal(count(html,/tabindex=/g),1);
+  assert.match(html,/role="slider" tabindex="0"/);
+  assert.match(html,/aria-valuemax="4" aria-valuenow="1"/);
+  assert.equal(count(html,/class="dc-current"/g),1);
+  // The SVG is painted one group at a time, while the keyboard follows X.
+  assert.deepEqual(Array.from(html.matchAll(/data-point="(\d+)"/g),m=>+m[1]),[1,3,2,4]);
+  assert.match(html,/data-point-info[^>]*>1 \/ 4 · 分组 01 · 横轴 1 · 均值 0 · n = 3 · SD 2 · 下限 -2 · 上限 2<\/div>/);
+  assert.match(html,/均值 8 · n = 1 · SD —（缺少重复）<\/title>/)
+ }
+ const sem=render(columns,[['2','A','-5'],['2','A','-1']],{...config,error:'sem'});
+ assert.match(sem,/均值 -3 · n = 2 · SEM 2 · 下限 -5 · 上限 -1/);
+ const zero=render(columns,[['1','B','3'],['1','B','3']],config);
+ assert.match(zero,/SD 0 · 下限 3 · 上限 3/)
+});
+
+test('raw readout preserves text, zeroes and raw bar order without unsafe markup',()=>{
+ const raw=render(columns,[['2','A<"x">','0.000'],['1','B','-2']],{...config,aggregate:'raw',error:'none'});
+ assert.match(raw,/aria-valuetext="1 \/ 2 · 分组 A&lt;&quot;x&quot;&gt; · 横轴 2 · 原始值 0.000 · n = 1"/);
+ assert.doesNotMatch(raw,/A<"x">|缺少重复|下限|上限/);
+ const many=render(columns,Array(5000).fill(['1','B','0']),{...config,kind:'scatter',aggregate:'raw',error:'none'});
+ assert.equal(count(many,/tabindex=/g),1);
+ assert.equal(count(many,/data-point="/g),5000)
+});
+
+test('selected groups retain slot order and colours when a target dataset lacks a group',()=>{
+ const subset={...config,groupValues:['1','other','01']};
+ const sample=[...rows,['2','other','7'],['1','excluded','999']];
+ const original=analyze(columns,sample,subset);
+ assert.deepEqual(Array.from(original.series,g=>g.name),['1','other','01']);
+ assert.equal(original.summary.n,8);
+ assert.equal(original.skipped,4);
+ const target=analyze(columns,rows.toReversed(),subset);
+ assert.deepEqual(Array.from(target.series,g=>g.name),['1','01']);
+ assert.equal(target.series[1].color,original.series[2].color);
+ assert.equal(target.series[0].points[0].slot,0);
+ assert.equal(target.series[1].points[0].slot,1);
+ assert.equal(target.summary.mean,3);
+ assert.equal(analyze(columns,rows,{...config,groupValues:['missing']}).summary.n,0);
+ const numeric=analyze(columns,rows,{...config,group:0,x:-1,groupValues:['1.00']});
+ assert.equal(numeric.series.length,1);
+ assert.equal(numeric.summary.n,4);
+ assert.equal(numeric.summary.mean,2)
+});

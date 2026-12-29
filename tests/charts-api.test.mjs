@@ -18,12 +18,13 @@ test('charts respect login, scope, action, ownership, dataset identity and optim
  const v=await f.login('reader',generated);
  const {id}=await f.api(u,'datasets',doc);
  const second=await f.api(u,'datasets',doc),foreign=await f.api(v,'datasets',doc);
- const request=create(id);
+ const request={...create(id),config:{...config,groupValues:['A','B']}};
  assert.equal((await f.raw(null,'/api/charts')).status,401);
  assert.equal((await f.raw({...u,scope:v.scope},'/api/charts')).status,403);
  assert.equal((await f.raw(u,'/api/charts',request,'datasets')).status,403);
  await f.api(v,'charts',request,404);
  const item=await f.api(u,'charts',request);
+ assert.deepEqual(item.config.groupValues,['A','B']);
  assert.deepEqual((await f.api(v,'charts')).charts,[]);
  assert.deepEqual((await f.api(other,'charts')).charts,[item]);
  const save={...item,action:'save',name:'更新',config:{...config,error:'sem',kind:'scatter'}};
@@ -43,6 +44,41 @@ test('charts respect login, scope, action, ownership, dataset identity and optim
  assert.deepEqual((await f.api(u,'charts')).charts,[]);
  await f.api(u,'charts',{...updated,action:'save'},404);
  assert.equal((await f.api(u,'datasets?id='+id)).version,1)
+});
+
+test('chart group selections retain labels across restarts and can return to all groups',async t=>{
+ const f=fixture(t),u=await f.login(),{id}=await f.api(u,'datasets',doc);
+ const old=await f.api(u,'charts',create(id));
+ assert.deepEqual(old.config,config);
+ const groupValues=['A','01','1','1.0','','a','B','absent'];
+ const chosen=await f.api(u,'charts',{...old,action:'save',config:{...config,groupValues}});
+ assert.deepEqual(chosen.config,{...config,groupValues});
+ const numeric={...config,group:x,x:null,groupValues:['','0','1.00','-2']};
+ const other=await f.api(u,'charts',{...create(id),config:numeric});
+ assert.deepEqual(other.config,numeric);
+ await f.lab.close();f.start();
+ const charts=(await f.api(u,'charts')).charts;
+ assert.deepEqual(charts.find(c=>c.id===chosen.id),chosen);
+ assert.deepEqual(charts.find(c=>c.id===other.id),other);
+ const all=await f.api(u,'charts',{...chosen,action:'save',config});
+ assert.deepEqual(all.config,config);
+ assert.deepEqual((await f.api(u,'datasets?id='+id)).rows,doc.rows)
+});
+
+test('invalid selections give explicit errors and leave the saved chart intact',async t=>{
+ const f=fixture(t),u=await f.login(),{id}=await f.api(u,'datasets',doc);
+ const item=await f.api(u,'charts',create(id));
+ for(const [column,groupValues,reason,status=400] of [
+  [null,['A'],/指定分组列/],[group,[],/1 至 8/],[group,null,/1 至 8/],
+  [group,'A',/1 至 8/],[group,Array.from('123456789'),/1 至 8/],
+  [group,['A','A'],/重复/],[x,['1','1.0'],/重复/],[x,['-0','0'],/重复/],
+  [x,['NaN'],/类型/],[x,[1],/类型/],[group,[{}],/类型/],[group,['a'.repeat(4001)],/4000/],
+  [group,['甲','乙','丙'].map(c=>c.repeat(3800)),/32 KiB/,413]
+ ]){
+  const response=await f.api(u,'charts',{...item,action:'save',config:{...config,group:column,groupValues}},status);
+  assert.match(response.error,reason)
+ }
+ assert.deepEqual((await f.api(u,'charts')).charts,[item])
 });
 
 test('only validated column definitions are stored, without input rows or chart samples',async t=>{

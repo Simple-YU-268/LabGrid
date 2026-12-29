@@ -9,29 +9,40 @@ const dataChart=(()=>{
  };
  const sem=s=>s.sd==null?null:s.sd/Math.sqrt(s.n);
  const byX=(a,b)=>a.px-b.px||a.index-b.index;
- const keyOf=(v,type)=>type==='number'&&v!==''&&valid(v,type)?Number(v):v;
+ const keyOf=LabData.groupKey;
 
  // Keep the plotted population and the comparison tables identical. Each
  // original row contributes once even when points are collapsed to means.
- function analyze(columns,rows,{x=-1,y,group=-1,aggregate,kind,error}){
+ function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error}){
   const mean=aggregate==='mean',bar=kind==='bar',overall=mean&&x<0;
   const type=columns[x]?.type||'number';
   const measure=mean&&['sd','sem'].includes(error)?error:null;
-  const pairs=[],indices=[];
-  for(const [i,row] of rows.entries()){
+  const groupType=columns[group]?.type;
+  const keyFor=row=>group<0?null:keyOf(row[group],groupType);
+  const chosen=groupValues&&new Map(groupValues.map((v,i)=>[keyOf(v,groupType),i]));
+  const pairs=[],indices=[],groups=new Map(),levels=new Map(),points=[];
+  let visible=0;
+  for(const row of rows){
+   const key=keyFor(row);
+   if(chosen&&!chosen.has(key))continue;
+   visible++;
    if(row[y]===''||!valid(row[y],'number')||x>=0&&(row[x]===''||!valid(row[x],type)))continue;
-   pairs.push(row);indices.push(i+1)
-  }
-  const summary=stats(pairs,y),skipped=rows.length-pairs.length;
-  const groups=new Map(),levels=new Map(),points=[];
-  const limit=()=>({summary,skipped,warning:'请缩小筛选范围。单图最多显示 8 个分组、120 根柱或 5000 个点。'});
-  for(const [i,row] of pairs.entries()){
-   const name=group<0?'全部':row[group],key=keyOf(name,columns[group]?.type);
-   if(!groups.has(key)){
-    if(groups.size===colors.length)return limit();
-    groups.set(key,{name:name||'（空白）',slot:groups.size,rows:[],points:[],buckets:new Map()})
+   pairs.push(row);indices.push(visible);
+   if(!groups.has(key)&&groups.size<=colors.length){
+    const name=group<0?'全部':row[group]||'（空白）';
+    groups.set(key,{name,colorIndex:chosen?.get(key)??groups.size,rows:[],points:[],buckets:new Map()})
    }
-   const g=groups.get(key);
+  }
+  const summary=stats(pairs,y),skipped=visible-pairs.length;
+  const limit=()=>({summary,skipped,warning:groups.size>colors.length?
+   '请在「对比分组」中选择需要比较的组，单图最多显示 8 个分组。':'请缩小筛选范围，单图最多显示 120 根柱或 5000 个点。'});
+  if(groups.size>colors.length)return limit();
+  // A saved comparison keeps its group order and colours even if a group
+  // is absent or the new table has its rows in a different order.
+  const ordered=[...groups.values()].sort((a,b)=>a.colorIndex-b.colorIndex);
+  ordered.forEach((g,i)=>{g.slot=i});
+  for(const [i,row] of pairs.entries()){
+   const g=groups.get(keyFor(row));
    // Without an explicit X, show one mean per group or the original row number.
    const raw=overall?g.name:x<0?String(indices[i]):row[x];
    const level=overall?g.slot:keyOf(raw,type);
@@ -51,8 +62,8 @@ const dataChart=(()=>{
    }
    if(mean)point.rows.push(row)
   }
-  const series=[...groups.values()].map(g=>({
-   name:g.name,color:colors[g.slot],points:g.points.sort(byX),summary:stats(g.rows,y)
+  const series=ordered.map(g=>({
+   name:g.name,color:colors[g.colorIndex],points:g.points.sort(byX),summary:stats(g.rows,y)
   }));
   if(mean)for(const p of points){
    const s=stats(p.rows,y);
@@ -79,6 +90,58 @@ const dataChart=(()=>{
   return [...new Set([lo,lo+(hi-lo)/2,hi])]
  }
 
+ function reading(p,name,{grouped,overall,mean,measure}){
+  const parts=[grouped?'分组 '+name:'',overall?'':'横轴 '+p.raw,(mean?'均值 ':'原始值 ')+p.value,'n = '+p.n];
+  if(measure){
+   parts.push(measure.toUpperCase()+' '+fmt(p.margin)+(p.margin===null?'（缺少重复）':''));
+   if(p.margin!==null)parts.push('下限 '+fmt(p.py-p.margin),'上限 '+fmt(p.py+p.margin))
+  }
+  return parts.filter(Boolean).join(' · ')
+ }
+
+ // Tiny dots and zero-height bars can be hard to hit on touch screens.
+ // For a near miss, inspect the closest mark within a 44px target.
+ function nearby(svg,{clientX,clientY}){
+  let nearest,distance=22;
+  for(const el of svg.querySelectorAll('[data-point]')){
+   const box=el.getBoundingClientRect();
+   const d=Math.hypot(Math.max(box.left-clientX,0,clientX-box.right),Math.max(box.top-clientY,0,clientY-box.bottom));
+   if(d<=distance){nearest=el;distance=d}
+  }
+  return nearest
+ }
+ function inspect(e){
+  const svg=e.target.closest?.('svg.dc-chart');
+  if(!svg)return;
+  const total=Number(svg.getAttribute('aria-valuemax')),current=Number(svg.getAttribute('aria-valuenow'));
+  let mark;
+  if(e.type==='keydown'){
+   if(e.ctrlKey||e.metaKey||e.altKey)return;
+   let index;
+   switch(e.key){
+    case 'Home':index=1;break;
+    case 'End':index=total;break;
+    case 'ArrowLeft':case 'ArrowDown':index=Math.max(1,current-1);break;
+    case 'ArrowRight':case 'ArrowUp':index=Math.min(total,current+1);break;
+    default:return
+   }
+   e.preventDefault();
+   mark=svg.querySelector('[data-point="'+index+'"]')
+  }else if(e.type==='click'){
+   mark=e.target.closest('[data-point]')||nearby(svg,e)
+  }
+  if(!mark)return;
+  const i=mark.dataset.point;
+  const text=i+' / '+total+' · '+mark.querySelector('title').textContent;
+  svg.querySelector('.dc-current')?.classList.remove('dc-current');
+  mark.classList.add('dc-current');
+  svg.setAttribute('aria-valuenow',i);
+  svg.setAttribute('aria-valuetext',text);
+  svg.closest('.dc-output').querySelector('[data-point-info]').textContent=text;
+  if(e.type==='keydown')mark.scrollIntoView({block:'nearest',inline:'nearest'});
+  else svg.focus({preventScroll:true})
+ }
+
  function plot({summary,skipped,series,points,ticks,mean,bar,measure,grouped,type,overall},kind,xlabel,ylabel){
   const values=points.flatMap(p=>[p.py-(p.margin??0),p.py+(p.margin??0)]);
   if(bar)values.push(0);
@@ -95,7 +158,12 @@ const dataChart=(()=>{
   const pad=Math.max(compact?104:76,...labels.map(s=>s.length*9+14));
   const X=p=>pad+(bar?step*((mean?positions.get(p.px):p.index)+.5):left===right?width/2:width*((p.px-left)/(right-left)));
   const Y=v=>24+242*((hi-v)/(hi-lo));
-  let grid='',lines='',marks='',errors='',legend='';
+  // SVG paints by series, but the cursor travels left to right, including
+  // adjacent grouped bars. Keep one focus stop regardless of point count.
+  const order=bar&&!mean?points:[...points].sort((a,b)=>a.px-b.px||a.slot-b.slot||a.index-b.index);
+  const indices=new Map(order.map((p,i)=>[p,i+1]));
+  const mode={grouped,overall,mean,measure};
+  let grid='',lines='',marks='',errors='',legend='',first='';
   for(const [i,v] of ys.entries()){
    grid+=`<path d="M${pad} ${Y(v)}h${width}" stroke="var(--line)" stroke-width="1.2"/><text x="${pad-12}" y="${Y(v)+5}" text-anchor="end">${labels[i]}</text>`
   }
@@ -112,10 +180,12 @@ const dataChart=(()=>{
    if(kind==='line')lines+=`<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" points="${list.map(p=>X(p)+','+Y(p.py)).join(' ')}"/>`;
    for(const p of list){
     const cx=X(p)+(slots>1?(p.slot-(slots-1)/2)*w:0),cy=Y(p.py);
-    const info=[grouped&&!overall?name:'',p.raw,mean?'均值 '+p.value+' · n = '+p.n:p.value,measure?measure.toUpperCase()+' '+fmt(p.margin):''];
-    const title=`<title>${safe(info.filter(Boolean).join(' · '))}</title>`;
-    marks+=bar?`<rect fill="${color}" x="${cx-w*.44}" width="${w*.88}" y="${Math.min(cy,Y(0))}" height="${Math.max(1,Math.abs(cy-Y(0)))}" rx="2">${title}</rect>`:
-     `<circle fill="${color}" stroke="var(--surface)" stroke-width="1" cx="${cx}" cy="${cy}" r="4.5">${title}</circle>`;
+    const info=reading(p,name,mode),i=indices.get(p);
+    if(i===1)first=safe('1 / '+points.length+' · '+info);
+    const attrs=`data-point="${i}"${i===1?' class="dc-current"':''}`;
+    const title=`<title>${safe(info)}</title>`;
+    marks+=bar?`<rect fill="${color}" x="${cx-w*.44}" width="${w*.88}" y="${Math.min(cy,Y(0))}" height="${Math.max(1,Math.abs(cy-Y(0)))}" rx="2" ${attrs}>${title}</rect>`:
+     `<circle fill="${color}" stroke="var(--surface)" stroke-width="1" cx="${cx}" cy="${cy}" r="4.5" ${attrs}>${title}</circle>`;
     if(p.margin!=null){
      const top=Y(p.py+p.margin),bottom=Y(p.py-p.margin);
      const path=`M${cx-6} ${top}h12M${cx} ${top}V${bottom}M${cx-6} ${bottom}h12`;
@@ -128,9 +198,12 @@ const dataChart=(()=>{
   const errorBars=`<g pointer-events="none" fill="none">${errors}</g>`;
   const method=mean?'均值'+(measure?' ± '+measure.toUpperCase():''):'原始值';
   return `<div class="between"><b>${safe(ylabel)} · ${method}</b><span class="sub">${summary.n} 行 · ${count} · 忽略 ${skipped} 行</span></div>
-   <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} 310" role="img"
+   <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} 310" role="slider" tabindex="0"
+    aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1" aria-valuetext="${first}"
     aria-label="${safe(ylabel+' / '+xlabel+'，'+method+'，'+count)}">${grid}${lines}${bar?marks+errorBars:errorBars+marks}</svg></div>
-   <div class="dc-caption">${safe(xlabel)}</div>${legend?`<div class="row dc-legend">${legend}</div>`:''}`
+   <div class="dc-caption">${safe(xlabel)}</div>${legend?`<div class="row dc-legend">${legend}</div>`:''}
+   <div class="dc-readout"><div class="sub">点选图中数据或按左右键查看读数</div>
+    <div data-point-info role="status" aria-atomic="true">${first}</div></div>`
  }
 
  function table(title,headers,body){
@@ -167,5 +240,5 @@ const dataChart=(()=>{
   if(data.measure)note+='n 小于 2 时不绘制误差棒。';
   return plot(data,kind,xlabel,ylabel)+`<p class="sub">${note}</p>`+cards+compare(data,xlabel,groupLabel)
  }
- return {render,analyze}
+ return {render,analyze,inspect}
 })();

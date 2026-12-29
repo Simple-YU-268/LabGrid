@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
+import '../public/data-model.js';
 
 const fail=(error,status=400)=>reply({error},status);
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=80&&!id.includes('\0');
@@ -48,6 +49,20 @@ function write(db,account,body){
  if(!name||name.length>100||/[\r\n\t\0]/.test(name))return fail('请填写有效的图表名称（最多 100 字）。');
  const config=normalize(body.config,JSON.parse(dataset.columns));
  if(!config)return fail('请检查图表配置，确认列名、类型和单位与已保存的数据集一致。');
+ const {groupValues}=body.config;
+ if(groupValues!==undefined){
+  if(!config.group)return fail('请先指定分组列，再选择对比组。');
+  if(!Array.isArray(groupValues)||groupValues.length<1||groupValues.length>8)
+   return fail('请选择 1 至 8 个对比组。');
+  const {type}=config.group;
+  if(groupValues.some(v=>!LabData.valid(v,type)))return fail('分组值与分组列类型不匹配或超过 4000 字。');
+  // Preserve the original labels, including groups absent from a newer revision.
+  // Only the comparison key is numeric. A blank value is distinct from zero.
+  const keys=groupValues.map(v=>LabData.groupKey(v,type));
+  if(new Set(keys).size!==keys.length)return fail('请勿重复选择同一组。');
+  if(Buffer.byteLength(JSON.stringify(groupValues))>32*1024)return fail('所选分组值合计超过 32 KiB，请减少选择或缩短分组名称。',413);
+  config.groupValues=groupValues
+ }
  const stamp=Date.now(),values=[name,version+1,stamp,JSON.stringify(config),...key];
  if(creating)db.prepare('INSERT INTO lab_charts(name,version,stamp,config,account,id,dataset) VALUES(?,?,?,?,?,?,?)').run(...values);
  else db.prepare('UPDATE lab_charts SET name=?,version=?,stamp=?,config=? '+where).run(...values);

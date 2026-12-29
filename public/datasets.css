@@ -110,3 +110,17 @@
  .dc-chart.dc-compact .dc-error-bar{stroke-width:2.5}
  .dc-output .dc-comparison{scrollbar-width:thin}
 }
+
+.dc-group-tools{min-width:0;grid-column:1/-1;font-size:.9rem}
+.dc-group-tools label{font-weight:550}
+.dc-group-tools .row{margin-top:6px;gap:6px}
+#dashboard #dc-group-pick{flex:1;min-width:0;max-width:100%;width:100%}
+.dc-picked{display:inline-flex;align-items:center;gap:6px;background:var(--wash);color:var(--sea);border-radius:10px;min-height:44px;padding:6px 9px}
+.dc-picked span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc-picked svg{width:16px;height:16px}
+.dc-absent{background:var(--sand);color:var(--yellow)}
+.dc-chart [data-point]{cursor:pointer}
+.dc-chart [data-point].dc-current{stroke:var(--ink);stroke-width:2.5;vector-effect:non-scaling-stroke}
+.dc-chart:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.dc-readout{background:var(--soft);border-radius:12px;padding:11px 14px;overflow-wrap:anywhere;line-height:1.6}
+.dc-readout [data-point-info]{display:block;font-weight:550;font-size:.94rem}

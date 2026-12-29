@@ -16,6 +16,9 @@ function valid(v,type){
  }
  return true
 }
+// Numeric groups share a key across equivalent decimal representations.
+// Keep blank cells separate from zero and preserve text identifiers verbatim.
+const groupKey=(v,type)=>type==='number'&&v!==''&&valid(v,type)?Number(v):v;
 function validate(d){
  const {name,description,links,columns,rows}=d;
  if(typeof name!=='string'||!name.trim()||name.length>100||typeof description!=='string'||description.length>1000)
@@ -103,5 +106,5 @@ function stats(rows,index){
  a.forEach((v,i)=>{const d=v-mean;mean+=d/(i+1);m2+=d*(v-mean)});
  return {n,missing:rows.length-n,min:a[0],max:a[n-1],mean,median:(a[Math.floor(n/2)]+a[Math.floor((n-1)/2)])/2,sd:n>1?Math.sqrt(m2/(n-1)):null}
 }
-globalThis.LabData={types,label,valid,validate,parse,fromTable,csv,stats};
+globalThis.LabData={types,label,valid,groupKey,validate,parse,fromTable,csv,stats};
 })();
