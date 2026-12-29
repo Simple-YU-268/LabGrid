@@ -30,3 +30,4 @@ coverage/
 /*.json
 !/package.json
 !/package-lock.json
+/public/univer/

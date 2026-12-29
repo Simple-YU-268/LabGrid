@@ -1,0 +1,54 @@
+/* Don't apply the host form/button resets to the editor's own controls. */
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;--o-fill:var(--surface);--o-soft:var(--bg);--o-edge:var(--line);--o-ink:var(--ink);--o-hint:var(--muted);--o-blue:var(--primary);--o-red:var(--error)}
+body{margin:0;background:var(--o-soft);color:var(--o-ink)}
+#office{height:100dvh;display:flex;flex-direction:column}
+#office [hidden]:not(#app *),body>dialog [hidden]{display:none!important}
+.o-head,.o-tools,.o-actions,.o-item,.o-toolbar{display:flex;align-items:center;gap:10px}
+.o-head{padding:9px max(16px,3vw);border-bottom:1px solid var(--o-edge);background:var(--o-fill);flex-wrap:wrap}
+.o-head a,.o-item a{text-decoration:none;color:inherit;font-weight:600}
+#office-back{display:flex;align-items:center;gap:9px;margin-right:auto}
+#office-back img{border-radius:10px}
+#office-status,#office-hint,.o-item small,.o-empty,body>dialog p{color:var(--o-hint);font-size:14px;overflow-wrap:anywhere}
+#office-hint{margin:0 0 12px}
+#office-hint:empty{display:none}
+.o-library{width:min(1050px,94vw);margin:28px auto}
+.o-tools{margin-bottom:22px;flex-wrap:wrap}
+.o-tools h1{font-size:1.6rem;margin:0 auto 0 0}
+.o-item{border-bottom:1px solid var(--o-edge);padding:12px 16px;background:var(--o-fill)}
+.o-item:first-child{border-radius:15px 15px 0 0}
+.o-item:last-child{border-radius:0 0 15px 15px;border:0}
+.o-item a,.o-item span{flex:1;min-width:0;overflow-wrap:anywhere}
+.o-item a:hover{color:var(--o-blue)}
+.o-item small{display:block;font-weight:400}
+.o-empty{text-align:center;padding:52px 20px}
+.o-btn,:where(.o-tools,.o-library,.o-toolbar,body>dialog) :is(input,select,button){box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--o-edge);border-radius:12px;background:var(--o-fill);color:var(--o-ink);font:inherit;font-size:.94rem;gap:5px;min-width:0}
+:where(.o-library,.o-toolbar,body>dialog) button{cursor:pointer}
+:is(.o-head,.o-library,.o-toolbar,body>dialog) :is(a,button,input,select):focus-visible{outline:3px solid var(--o-blue);outline-offset:2px}
+:is(.o-library,.o-toolbar,body>dialog) button:hover{border-color:var(--o-blue)}
+:is(.o-head,.o-library,.o-toolbar,body>dialog) .o-primary,#office-trash[aria-pressed=true]{background:#005dc6;color:white;border-color:transparent;font-weight:600}
+#office-edit{display:flex;flex:1;min-height:0;flex-direction:column;padding:0 clamp(6px,2vw,30px) 12px}
+.o-toolbar{margin:12px 0;gap:7px}
+.o-toolbar button[title],.o-item button[title]{width:44px;padding:0}
+.o-toolbar svg,.o-item svg,.o-btn svg{width:20px;height:20px}
+#office-name{flex:1;font-weight:700;font-size:1.15rem;background:transparent;border-color:transparent}
+#office-name:focus,#office-name:hover{border-color:var(--o-edge);background:var(--o-fill)}
+#office-frame{background:#fff;color:#141722;color-scheme:light;--ink:#191a20;--muted:#585d69;flex:1;min-height:0;border:1px solid var(--o-edge);overflow:auto;border-radius:15px}
+#app{height:100%;width:100%;position:relative;min-width:760px;min-height:315px}
+.o-toolbar button:disabled,body>dialog button:disabled{opacity:.5;cursor:wait}
+#office-error{margin:0;padding:10px 18px;font-size:15px}
+#office-error:empty{display:none}
+body>dialog{border:0;border-radius:20px;background:var(--o-fill);color:var(--o-ink);width:min(460px,90vw);max-height:90dvh;box-sizing:border-box;padding:22px}
+body>dialog::backdrop{background:#080e225c}
+body>dialog h2{font-size:1.2rem;margin:0 0 14px}
+body>dialog :is(label,input,select){display:block;width:100%;margin:6px 0}
+.o-actions{justify-content:flex-end;flex-wrap:wrap}
+#office-error,body>dialog [role=alert]{color:var(--o-red)}
+.lab-locked #office{visibility:hidden}
+#lab-session-lock a{color:var(--o-blue)}
+@media(max-width:680px){
+ .o-tools h1{width:100%}.o-tools input{flex:1;width:0}.o-library{margin:16px auto}
+ .o-toolbar{flex-wrap:wrap;justify-content:flex-end;margin:6px 0}.o-toolbar button{padding:6px 10px}
+ #office-name{flex-basis:100%;width:100%;padding:6px 10px}
+ #office-hint{font-size:13px;line-height:1.4;margin-bottom:6px}
+ .o-head{padding:6px 12px}.o-item{padding:10px}
+}

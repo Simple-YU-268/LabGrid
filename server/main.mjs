@@ -1,3 +1,5 @@
+import {editorAsset} from './editor-assets.mjs';
+import {office} from './office.mjs';
 import {wikiPage,screenshots} from './wiki.mjs';
 import {datasets} from './datasets.mjs';
 import {charts} from './charts.mjs';
@@ -27,7 +29,7 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
   'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 
 const jsonError=(error,status=400)=>reply({error},status);
-const privatePages=new Set(['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html']);
+const privatePages=new Set(['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html','/office.html']);
 const publicFiles=new Set(['/wiki.html','/wiki.css','/wiki.js','/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/appearance.css','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
@@ -154,6 +156,8 @@ export function createLab({filename,password,adminVerifier,sessionKey,setupCode,
      changed.headers.set('X-Lab-Session','changed');return changed
    }
    if(p==='/field.html'&&method==='GET')return asset('/offline.html',session);
+   if(p.startsWith('/univer/')&&method!=='POST')return editorAsset(p,req.headers);
+   if(p==='/api/office')return office(req,db,session);
    if(p==='/api/datasets')return datasets(req,db,session);
    if(p==='/api/charts')return charts(req,db,session);
    if(p==='/api/results')return results(req,db,session);
@@ -195,7 +199,7 @@ export function createLab({filename,password,adminVerifier,sessionKey,setupCode,
          out.writeHead(actor?403:401,{...common,'Connection':'close'});out.end();return;
        }
      }
-     const cap=url.pathname==='/api/datasets'?5*1024*1024:uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:['/api/experiments','/api/field'].includes(url.pathname)?256*1024:49152;
+     const cap=url.pathname==='/api/office'?9*1024*1024:url.pathname==='/api/datasets'?5*1024*1024:uploading?uploadCap:url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:['/api/experiments','/api/field'].includes(url.pathname)?256*1024:49152;
      let body;
      if(method==='POST'){
        let n=0;const chunks=[];

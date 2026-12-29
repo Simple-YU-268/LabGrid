@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>工作簿 · 发酵手记</title>
+<link rel="icon" href="/app-icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/webapp.webmanifest" crossorigin="use-credentials">
+<link rel="stylesheet" href="/appearance.css">
+<link rel="stylesheet" href="/office.css">
+</head>
+<body>
+<main id="office">
+ <header class="o-head"><a id="office-back" href="/#data"><img src="/apple-touch-icon.png" alt="" width="32" height="32">发酵手记</a>
+ <span id="office-status" role="status"></span>
+ <a class="o-btn o-primary" href="/office.html?new" id="office-new">新建工作簿</a></header>
+ <section id="office-main" class="o-library">
+  <div class="o-tools"><h1>工作簿</h1><input id="office-search" type="search" placeholder="查找工作簿" aria-label="查找工作簿"><button id="office-trash" aria-pressed="false">回收站</button></div>
+  <section id="office-list">正在读取…</section>
+ </section>
+ <section id="office-edit" hidden>
+  <div class="o-toolbar">
+   <input id="office-name" aria-label="名称" required maxlength="100" placeholder="未命名">
+   <button id="office-history" hidden aria-label="历史版本" title="历史版本"></button>
+   <button id="office-fork" disabled title="另存为副本" aria-label="另存为副本"></button>
+   <button id="office-save" disabled>保存</button>
+   <button id="office-analyze" class="o-primary" disabled>分析</button>
+  </div>
+  <p id="office-hint"></p>
+  <div id="office-frame"><div id="app"></div></div>
+ </section>
+ <p role="alert" id="office-error"></p>
+</main>
+<dialog id="modal"></dialog>
+<dialog id="office-versions" aria-label="历史版本"></dialog>
+<dialog id="publish-dialog" aria-labelledby="publish-title"><form>
+ <h2 id="publish-title">生成分析数据集</h2>
+ <label>名称<input name="title" required maxlength="100"></label>
+ <label>范围<select name="range"><option value="all">当前工作表</option><option value="selection">当前选区</option></select></label>
+ <p id="publish-count"></p>
+ <p>首行用作列名。包含隐藏行，公式取当前值。保留原工作簿和原始记录。</p>
+ <p role="alert"></p>
+ <div class="o-actions"><button type="button" data-close>取消</button><button type="submit" class="o-primary">生成并分析</button></div>
+</form></dialog>
+<script src="/common.js"></script><script src="/data-model.js"></script><script src="/office.js"></script>
+</body></html>

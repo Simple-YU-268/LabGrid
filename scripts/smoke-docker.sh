@@ -59,6 +59,17 @@ assert.equal((await fetch(origin + '/api/charts')).status,401);
 const login = await api('/api/session', 'login', {password: process.env.LAB_PASSWORD});
 scope=(await login.json()).scope;
 const cookie = login.headers.get('set-cookie').split(';')[0];
+assert.equal((await fetch(origin+'/api/office')).status,401);
+for(const file of ['sheet.js','sheet.css','licenses.txt']){
+  assert.ok((await (await api('/univer/'+file,null,null,cookie)).arrayBuffer()).byteLength>100);
+}
+if(mode==='create')await api('/api/office','office',{action:'create',name:'Sheet smoke',kind:'sheet',version:0,
+  snapshot:{id:'book',sheetOrder:['s'],sheets:{s:{id:'s',name:'Sheet',rowCount:20,columnCount:8,
+    cellData:{0:{0:{v:'001'},1:{v:3,f:'=1+2'}}}}}}},cookie);
+const books=await (await api('/api/office?kind=sheet',null,null,cookie)).json();
+assert.equal(books.list.length,1);
+const book=await (await api('/api/office?id='+books.list[0].id,null,null,cookie)).json();
+assert.deepEqual(book.snapshot.sheets.s.cellData[0],{0:{v:'001'},1:{v:3,f:'=1+2'}});
 const wiki=await fetch(origin+'/wiki.html');
 assert.equal(wiki.status,200);
 assert.match(await wiki.text(),/创建第一个实验/);

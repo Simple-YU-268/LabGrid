@@ -4,6 +4,12 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.9.0 实验工作簿
+
+点「数据 → 工作簿」新建，或从数据表和已存结果打开副本。支持公式、多表、筛选、排序、条件格式和数据验证。点「分析」把整表或选区的当前值保存成独立数据集。工作簿支持版本恢复和回收站。手机仍可用原有的逐行录入。
+
+[Univer 开源版](https://github.com/dream-num/univer) 由镜像在构建时打包，按需从本站加载。登录后可在 `/univer/licenses.txt` 查看第三方许可。此集成不含商业 Office 格式转换或实时协同服务。
+
 ## 5.8.1 保存分析结果
 
 在图表设置中点「保存本次结果」，可将当时的图、统计量与纳入明细一起加入实验报告。后续更正不会改写原结果。在「数据 → 已存结果」回看、导出明细或调整报告引用。原有「保存图表」仍用于跟随数据更新的图表配置。
@@ -161,7 +167,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.8.1-amd64.tar
+docker load -i fermentation-notes-5.9.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```
@@ -189,6 +195,7 @@ docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 
 ```sh
 npm ci --ignore-scripts
+npm run build:office
 npm test
 docker build -t fermentation-notes:check .
 bash scripts/smoke-docker.sh fermentation-notes:check

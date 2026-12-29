@@ -22,3 +22,9 @@
 !docs/wiki/wiki-*.png
 **/.*
 **/*.local.*
+!office/
+!office/*.json
+!office/*.mjs
+!office/*.js
+office/node_modules/
+public/univer/

@@ -112,6 +112,15 @@ export function openDatabase(filename) {
       bytes INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(account,id)
     );
     CREATE INDEX IF NOT EXISTS lab_results_list ON lab_results(account,stamp DESC);`);
+    // Native editor snapshots are separate from typed measurements. Activity
+    // in an editor cannot change a source dataset, report or task version.
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_office(
+      account TEXT NOT NULL REFERENCES lab_users(id), id TEXT NOT NULL,
+      version INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+      actor TEXT NOT NULL, action TEXT NOT NULL, stamp INTEGER NOT NULL,
+      deleted INTEGER, links TEXT NOT NULL, origin TEXT NOT NULL,
+      bytes INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(account,id,version)
+    )`);
     return db;
   } catch (err) {
     db.close();
@@ -155,7 +164,7 @@ function prepareUpgrade(db,filename){
     ['lab_users','pre-users-'],['lab_experiments','pre-experiments-'],
     ['lab_execution','pre-5.5-'],['lab_attachments','pre-5.5.1-'],
     ['lab_sync_receipts','pre-5.5.2-'],['lab_datasets','pre-5.6.0-'],['lab_charts','pre-5.6.1-'],
-    ['lab_results','pre-5.8.1-']
+    ['lab_results','pre-5.8.1-'],['lab_office','pre-5.9.0-']
   ].find(([name])=>!exists(db,name));
   if(!missing)return;
   const folder=join(dirname(filename),'backups');

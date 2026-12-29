@@ -64,7 +64,7 @@ const dataCenter=(()=>{
  async function library(){
   const result=await api();
   if(route){
-   const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.delete('samples');
+   const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.delete('samples');url.searchParams.delete('dataset');
    window.history.replaceState(window.history.state,'',url);
    route='';filter=''
   }
@@ -83,7 +83,7 @@ const dataCenter=(()=>{
  }
  function index(){
   return `<div class="between dash-actions"><div><p class="sub">个人工作区 · ${list.filter(d=>!d.deleted).length} 个数据集</p><h1>实验数据中心</h1></div>
-   <div class="row">${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
+   <div class="row"><a class="btn ghost" href="/office.html">${icon('table')} 工作簿</a>${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
    <div class="panel dc-source"><div><h2>${icon('chart')} 执行记录汇总</h2><p class="sub">每轮保留最新值</p></div>
     <div class="row"><select id="dc-filter" aria-label="按关联实验筛选">${runOptions()}</select>${button('source','查看汇总','tint')}</div></div>
    <section class="panel dc-box"><div class="between"><div class="row">${['数据集','回收站'].map((t,i)=>button('trashTab',t,trash===!!i?'tint':'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
@@ -172,6 +172,7 @@ const dataCenter=(()=>{
   const info=data.runId&&!data.rows.length?(hasNumbers?'填写第一条数值记录后，这里会自动推荐图表。':'提交执行记录后会自动成表。在流程中添加数值字段还可生成图表。'):data.description;
   return `<div class="between">${button('back','‹ 数据中心','ghost')}<div class="row"><span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
    ${!ro?button('save','保存数据集',view==='plot'?'':'primary','save',view==='plot'&&data.id&&!dirty?'disabled':''):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):tool('reload','刷新汇总','redo')}
+   ${!dirty&&!revision&&!data.deleted&&data.id?tool('workbook','在工作簿中打开完整副本','table'):''}
    ${data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本','','copy')}
    ${data.id&&!ro?button('trash','回收','ghost danger','trash'):''}</div></div>
    <div class="dc-title"><small>${status} · ${data.runId?data.rows.length+' 条记录':safe(data.links.map(runName).join('、')||'未关联实验')}</small>
@@ -266,6 +267,9 @@ const dataCenter=(()=>{
    case 'reload':
     if(!data)return library();
     if(canLeave())return records(data.runId||'',view==='plot',view==='samples');
+    return;
+   case 'workbook':
+    if(canLeave())location.assign('/office.html?'+(data.runId?'run='+encodeURIComponent(data.runId):'dataset='+encodeURIComponent(data.id))+'&v='+encodeURIComponent(data.resultToken||data.version));
     return;
    case 'results':return resultUI.list(api);
    case 'freeze':return resultUI.start(api,data,workbench.current(data),filtersNow(),runs);
@@ -466,9 +470,10 @@ const dataCenter=(()=>{
  let route='';
  function mount(board,items,runId=''){
   runs=items;
-  runId=runId||'';
+  const target=new URLSearchParams(location.search).get('dataset');
+  runId=target?'dataset:'+target:runId||'';
   if(root?.isConnected&&route===runId)return;
-  const direct=runId&&runs.some(r=>r.id===runId&&!r.deleted);
+  const direct=target||runId&&runs.some(r=>r.id===runId&&!r.deleted);
   const changed=route!==runId;
   route=runId;
   if(filter&&!runs.some(r=>!r.deleted&&r.id===filter))filter='';
@@ -513,7 +518,13 @@ const dataCenter=(()=>{
   if((direct||changed)&&!busy&&!dirty&&!workbench.pending()){
    root.innerHTML='<p id="dc-error" role="alert" class="bad"></p><p class="sub" role="status">正在读取实验数据…</p>';
    perform(async()=>{
-    try{if(direct)await records(runId,true,new URLSearchParams(location.search).get('samples')==='1');else await library()}
+    try{
+     if(target){
+      const item=await api('?id='+encodeURIComponent(target));
+      const plot=!item.deleted&&item.columns.some(c=>c.type==='number');
+      open(item,false,plot?'plot':'table');
+      if(plot){await loadCharts();render()}
+     }else if(direct)await records(runId,true,new URLSearchParams(location.search).get('samples')==='1');else await library()}
     catch(e){render();throw e}
    })
   }else if(view==='list'){render();perform(library)}

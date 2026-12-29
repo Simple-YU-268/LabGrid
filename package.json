@@ -1,10 +1,10 @@
 {
   "name": "fermentation-notes",
-  "version": "5.8.1",
+  "version": "5.9.0",
   "private": true,
   "type": "module",
   "description": "发酵手记 · 自托管网页应用和 iCalendar 订阅",
   "engines": {"node": ">=24.12.0"},
-  "scripts": {"start":"node server/main.mjs","test":"node --test tests/*.test.mjs","setup":"node scripts/setup.mjs","backup":"node scripts/backup.mjs"},
+  "scripts": {"build:office":"npm --prefix office ci --ignore-scripts --no-fund --no-audit && npm --prefix office run build","start":"node server/main.mjs","test":"node --test tests/*.test.mjs","setup":"node scripts/setup.mjs","backup":"node scripts/backup.mjs"},
   "dependencies": {"web-push": "4.0.0"}
 }
