@@ -37,8 +37,8 @@ const stageInfo=()=>['分组与编号核对','登记参考文件','记录实际 
 const locked=()=>s.pos===11||s.paused;
 function rail(){return `<div class="between"><h3>实验流程</h3><span class="sub">${s.pos===11?'已归档':(stage()+1)+' / 7'}</span></div><div>${stages.map((a,i)=>`<button class="railStep ${i<stage()||s.pos===11?'done':i===stage()?'active':''}" data-a="step:${i}"><span class="num">${i<stage()||s.pos===11?icon('tick'):i+1}</span><span><strong>${a}</strong><span class="fine">${stageInfo()[i]}</span></span>${i===stage()&&s.pos!==11?'<i class="current"></i>':''}</button>`).join('')}</div>${btn('methods','记录指南','book')}${s.pos===11?'':btn('pause',s.paused?'恢复记录':'暂停与交接',s.paused?'play':'pause','btn ghost')}`}
 function draw(scroll=false){
- const tabs=[['guide','实验引导','flow'],['studio','流程编辑器','grid'],['calendar','发酵日历','cal'],['samples','样品台账','tube'],['log','实验日志','book']];
- $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button><nav class="nav">${tabs.map(([v,t,i])=>btn('nav:'+v,t,i,'tab '+(v===view?'active':''))).join('')}</nav><div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}<button class="btn only" data-a="more" aria-label="更多操作">${icon('more')}</button></div></div>`;
+ if(view!==urlView())setViewHash(view);
+ $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>${mainNavigation(view)}<div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}<button class="btn only" data-a="more" aria-label="更多操作">${icon('more')}</button></div></div>`;
  $('app').innerHTML=`<section class="hero"><div><div class="row"><span class="hero-id mono">${safe(s.id)}</span><span class="sim">${icon('play')}流程演练</span></div><h1>批次记录与归档</h1><div class="row"><span class="meta">${icon('user')}${safe(s.owner)}</span><span class="meta">${icon('cal')}${fmt(s.seed||s.plan,true).slice(0,10)} ${s.seed?'启动':'计划启动'}</span><span class="meta">${icon('clock')}7 个阶段 · 5 轮登记</span></div></div></section>
  ${!saved?note('保存失败，请先导出备份。',true):''}
  ${view==='guide'?`<div class="layout"><aside class="rail panel">${rail()}</aside><div style="min-width:0"><button class="mobile-rail" data-a="rail"><span class="flex">${icon('flow')} 第 ${stage()+1} / 7 阶段 · ${stages[stage()]}</span><span class="green">全部流程</span></button><section class="content panel" id="task">${guide()}</section></div></div>`:`<section class="content panel">${view==='calendar'?calendar():view==='samples'?ledger():journal()}</section>`}
@@ -131,7 +131,7 @@ function archive(){
 }
 function calendar(){
  const plan=calendarEvents();
- return title('发酵日历','按文档核对时间和实际 T0 编排登记日程。',`<div class="row"><button type="button" data-lab="cal" class="btn primary">${icon('cal')}订阅 iCal</button>${btn('nav:custom','查看自定义排期','grid')+btn('ics','导出日历','cal')}</div>`)+
+ return title('发酵日历','当前批次 · 已保存的日程',`<div class="row"><button type="button" data-lab="cal" class="btn primary">${icon('cal')}订阅 iCal</button>${btn('nav:custom','预览编辑器草稿','grid')+btn('ics','导出批次日历','cal')}</div>`)+
  `<div class="between bottom"><div class="sub">${s.zero?'实际':'预计'} T0　${fmt(zero(),true)}</div>${locked()?'':act('booking',s.hplc?'修改 复核预约':'添加 复核预约','edit')}</div>`+conflict()+
  plan.map(([time,name,d,p])=>`<div class="event ${p===s.pos?'current':''}"><div class="stamp">${fmt(time)}<span class="fine" style="display:block">${['周日','周一','周二','周三','周四','周五','周六'][new Date(time+':00Z').getUTCDay()]}</span></div><div><b>${name}</b><p class="sub">${d}</p></div>${p===s.pos?btn('nav:guide','继续记录','','btn tint'):tag(p===9&&s.hplc?'固定预约':p<s.pos?'已登记':'计划','neutral')}</div>`).join('')+foot('日历订阅随排期更新，导出文件只保留当前版本。',btn('nav:guide','返回引导','flow'))
 }
@@ -146,8 +146,8 @@ function journal(){
  (s.log.length?[...s.log].reverse().map(x=>`<div class="event"><div class="stamp">${fmt(x.recorded)}<div class="fine">${safe(x.who)} · 录入</div></div><div class="note">${safe(x.text)}${x.when?`<div class="sub">实验时间　${fmt(x.when,true)}</div>`:''}</div></div>`).join(''):'<div class="soft">还没有操作记录。核对准备清单或添加第一条实验笔记。</div>')+foot('共 '+s.log.length+' 条记录',btn('export','导出日志','down'))
 }
 function modal(h,content,button='',label='确认'){
- M.innerHTML=`${miniTimer()}<div class="between boxhead"><h2 id="dialogTitle">${h}</h2><button type="button" class="btn only" data-a="close" aria-label="关闭">${icon('x')}</button></div>${content}<div class="bad" id="error" role="alert"></div>${button?`<div class="row end top">${btn('close','取消')}${main(button,label)}</div>`:''}`;
- if(!M.open)M.showModal();M.scrollTop=0
+ M.innerHTML=`${miniTimer()}<div class="between boxhead"><h2 id="dialogTitle">${h}</h2><button type="button" class="btn only" data-a="close" aria-label="关闭">${icon('x')}</button></div><div class="modal-body">${content}<div class="bad" id="error" role="alert"></div></div>${button?`<div class="row end modal-actions">${btn('close','取消')}${main(button,label)}</div>`:''}`;
+ modalGuard.show()
 }
 function menu(items){return items.map(([key,h,d,i])=>btn(key,`<span><b>${h}</b><span class="sub">${d}</span></span>`,i,'menu')).join('')}
 function setup(){
@@ -213,7 +213,7 @@ function matDialog(){
 function onAction(a){
  const [cmd,q]=a.split(':'),i=Number(q);
  switch(cmd){
- case 'close':M.close();return;
+ case 'close':return modalGuard.close();
  case 'nav':M.close();if(q==='studio'||q==='custom'){location.href='editor.html'+(q==='custom'?'#schedule':'');return}view=q;filter=0;draw(true);return;
  case 'rail':return modal('全部流程',rail());
  case 'step':return showStep(i);
@@ -327,7 +327,19 @@ document.addEventListener('input',e=>{
  if(z.id==='zeroTime')$('times').innerHTML=valid('zeroTime')?previewTimes(z.value):'';
  if(z.id==='when'&&hour()&&valid('when')){s.dates[hour()]=z.value;save()}
 });
-if(['calendar','samples','log'].includes(location.hash.slice(1)))view=location.hash.slice(1);
+function urlView(){
+ const key=location.hash.slice(1);
+ return mainViews.some(([id])=>id===key&&id!=='studio')?key:'guide';
+}
+view=urlView();
+window.addEventListener('hashchange',()=>{
+ const next=urlView();
+ if(next===view)return;
+ view=next;filter=0;draw(true);
+ const heading=$('app').querySelector('.content h2')||$('app');
+ heading.tabIndex=-1;
+ if(!M.open)heading.focus({preventScroll:true});
+});
 LabSync.boot({
  defaults:{guide:s},
  load(){s=LabSync.read('guide',blank());draw()},

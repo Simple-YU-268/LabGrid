@@ -50,3 +50,83 @@ body:has(#lab-settings[open]){overflow:hidden}
 @media(max-width:364px){#head .brand svg{display:none}#head .brand img{width:26px;height:26px}#head .brand{gap:4px;font-size:.95rem}.lab-tab{font-size:.86rem}}
 @media print{#lab-settings{display:none!important}}
 
+/* Shared navigation and editing surfaces */
+#head .tab{text-decoration:none}
+#head .short-name{display:none}
+#head .brand{letter-spacing:0}
+#head .tab:focus-visible{outline:2px solid var(--sea);outline-offset:-3px;border-radius:6px}
+.draft-source{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:.94rem}
+#modal[open]{display:flex;flex-direction:column;overflow:hidden;padding:0}
+#modal .boxhead,#modal .modal-actions,#modal .tc-mini{flex-shrink:0}
+#modal .boxhead{margin:0;padding:18px 24px 12px;flex-wrap:nowrap}
+#modal .boxhead .only{flex:none}
+#modal .modal-body{overflow:auto;overscroll-behavior:contain;padding:6px 24px 20px;overflow-wrap:anywhere}
+#modal .modal-actions{padding:14px 24px;border-top:1px solid var(--line)}
+#modal:has(.modal-actions) .modal-body{padding-bottom:12px}
+#modal .bad:not(:empty),#modal #issue:not(:empty){position:sticky;bottom:0;background:#fff5f2;color:var(--red);padding:8px}
+.tc-active #modal .tc-mini{margin:0;border-radius:0}
+#discard-dialog{max-width:min(92vw,390px)}
+#discard-dialog h2{font-size:1.16rem}
+#discard-dialog p{margin:6px 0 20px}
+#discard-dialog [value=discard]{color:var(--red)}
+@media screen and (max-width:710px){
+ html{--nav-space:calc(42px + .96rem + env(safe-area-inset-bottom));scroll-padding-bottom:var(--nav-space)}
+ body{padding-bottom:calc(var(--nav-space) + 16px)}
+ #head .wrap{padding:5px 0;flex-wrap:nowrap;justify-content:space-between}
+ #head .brand{font-weight:650;overflow:hidden;min-width:44px}
+ #head .brand img{flex:none}
+ #head .tools{gap:0}
+ #head .tools :is(.btn,.ws-control){width:44px;height:44px;padding:0;justify-content:center;border:none;background:none;gap:0}
+ #head .tools [data-a=export]{font-size:0}
+ #head .tools :is(.btn,.ws-control) svg{width:21px;height:21px}
+ #head .tools :is(.ws-control,.tc-launch) span{display:none}
+ #head .nav{position:fixed;inset:auto 0 0;z-index:4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:white;border-top:1px solid var(--line);height:var(--nav-space);padding-bottom:env(safe-area-inset-bottom)}
+ #head .tab{min-width:0;padding:0;flex-direction:column;gap:3px;font-size:.8rem;line-height:1.2}
+ #head .tab .full-name{display:none}
+ #head .tab .short-name{display:block}
+ #head .nav .tab svg{display:block;width:21px;height:21px}
+ #head .tab.active:after{top:0;bottom:auto;left:30%;right:30%;height:3px}
+ .mobile-sticky{position:static;padding-bottom:0}
+ @media (min-height:740px){
+   #task .mobile-sticky{position:sticky;bottom:var(--nav-space);padding:9px 0}
+ }
+ .event .stamp{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px}
+ .event .stamp .fine{margin:0}
+ #toast{bottom:calc(var(--nav-space) + 12px)}
+ .hero{margin:12px 0 10px;padding:13px 16px;min-height:0;border-radius:13px;background:#104b43}
+ .hero h1{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;margin:0}
+ .hero .row{max-width:100%;gap:6px 10px}
+ .hero .row:last-child{margin-top:6px}
+ .hero .hero-id,.hero .sim,.hero .meta{font-size:.84rem}
+ .hero .meta:first-child,.hero .hero-id{max-width:100%}
+ .hero .meta+.meta{display:none}
+ .hero:after{width:25%;right:4%;top:0}
+ .hero>div{width:72%}
+ .mobile-rail{margin-bottom:10px;min-height:46px;gap:8px;text-align:left;flex-wrap:wrap}
+ .mobile-rail .flex{min-width:0}
+ .section-title .grow{flex-basis:10rem}
+ .section-title>.row{gap:8px}
+ .section-title>.row>.btn{flex:auto}
+ .section-title h2{font-size:1.22rem}
+ .section-title .sub,.check .sub{font-size:.875rem;line-height:1.5}
+ .check{padding-block:8px}
+ .check b{font-size:1rem;font-weight:550}
+ .check .sub{margin-top:3px}
+ .content,.workspace-title,.agenda{overflow-wrap:anywhere}
+ .content .btn,.content .action,.switcher button,#modal .btn,#discard-dialog .btn{min-height:44px}
+ .content .btn,.switcher button{white-space:normal}
+ #modal{margin:auto auto 0;width:100%;max-width:100%;max-height:92dvh;border-radius:18px 18px 0 0}
+ #modal .boxhead{padding:10px 18px 8px}
+ #modal .boxhead .only{width:44px}
+ #modal .stack,#modal .fields{gap:10px}
+ #modal .field{gap:4px}
+ #modal .modal-body{padding:6px 18px calc(16px + env(safe-area-inset-bottom))}
+ #modal .modal-actions{display:grid;grid-template-columns:1fr 1.6fr;padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
+ #modal :is(input,textarea,select){font-size:1rem}
+ #modal .modal-actions .btn{min-height:48px}
+ #head .wrap{container-type:inline-size}
+ @container (width < calc(224px + 4.2rem)){
+   #head .brand{font-size:0;gap:4px}
+   #head .brand svg{display:block;margin-left:0}
+ }
+}

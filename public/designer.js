@@ -40,8 +40,8 @@ function toast(t){clearTimeout(snackTimer);$('toast').textContent=t;snackTimer=s
 function err(t){if(M.open&&$('issue'))$('issue').textContent=t;else toast(t)}
 function box(h,txt,k='',label='确认'){
  M.classList.remove('large');
- M.innerHTML=`${miniTimer()}<div class="between boxhead"><h2 id="box-name">${h}</h2>${iconBtn('close','关闭','x')}</div>${txt}<div id="issue" role="alert"></div>${k?`<div class="row end top">${btn('close','取消')}${btnMain(k,label)}</div>`:''}`;
- if(!M.open)M.showModal();M.scrollTop=0
+ M.innerHTML=`${miniTimer()}<div class="between boxhead"><h2 id="box-name">${h}</h2>${iconBtn('close','关闭','x')}</div><div class="modal-body">${txt}<div id="issue" role="alert"></div></div>${k?`<div class="row end modal-actions">${btn('close','取消')}${btnMain(k,label)}</div>`:''}`;
+ modalGuard.show()
 }
 const menu=items=>items.map(([k,t,sub,i])=>btn(k,`<span class="grow"><b>${t}</b><span class="sub">${sub}</span></span>`,i,'menu')).join('');
 function persist(){userStore=write(KEY,d)}
@@ -63,19 +63,20 @@ function travel(undo){
 }
 function shell(){
  $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>
- <nav class="nav"><a class="tab" href="index.html">${icon('flow')}实验引导</a>${btn('design','流程编辑器','grid','tab active')+btn('agenda','发酵日历','cal','tab')}<a class="tab" href="index.html#samples">${icon('tube')}样品台账</a><a class="tab" href="index.html#log">${icon('book')}实验日志</a></nav>
+ ${mainNavigation('studio')}
  <div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}${iconBtn('help','使用说明','info')}</div></div>`;
  $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${badge('自定义流程')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存模板','save')+btnMain('run','试运行','play')}</div></div>`
 }
 function render(rep='all'){
  $('doc-name').textContent=d.title;
  $('totals').textContent=`${d.nodes.length} 个步骤　·　${ex.list.length} 项日程　·　${ex.alerts.length} 次提醒`;
- for(const b of document.querySelectorAll('.nav button'))b.classList.toggle('active',b.dataset.a===(tab==='design'?'design':'agenda'));
+ setViewHash(tab==='agenda'?'schedule':'');
  $('bar').innerHTML=`<div class="between toolrow">
- <div class="switcher">${btn('design','流程图','board',tab==='design'?'on':'')+btn('agenda','日程预览','cal',tab==='agenda'?'on':'')}</div>
+ <div class="switcher">${btn('design','流程图','board',tab==='design'?'on':'')+btn('agenda','草稿预览','cal',tab==='agenda'?'on':'')}</div>
  <div class="flex edits">${iconBtn('undo','撤销','undo','',!historyStack.length)+iconBtn('redo','重做','redo','',!future.length)}<span class="divider"></span>${btnMain('add','添加步骤','plus')}</div></div>
  <div class="between timebar"><button data-a="t0" class="flex">${icon('clock')}<b>T0</b>${fmt(d.t0,true)}${icon('edit')}</button>
  ${ex.pairs.length?btn('conflicts',ex.pairs.length+' 处重叠','flag','alert-link'):badge('时间无重叠')}</div>`;
+ for(const button of $('bar').querySelectorAll('.switcher button'))button.setAttribute('aria-pressed',String(button.dataset.a===tab));
  $('view').innerHTML=tab==='design'?design():agenda();
  if(rep==='all')inspector();else if($('computed'))$('computed').innerHTML=summary();
 }
@@ -92,7 +93,7 @@ function design(){
 function agenda(){
  const set=showAlerts?ex.alerts.map(a=>({x:a.event,t:a.when,detail:lead(a.lead)+' · '+fmt(a.event.at)+' 开始'})):ex.list.map(x=>({x,t:x.at,detail:(x.at===x.until?'时间点':'至 '+(x.start.slice(0,10)===x.end.slice(0,10)?x.end.slice(11):fmt(x.end)))+' · '+(x.alerts.length?x.alerts.map(lead).join('、'):'无提醒')}));
  let day='';
- return `<div class="agenda"><div class="between"><div class="row">${btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row"><button class="action" data-lab="cal">${icon('cal')}订阅 iCal</button>${btn('ics','导出日历','down','action')}</div></div><div class="sub top8"><a class="action" href="index.html#calendar">查看原批次日历</a>　当前显示编辑器草稿。${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
+ return `<div class="agenda"><div class="between draft-source"><strong>编辑器草稿 · 未写入批次日历</strong><a class="action" href="index.html#calendar">查看批次日历</a></div><div class="between"><div class="row">${btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div><div class="sub top8">${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
  ${set.length?set.map(({x,t,detail})=>{const date=S.time(t).slice(0,10),newDay=date!==day;day=date;return `${newDay?`<h3 class="dayHead">${date.replaceAll('-','/')}　周${'日一二三四五六'[new Date(date+'T00:00:00Z').getUTCDay()]}</h3>`:''}<button type="button" class="entry ${sel===x.key?'curr':''}" data-a="open:${x.key}"><span class="eventTime">${S.time(t).slice(-5)}</span>${kindImage(x.kind)}<span class="grow"><b>${safe(x.title)}</b><span class="desc">${detail}</span></span>${ex.overlap.has(x.uid)&&!showAlerts?badge('重叠','warm'):''}</button>`}).join(''):'<div class="empty">暂无记录</div>'}</div>`
 }
 const qty=(name,key,value,max=525600,min=0)=>{
@@ -237,9 +238,9 @@ function perform(a){
  let [k,q,b]=a.split(':'),s=curr(),i=Number(q);series='';
  switch(k){
   case 'help':return box('编辑实验流程',`<div class="stack">${notice('选中步骤即可修改，输入后自动同步至服务器草稿。编辑器与首页批次彼此独立。')}<p><b>排期</b>　T0 表示批次起点。相对时间跟随 T0，固定日期保持不变。拖动卡片到目标步骤上可设置跟随关系，手机上可直接选时间基准。</p><p><b>重复</b>　分轮登记按开始间隔展开，跟随节点从最后一轮的计划结束时间起算。若仅改一轮，先拆分为独立步骤。</p><p><b>提醒</b>　试运行可预演提醒。订阅 iCal 可在系统日历中查看后续更新，下载 ICS 仅保留当前排期。</p><p class="sub">模板中的 T0、准备时长、登记间隔和提醒提前量均可修改。此排期用于演示记录功能。</p></div>`);
-  case 'close':return M.close();
+  case 'close':return modalGuard.close();
   case 'hide':hide();if(pc()){toast(userStore?'步骤已更新':'请导出草稿');reveal(sel)}return;
-  case 'design':case 'agenda':case 'see':tab=k==='design'?'design':'agenda';showAlerts=false;hide();render();if(k==='see')document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
+  case 'design':case 'agenda':case 'see':tab=k==='design'?'design':'agenda';showAlerts=false;hide();render();if(k!=='see')$('bar').querySelector('.switcher .on').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
   case 'alarms':case 'events':showAlerts=k==='alarms';render('view');return;
   case 'undo':return travel(true);
   case 'redo':return travel(false);
@@ -367,6 +368,12 @@ function applyCloud(keys,initial=false){
  if(initial)shell();
  if(keys.includes('draft')||keys.includes('guide'))render();
 }
+window.addEventListener('hashchange',()=>{
+ const next=location.hash==='#schedule'?'agenda':'design';
+ if(next===tab||!ex)return;
+ tab=next;showAlerts=false;hide();render();
+ if(!M.open)$('bar').querySelector('.switcher .on').focus({preventScroll:true});
+});
 LabSync.boot({defaults:{draft:d},load(){applyCloud(['draft','trial','templates'],true)},apply:applyCloud});
 
 

@@ -20,3 +20,57 @@ const icon=name=>name?`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const btn=(a,t,i='',cls='btn',disabled=false)=>`<button type="button" class="${cls}" data-a="${a}" ${disabled?'disabled':''}>${icon(i)}${t}</button>`;
 
 function miniTimer(){return '<button class="tc-mini" type="button" data-tc="full" aria-label="放大当前计时">'+icon('clock')+'<span></span><strong></strong></button>'}
+
+const mainViews=[
+ ['guide','实验引导','引导','flow'],['studio','流程编辑器','流程','grid'],
+ ['calendar','发酵日历','日历','cal'],['samples','样品台账','台账','tube'],['log','实验日志','日志','book']
+];
+function mainNavigation(active){
+ const home=active==='studio'?'index.html':location.pathname+location.search;
+ const links=mainViews.map(([id,label,short,glyph])=>{
+   const target=id==='studio'?'editor.html':home+'#'+id;
+   return `<a class="tab${active===id?' active':''}" href="${safe(target)}" aria-label="${label}" ${active===id?'aria-current="page"':''}>${icon(glyph)}<span class="full-name">${label}</span><span class="short-name">${short}</span></a>`;
+ });
+ return '<nav class="nav" aria-label="主导航">'+links.join('')+'</nav>';
+}
+function setViewHash(hash){
+ const url=new URL(location.href);
+ url.hash=hash;
+ if(url.href!==location.href)history.pushState(null,'',url);
+}
+
+// Compare form values, including changes reverted by the user, without storing drafts on disk.
+const modalGuard=(()=>{
+ const form=document.getElementById('modal');
+ const prompt=document.createElement('dialog');
+ prompt.id='discard-dialog';
+ prompt.setAttribute('aria-labelledby','discard-title');
+ prompt.innerHTML=`<h2 id="discard-title">放弃未保存的修改？</h2><p class="sub">关闭后，本次修改将丢失。</p>
+   <div class="row end"><button type="button" class="btn" value="discard">放弃修改</button>
+   <button type="button" class="btn primary" value="edit" autofocus>继续编辑</button></div>`;
+ document.body.append(prompt);
+ let initial;
+ const values=()=>JSON.stringify(Array.from(form.querySelectorAll('input,textarea,select'),el=>
+   el.matches('[type=checkbox],[type=radio]')?el.checked:el.value));
+ const dirty=()=>form.open&&values()!==initial;
+ function close(){
+   if(!dirty())return form.close();
+   if(!prompt.open)prompt.showModal();
+ }
+ prompt.addEventListener('click',e=>{
+   const button=e.target.closest('button');
+   if(!button)return;
+   prompt.close();
+   if(button.value==='discard')form.close();
+ });
+ form.addEventListener('cancel',e=>{e.preventDefault();close()});
+ window.addEventListener('beforeunload',e=>{
+   if(dirty()){e.preventDefault();e.returnValue=true}
+ });
+ return {close,show(){
+   initial=values();
+   if(!form.open)form.showModal();
+   else form.querySelector('input:not([type=hidden]),textarea,select,[data-a=close]')?.focus();
+   form.scrollTop=0;
+ }};
+})();
