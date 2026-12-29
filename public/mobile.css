@@ -100,8 +100,6 @@ body:has(#lab-settings[open]){overflow:hidden}
  .hero .hero-id,.hero .sim,.hero .meta{font-size:.84rem}
  .hero .meta:first-child,.hero .hero-id{max-width:100%}
  .hero .meta+.meta{display:none}
- .hero:after{width:25%;right:4%;top:0}
- .hero>div{width:72%}
  .mobile-rail{margin-bottom:10px;min-height:46px;gap:8px;text-align:left;flex-wrap:wrap}
  .mobile-rail .flex{min-width:0}
  .section-title .grow{flex-basis:10rem}

@@ -18,6 +18,10 @@
 
 演示模板只展示批次管理。请把私人课题的模板和数据导入自己的实例。公开仓库和镜像中都不应存放个人工作区副本。
 
+## 5.5.3 界面更新
+
+「批次记录与归档」横幅改用简洁的线条烧瓶图标，手机和桌面端均为批次信息与图标分别留出空间。此次更新不涉及数据库变更。[升级说明](docs/deployment.md#升级到-553)
+
 ## 升级到 5.5.2
 
 沿用原数据卷。升级前先做卷外备份，再按[部署手册](docs/deployment.md#升级到-552)更新镜像。首次启动会校验旧库快照，增加同步回执表。
@@ -79,7 +83,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.5.2-amd64.tar
+docker load -i fermentation-notes-5.5.3-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```
