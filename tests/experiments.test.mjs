@@ -20,6 +20,24 @@ async function setup(t){
   return {f,user,post,runs,create,get,action};
 }
 
+test('a new blank document can be saved as a template and reused independently',async t=>{
+  const {f,post,create,get}=await setup(t);
+  const a=await create('资料整理',{blankDraft:true});
+  const doc=(await f.api(a,'workspace')).docs.draft;
+  assert.equal(doc.title,'资料整理');
+  assert.deepEqual(doc.nodes,[]);
+  await f.api(a,'workspace',save('templates',[{...doc,title:'归档模板'}]));
+  const {library,libraryVersion}=await get(a);
+  assert.deepEqual(library,['归档模板']);
+  const source={source:a.run,template:0,sourceVersion:libraryVersion};
+  await post({action:'create',name:'冲突',blankDraft:true,...source},400);
+  const b=await create('资料复核',source);
+  const copy=(await f.api(b,'workspace')).docs.draft;
+  assert.notEqual(copy.id,doc.id);
+  assert.equal(copy.title,'归档模板');
+  assert.deepEqual((await f.api(a,'workspace')).docs.draft,doc);
+});
+
 test('simultaneous workspaces, isolated versions, quick notes, clean copies and templates',async t=>{
   const {f,user,post,create,get,action}=await setup(t);
   const a=await create('alpha'),b=await create('beta');

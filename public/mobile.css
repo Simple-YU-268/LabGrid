@@ -2,6 +2,16 @@
 #head .brand svg{width:15px;height:15px;color:var(--muted);margin-left:-4px}
 #head .brand img{border-radius:9px}
 .workspace-title [data-a="empty"]{min-height:44px;font-size:.95rem;margin-left:auto}
+.blank-draft :is(#totals,#inspector,.workspace-title [data-a="library"],.workspace-title [data-a="run"],.workspace-title [data-a="empty"]){display:none}
+.blank-draft .workspace-title{display:flex;flex-wrap:wrap;gap:8px}
+.blank-draft .workspace-title .actions{width:auto}
+.workspace-title [data-a="save"]{min-height:44px}
+.blank-draft .desk{grid-template-columns:minmax(0,1fr)}
+.blank-draft .board{min-height:0}
+.blank-draft .timebar{border-top:0}
+.blank-draft .empty{padding:clamp(44px,9vh,96px) 18px;gap:10px}
+.blank-draft .empty .primary{min-height:48px;width:min(100%,260px);font-size:1rem}
+.blank-draft .empty .action{min-height:44px;font-size:.95rem}
 body:has(#lab-settings[open]){overflow:hidden}
 #lab-settings{width:min(510px,94vw);max-height:min(90dvh,880px);padding:0;scrollbar-width:thin;overscroll-behavior:contain}
 .lab-caption,.lab-footer,.lab-inline,.lab-app,.lab-option,.lab-nav,.lab-choose{display:flex;align-items:center;gap:12px}

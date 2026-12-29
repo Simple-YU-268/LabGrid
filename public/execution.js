@@ -33,7 +33,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    ${navigator.wakeLock?btn('awake',awake()?'关闭常亮':'保持常亮','',awake()?'btn primary':'btn',`aria-pressed="${!!awake()}"`):''}</div></div>
    <div class="between filters"><select id="exec-run" aria-label="切换实验">${options([['','全部进行中实验'],...list.map(x=>[x.id,x.project+' / '+x.name])],selected)}</select>
     <div class="row">${selected?btn('records','历史版本','book','btn',`data-id="${selected}"`):''}<a class="action" href="/#calendar">统一时间轴 ›</a></div></div>`;
-  if(!list.length)return controls+`<div class="panel dash-box">暂无进行中的实验。${btn('new','新建实验','plus','btn primary')}</div>`;
+  if(!list.length)return controls+`<div class="panel dash-box">暂无进行中的实验。${btn('new','添加实验','plus','btn primary')}</div>`;
   const hero=focus?`<div class="exec-focus"><div class="between"><span>${focus.start<=now()?'当前待办':'接下来'} · ${stamp(focus.start)}</span><span>${steps.length-pending.length} / ${steps.length} 已处理</span></div>
    <h2>${safe(focus.title)}</h2><p>${safe(focus.run.name)} · ${focus.fieldCount?focus.fieldCount+' 个字段':'可快速记录'}${focus.deferred?' · 已延期':''}</p>
    <div class="row">${btn('fill','填写记录','note','btn',ref(focus.run,focus))}

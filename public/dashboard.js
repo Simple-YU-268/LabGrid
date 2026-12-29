@@ -102,7 +102,7 @@ function today(){
   return `<div class="between dash-actions"><div class="grow between"><div>
     <p class="sub">${date(t).replace('-','年').replace('-','月')}日　星期${weekdays[week(t)]} · 北京时间</p>
     <h1>今日工作台</h1></div>${btn('newFlow','新建流程','flow','action')}</div>
-    <div class="row">${projectPicker()}${btn('note','快速记录','note')}${btn('new','新建实验','plus','btn primary')}</div></div>
+    <div class="row">${projectPicker()}${btn('note','快速记录','note')}${btn('new','添加实验','plus','btn primary')}</div></div>
   <section class="dash-hero" aria-label="项目概览">
     <dl class="dash-metrics">${[['今日待办',due.length],['已逾期',late],['进行中实验',list.length]].map(([k,v],i)=>
       `<div ${i===1&&v?'class="has-late"':''}><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -123,7 +123,7 @@ function catalog(){
   const matches=runs.filter(x=>(!project||x.project===project)&&
     (filter==='trash'?x.deleted:!x.deleted&&(filter==='all'||x.state===filter))&&
     [x.name,x.record,x.project,x.tag,x.assignee].some(v=>v?.toLowerCase().includes(query.toLowerCase())));
-  return `<div class="between page-title"><h1>我的实验</h1><div class="row"><a class="btn" href="/archive.html#trash">${icon('trash')} 回收站</a>${btn('newFlow','新建流程','flow')}${btn('new','新建实验','plus','btn primary')}</div></div>
+  return `<div class="between page-title"><h1>我的实验</h1><div class="row"><a class="btn" href="/archive.html#trash">${icon('trash')} 回收站</a>${btn('newFlow','新建流程','flow')}${btn('new','添加实验','plus','btn primary')}</div></div>
     <div class="row filters"><input type="search" id="query" placeholder="搜索名称、批次、标签或负责人" aria-label="搜索实验" value="${safe(query)}">
     ${projectPicker()}<select id="state" aria-label="实验状态">${options([['all','全部状态'],...Object.entries(states)],filter)}</select></div>
     <div id="run-list">${matches.length?Array.from(new Set(matches.map(x=>x.project))).map(p=>`<section class="dash-group">${head(safe(p),`<span class="sub">${matches.filter(x=>x.project===p).length} 个实验</span>`)}${cards(matches.filter(x=>x.project===p))}</section>`).join(''):empty(query||project||filter!=='all'?'没有匹配的实验。'+btn('resetFilters','清除筛选','','action'):'新建实验后，可在这里管理批次和样品。')}</div>`
@@ -208,41 +208,67 @@ function showForm(title,content,submit,button='保存'){
 }
 function newFlow(){
   const list=active();
-  const open=id=>location.assign('/editor.html?experiment='+encodeURIComponent(id)+'&newFlow=1');
-  if(list.length===1)return open(list[0].id);
-  if(!list.length)return showForm('新建流程','<p>当前项目没有进行中的实验。请先新建实验，或切换项目。</p>'+btn('new','新建实验','plus','btn primary'));
-  showForm('新建流程',`<label class="field">选择进行中的实验<select name="experiment" required>
-    ${options(list.map(x=>[x.id,x.project+' / '+x.name]),'')}</select></label>
-    <p class="sub">进入编辑器后，确认新建才会替换该实验的草稿。</p>`,
-    ({experiment})=>{
-      if(active().some(x=>x.id===experiment))return open(experiment);
-      $('run-error').textContent='实验状态已变更，请重新选择。';
-    },'前往编辑器');
+  const editor=id=>'/editor.html?experiment='+encodeURIComponent(id)+'&newFlow=1';
+  if(list.length===1)return location.assign(editor(list[0].id));
+  if(!list.length)return showForm('新建流程','<p>当前项目没有进行中的实验。请先添加实验，或切换项目。</p>'+btn('new','添加实验','plus','btn primary'));
+  showForm('选择实验',`<div class="flow-targets">${list.map(x=>`
+    <a href="${safe(editor(x.id))}">
+      <span><strong>${safe(x.name)}</strong><small>${safe([x.project,x.record].filter(Boolean).join(' · '))}</small></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </a>`).join('')}</div>`);
 }
 function edit(x,copy=false){
   const create=!x||copy;
   const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
-  const library=runs.filter(r=>!r.deleted).flatMap(r=>r.library.map((title,i)=>[r.id+':'+i,r.name+' / '+title]));
+  const library=x?[]:runs.filter(r=>!r.deleted).flatMap(r=>r.library.map((title,i)=>({
+    label:title+' · '+r.name,source:r.id,sourceVersion:r.libraryVersion,template:i
+  })));
   const plan=date(now())+'T'+time(now());
   const name=copy?(x.name.slice(0,55)+' · 副本'):x?.name||'';
-  showForm(copy?'复制实验':create?'新建实验':'编辑实验',
+  const extras=`<div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
+     <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span> ${colors.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['松绿','蓝色','琥珀','紫红','草绿','砖红'][i]}" ${c===(x?.color||colors[runs.length%colors.length])?'checked':''}><span></span></label>`).join('')}</div>`;
+  const mode=`<div class="run-mode" role="radiogroup" aria-label="创建方式">
+      <label><input type="radio" name="flowMode" value="template" ${library.length?'checked':''}><span>从模板新建</span></label>
+      <label><input type="radio" name="flowMode" value="blank" ${library.length?'':'checked'}><span>新增流程</span></label>
+    </div>
+    <label class="field" data-template-select>选择模板<select name="template" required>${options(library.map((v,i)=>[String(i),v.label]),'0')}</select></label>
+    <p class="sub" data-template-hint>还没有模板。切换到「新增流程」，编辑后即可保存为模板。</p>
+    <p class="sub" data-blank-hint>创建后直接进入空白编辑器，流程可保存为模板。</p>`;
+  showForm(copy?'复制实验':create?'添加实验':'编辑实验',(!x?mode:'')+
     text('name','实验名称',name,60,'required placeholder="输入实验名称"')+
     text('project','所属项目',x?.project||project||'默认项目',40,'required list="projects" placeholder="选择已有项目或输入新名称"')+
     `<datalist id="projects">${projects().map(p=>`<option value="${safe(p)}"></option>`).join('')}</datalist>
-     <div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
-     <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span> ${colors.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['松绿','蓝色','琥珀','紫红','草绿','砖红'][i]}" ${c===(x?.color||colors[runs.length%colors.length])?'checked':''}><span></span></label>`).join('')}</div>
-     ${create?`<label class="field">计划时间<input type="datetime-local" name="plan" required value="${plan}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>`:''}
-     ${!x?`<label class="field">使用模板<select name="template">${options([['','新建批次'],...library],'')}</select></label>`:''}
+     ${create?`<label class="field">计划时间（北京时间）<input type="datetime-local" name="plan" required value="${plan}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>`:''}
+     ${!x?`<details class="run-extras"><summary>更多设置<span>负责人、标签、颜色</span></summary><div class="stack">${extras}</div></details>`:extras}
      ${copy?'<p class="sub">复制分组和流程，重新开始记录。原实验的日志、样品和计时器保留在原处。</p>':''}
-     ${create?'<p class="sub">时间按北京时间保存。复制或套用流程时以计划时间作为 T0，固定日期的步骤保留原日期。</p>':''}`,
+     ${create?'<p class="sub" data-plan-hint>计划时间为 T0，固定日期的步骤保留原日期。</p>':''}`,
     data=>{
       if(copy){data.source=x.id;data.sourceVersion=x.draftVersion}
-      if(data.template){
-        const [id,n]=data.template.split(':');
-        data.source=id;data.sourceVersion=run(id).libraryVersion;data.template=Number(n);
-      }else delete data.template;
+      if(!x){
+        if(data.flowMode==='blank')data.blankDraft=true;
+        else{
+          const selected=library[data.template];
+          if(!selected)return;
+          data.source=selected.source;data.sourceVersion=selected.sourceVersion;data.template=selected.template;
+        }
+        delete data.flowMode;
+      }
       return mutate({...data,action:create?'create':'edit',...create?{}:{id:x.id,version:x.version}},create?'实验已创建':'实验已更新',create);
-    },create?'创建实验':'保存')
+    },create?'创建实验':'保存');
+  if(x)return;
+  const form=dialog.querySelector('form');
+  function updateMode(){
+    const blank=form.elements.flowMode.value==='blank';
+    form.querySelector('[data-template-select]').hidden=form.elements.template.disabled=blank||!library.length;
+    form.querySelector('[data-template-hint]').hidden=blank||!!library.length;
+    form.querySelector('[data-blank-hint]').hidden=!blank;
+    form.querySelector('[data-plan-hint]').hidden=blank||!library.length;
+    const submit=form.querySelector('[type=submit]');
+    submit.disabled=busy||(!blank&&!library.length);
+    submit.textContent=blank?'创建并编辑流程':'从模板创建';
+  }
+  form.querySelector('.run-mode').addEventListener('change',updateMode);
+  updateMode();
 }
 function manage(x){
   const button=(a,t)=>btn(a,t,'',a==='trash'?'btn danger':'btn',`data-id="${x.id}"`);
@@ -259,7 +285,7 @@ function manage(x){
 }
 function note(selected){
   const list=(page()==='execute'?live():active()).filter(x=>x.record&&x.position!==11&&!x.guidePaused);
-  if(!list.length)return showForm('快速记录','<p>请先创建实验或打开初始实验完成批次设置。</p>'+btn('new','新建实验','plus','btn primary'));
+  if(!list.length)return showForm('快速记录','<p>请先创建实验或打开初始实验完成批次设置。</p>'+btn('new','添加实验','plus','btn primary'));
   showForm('快速记录',`<label class="field">写入实验<select name="id">${options(list.map(x=>[x.id,x.project+' / '+x.name]),selected||'')}</select></label>
     <label class="field">日志内容<textarea name="text" rows="5" required maxlength="2000" placeholder="记录观察或备注"></textarea></label>`,data=>{
     const x=list.find(r=>r.id===data.id);
@@ -287,6 +313,10 @@ async function mutate(body,message,create=false){
       throw Error(result.error||'未能保存实验');
     }
     dialog.close();
+    if(create&&body.blankDraft){
+      location.assign('/editor.html?experiment='+encodeURIComponent(result.id));
+      return;
+    }
     if(create||body.action==='restore'||body.action==='edit'){
       project='';calendarRun='';query='';filter='all';location.hash='runs';
     }

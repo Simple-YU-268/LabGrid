@@ -81,6 +81,12 @@ export async function exercise(w,layout=false){
  }
  fit();
  click('[data-do="new"]');
+ check($('#run-form [value="blank"]').checked&&$('#run-form [name="template"]').disabled,'start blank without templates');
+ click('#run-form [value="template"]');
+ check($('#run-form [type="submit"]').disabled&&!$('#run-form [data-template-hint]').hidden,'empty library');
+ click('#run-form [value="blank"]');
+ check(!$('#run-form [type="submit"]').disabled,'blank flow available');
+ click('#run-form summary');
  check(all('.swatch input[aria-label]').length===6,'labels');
  if(layout)check($('.swatch').getBoundingClientRect().width>=44,'small swatch');
  click('#run-form [data-do="close"]');

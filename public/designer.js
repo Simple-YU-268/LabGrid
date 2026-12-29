@@ -65,26 +65,30 @@ function shell(){
  $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>
  ${mainNavigation('studio')}
  <div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}${iconBtn('help','使用说明','info')}</div></div>`;
- $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${btn('empty','新建流程','plus','action')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存模板','save')+btnMain('run','试运行','play')}</div></div>`
+ $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${btn('empty','新建流程','plus','action')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存为模板','save')+btnMain('run','试运行','play')}</div></div>`
 }
 function render(rep='all'){
+ const blank=!d.nodes.length;
+ $('top').closest('.studio').classList.toggle('blank-draft',blank);
  $('doc-name').textContent=d.title;
  $('totals').textContent=`${d.nodes.length} 个步骤　·　${ex.list.length} 项日程　·　${ex.alerts.length} 次提醒`;
  setViewHash(tab==='agenda'?'schedule':tab==='list'?'list':'');
- $('bar').innerHTML=`<div class="between toolrow">
+ const historyControls=iconBtn('undo','撤销','undo','',!historyStack.length)+iconBtn('redo','重做','redo','',!future.length);
+ const startTime=`<button data-a="t0" class="flex">${icon('clock')}<b>T0</b>${fmt(d.t0,true)}${icon('edit')}</button>`;
+ $('bar').innerHTML=blank?`<div class="between timebar">${startTime}<div class="flex edits">${historyControls}</div></div>`:`<div class="between toolrow">
  <div class="switcher">${btn('design','流程图','board',tab==='design'?'on':'')+btn('list','列表','grid',tab==='list'?'on':'')+btn('agenda','日程','cal',tab==='agenda'?'on':'')}</div>
- <div class="flex edits">${iconBtn('undo','撤销','undo','',!historyStack.length)+iconBtn('redo','重做','redo','',!future.length)}<span class="divider"></span>${btnMain('add','添加步骤','plus')}</div></div>
- <div class="between timebar"><button data-a="t0" class="flex">${icon('clock')}<b>T0</b>${fmt(d.t0,true)}${icon('edit')}</button>
+ <div class="flex edits">${historyControls}<span class="divider"></span>${btnMain('add','添加步骤','plus')}</div></div>
+ <div class="between timebar">${startTime}
  ${ex.pairs.length?btn('conflicts',ex.pairs.length+' 处重叠','flag','alert-link'):badge('时间无重叠')}</div>`;
  for(const button of $('bar').querySelectorAll('.switcher button'))button.setAttribute('aria-pressed',String(button.dataset.a===tab));
  const canvas=$('view').querySelector('.flow-stage');
- $('view').innerHTML=tab==='design'?FlowUI.graph():tab==='list'?design():agenda();
+ $('view').innerHTML=blank?design():tab==='design'?FlowUI.graph():tab==='list'?design():agenda();
  const next=$('view').querySelector('.flow-stage');
  if(next){next.scrollTop=canvas?.scrollTop||0;next.scrollLeft=canvas?.scrollLeft??Math.max(0,(next.scrollWidth-next.clientWidth)/2)}
  if(rep==='all')inspector();else if($('computed'))$('computed').innerHTML=summary();
 }
 function design(){
- if(!d.nodes.length)return `<div class="empty"><h2>从第一个步骤开始</h2><p class="sub">创建自定义步骤，或从模板库载入批次记录与归档示例。</p>${btnMain('add','添加步骤','plus')}</div>`;
+ if(!d.nodes.length)return `<div class="empty">${btnMain('add','添加第一步','plus')}${btn('library','从模板库选择','library','action')}</div>`;
  return `<div class="boardInner"><div class="hint between"><span>按首次开始时间排列</span><span class="pc">拖到另一张卡片上，设为跟随步骤</span></div><div class="chain">${ex.blocks.map(({s,key,begin,end})=>{
    const dep=s.mode==='after'?findB(s.base):null;
    let rule=s.count>1?'每 '+span(s.gap)+' · '+s.count+' 轮':dep?'跟随「'+safe(dep.s.name)+'」'+(s.offset?' + '+span(s.offset,true):''):s.mode==='fixed'?'固定时刻':S.types[s.kind];
@@ -203,7 +207,8 @@ let blankTarget;
 function confirmBlank(){
  if(LabSync.snapshot().readOnly)return err('当前实验只读，无法新建流程。');
  blankTarget=d;
- box('新建空白流程？','<p>将替换当前草稿「'+safe(d.title)+'」。如需保留，请取消并先保存为模板。</p>','emptyOk','确认新建')
+ box('新建流程',field('流程名称（选填）','blankName','','maxlength="50" placeholder="新建实验流程" autocomplete="off"')+
+  '<p class="sub top">将替换草稿「'+safe(d.title)+'」。如需保留，请先保存为模板。</p>','emptyOk','确认新建')
 }
 function loadDoc(obj){
  const clean=JSON.parse(JSON.stringify(obj),(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v);S.calc(clean);clean.id=S.id();clean.revision=1;S.resetDecisions(clean);
@@ -271,7 +276,7 @@ function perform(a){
   case 'help':return box('编辑实验流程',`<div class="stack">${notice('选中步骤即可修改，输入后自动同步至服务器草稿。有效路径同步到统一日历。试运行使用独立副本。')}<p><b>分支</b>　选择任务，在「步骤关系」中添加判断。填写人工选择或数值后启用对应路径。未判定时分支及其汇合点不进入日历。</p><p><b>并行</b>　并行任务跟随原任务的开始时刻。汇合点按所有有效前置任务的最晚结束时间排期。</p><p><b>调整</b>　使用「动态调整」预览受影响的日程，再确认。试运行可独立改期或插入后续任务。</p><p><b>排期</b>　T0 表示批次起点。相对时间跟随 T0，固定日期保持不变。拖动卡片到目标步骤上可设置跟随关系，手机上可直接选时间基准。</p><p><b>重复</b>　分轮登记按开始间隔展开，跟随节点从最后一轮的计划结束时间起算。若仅改一轮，先拆分为独立步骤。</p><p><b>提醒</b>　试运行可预演提醒。订阅 iCal 可在系统日历中查看后续更新，下载 ICS 仅保留当前排期。</p><p class="sub">模板中的 T0、准备时长、登记间隔和提醒提前量均可修改。此排期用于演示记录功能。</p></div>`);
   case 'close':return modalGuard.close();
   case 'hide':hide();if(pc()){toast(userStore?'步骤已更新':'请导出草稿');reveal(sel)}return;
-  case 'design':case 'list':case 'agenda':case 'see':tab=k==='see'?'agenda':k;showAlerts=false;hide();render();if(k!=='see')$('bar').querySelector('.switcher .on').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
+  case 'design':case 'list':case 'agenda':case 'see':tab=k==='see'?'agenda':k;showAlerts=false;hide();render();if(k!=='see')$('bar').querySelector('.switcher .on, [data-a="t0"]').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
   case 'alarms':case 'events':showAlerts=k==='alarms';render('view');return;
   case 'undo':return travel(true);
   case 'redo':return travel(false);
@@ -300,14 +305,14 @@ function perform(a){
     return changeStep(x=>x.alerts.push(m))}
   case 'removeAlert':return changeStep(x=>x.alerts=x.alerts.filter(t=>t!==i));
   case 'conflicts':return box('重叠时段 · '+ex.pairs.length,notice('重叠可以保留。若同一人无法同时操作，可点击步骤调整时间。'+(ex.pairs.length>40?'当前列出最早的 40 处。':''),true)+ex.pairs.slice(0,40).map(([x,y])=>`<div class="top"><h3>${fmt(y.at,true)}</h3>${[x,y].map(t=>btn('open:'+t.key,safe(t.title)+' · '+fmt(t.at),'edit','action')).join('<br>')}</div>`).join(''));
-  case 'save':return box('保存为模板',field('模板名称','savedName',d.title,'maxlength="50"')+'<p class="sub top8">保存分支规则，清空判定结果。重名时自动编号。同一账号的设备可在模板库中载入。</p>','saveOk','保存副本');
+  case 'save':return box('保存为模板',field('模板名称','savedName',d.title,'maxlength="50"')+'<p class="sub top8">保存后可在「添加实验 → 从模板新建」中选择。保留分支规则，不含判定结果。重名时自动编号。</p>','saveOk','保存模板');
   case 'saveOk':return proposedSave();
   case 'library':return templates();
   case 'standard':return loadDoc(S.base());
   case 'empty':return confirmBlank();
   case 'emptyOk':
    if(blankTarget!==d||LabSync.snapshot().readOnly)return err('草稿或权限已变更，请关闭后重试。');
-   return loadDoc({...S.base(d.t0),title:'新建实验流程',nodes:[]});
+   return loadDoc({...S.base(d.t0),title:val('blankName')||'新建实验流程',nodes:[]});
   case 'load':return loadDoc(read(LIB,[])[i]);
   case 'delLib':return box('移除已保存的模板？',notice('将从所有设备的模板库移除「'+safe(read(LIB,[])[i].title)+'」，不影响当前草稿。',true),'removeLib:'+i,'移除');
   case 'removeLib':{const a=read(LIB,[]);a.splice(i,1);if(write(LIB,a))templates();else err('保存失败。');return}
@@ -420,7 +425,7 @@ window.addEventListener('hashchange',()=>{
  const next=location.hash==='#schedule'?'agenda':location.hash==='#list'?'list':'design';
  if(next===tab||!ex)return;
  tab=next;showAlerts=false;hide();render();
- if(!M.open)$('bar').querySelector('.switcher .on').focus({preventScroll:true});
+ if(!M.open)$('bar').querySelector('.switcher .on, [data-a="t0"]').focus({preventScroll:true});
 });
 LabSync.boot({defaults:{draft:d},load(){applyCloud(['draft','trial','templates'],true)},apply:applyCloud});
 

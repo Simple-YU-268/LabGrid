@@ -69,6 +69,10 @@ function create(db,actor,body){
   if(!meta)return fail('请核对实验名、项目名和颜色。');
   const id=randomUUID(),plan=body.plan??wall();
   let original,draft;
+  if(body.blankDraft===true){
+    if(body.source!==undefined||body.template!==undefined)return fail('请选择一种创建方式');
+    draft={title:meta.name.slice(0,50).replace(/[\uD800-\uDBFF]$/,'').trim(),nodes:[]};
+  }
   if(body.source!==undefined){
     const src=typeof body.source==='string'&&findRun(db,actor.id,body.source);
     if(!src||src.deleted)return fail('来源实验不可用',404);
