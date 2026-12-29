@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<base href="/">
+<link rel="icon" href="/app-icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/webapp.webmanifest" crossorigin="use-credentials">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="发酵手记">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#104b43">
+<title>批次记录 · 发酵手记</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="/instruments.css">
+<link rel="stylesheet" href="/workspace.css">
+<link rel="stylesheet" href="/mobile.css">
+</head>
+<body>
+<div id="ws-loading" role="status"><div><strong>发酵手记</strong><p>正在读取实验记录…</p></div></div>
+<header id="head"></header>
+<main id="app"></main>
+<dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="common.js"></script>
+<script src="schedule.js"></script>
+<script src="workspace-merge.js"></script>
+<script src="workspace.js"></script>
+<script src="app.js"></script>
+<script src="/chem-format.js"></script>
+<script src="/chem.js"></script>
+<script src="/reminders.js"></script>
+<script src="/timer.js"></script>
+</body></html>

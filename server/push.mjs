@@ -1,0 +1,205 @@
+import { ECDH } from 'node:crypto';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
+import { owner, reply, transaction } from './db.mjs';
+
+const DAY = 86_400_000;
+const RETRIES = [15_000, 60_000, 300_000, 900_000];
+const fail = (error, status = 400) => reply({ error }, status);
+
+// Only standard browser push services. web-push posts directly with node:https
+// and treats redirects as failures. No proxy, URL or headers from the caller.
+function trusted(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 4096 || !URL.canParse(endpoint)) return false;
+  const url = new URL(endpoint);
+  if (url.href !== endpoint || url.protocol !== 'https:' || url.port ||
+      url.username || url.password || url.hash || url.pathname.length < 2) return false;
+  switch (url.hostname) {
+    case 'web.push.apple.com': return true;
+    case 'fcm.googleapis.com': return /^\/(fcm\/send|wp)\/.+/.test(url.pathname);
+    case 'updates.push.services.mozilla.com': return url.pathname.startsWith('/wpush/');
+    default: return /^[a-z0-9-]+\.notify\.windows\.com$/.test(url.hostname) && url.pathname.startsWith('/w/');
+  }
+}
+
+function validKeys(keys) {
+  if (typeof keys?.p256dh !== 'string' || typeof keys.auth !== 'string' ||
+      !/^[a-zA-Z0-9_-]{87}$/.test(keys.p256dh) || !/^[a-zA-Z0-9_-]{22}$/.test(keys.auth)) return false;
+  try {
+    const point = Buffer.from(keys.p256dh, 'base64url');
+    return point[0] === 4 && ECDH.convertKey(point, 'prime256v1').toString('base64url') === keys.p256dh &&
+      Buffer.from(keys.auth, 'base64url').toString('base64url') === keys.auth;
+  } catch {
+    return false;
+  }
+}
+
+function init(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS push_identity (
+      id INTEGER PRIMARY KEY CHECK(id=1), publicKey TEXT NOT NULL, privateKey TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS push_devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT UNIQUE NOT NULL,
+      p256dh TEXT NOT NULL, auth TEXT NOT NULL, registered INTEGER NOT NULL,
+      expires INTEGER, tested INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS push_delivery (
+      device INTEGER NOT NULL REFERENCES push_devices(id) ON DELETE CASCADE,
+      timer TEXT NOT NULL REFERENCES lab_timers(id) ON DELETE CASCADE,
+      attempt INTEGER NOT NULL, next_at INTEGER, tag TEXT NOT NULL,
+      PRIMARY KEY (device,timer)
+    );
+  `);
+  const keys = db.prepare('SELECT publicKey,privateKey FROM push_identity WHERE id=1').get();
+  if (keys) return keys;
+  const fresh = generateVAPIDKeys();
+  db.prepare('INSERT INTO push_identity VALUES(1,?,?)').run(fresh.publicKey, fresh.privateKey);
+  return fresh;
+}
+
+function retryAt(err, attempt) {
+  const code = err?.statusCode;
+  if (attempt > RETRIES.length || (code && code < 500 && ![408, 429].includes(code))) return null;
+  const now = Date.now();
+  const after = err?.headers?.['retry-after'];
+  const earliest = /^\d+$/.test(after) ? now + Number(after) * 1000 : Date.parse(after) || 0;
+  return earliest > now + DAY ? null : Math.max(now + RETRIES[attempt - 1], earliest);
+}
+
+export function createPush(db, { origin, send = sendNotification }) {
+  const keys = transaction(db, true, () => init(db));
+  const { publicKey } = keys;
+  const vapidDetails = { ...keys, subject: new URL(origin).origin };
+  const https = vapidDetails.subject.startsWith('https://');
+  let closed = false, running = null;
+  const requests = new Set();
+  const count = () => db.prepare('SELECT count(*) AS n FROM push_devices').get().n;
+  const device = db.prepare('SELECT * FROM push_devices WHERE endpoint=?');
+  const purge = db.prepare('DELETE FROM push_devices WHERE expires<=?');
+  const remove = db.prepare('DELETE FROM push_devices WHERE id=? AND p256dh=? AND auth=?');
+  const forget = d => remove.run(d.id, d.p256dh, d.auth);
+
+  async function deliver(d, tag, test = false) {
+    const body = test ? '测试提醒已送达。' : '有一项倒计时已到期，点按查看。';
+    try {
+      if (!trusted(d.endpoint)) return { statusCode: 410 };
+      await send({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
+        JSON.stringify({ title: '发酵手记', body, tag, url: '/' }),
+        { vapidDetails, TTL: test ? 60 : 3600, urgency: 'high', topic: tag, timeout: 10_000 });
+      return null;
+    } catch (error) {
+      return error || new Error('Push failed');
+    }
+  }
+
+  function manage(action, endpoint, subscription) {
+    const now = Date.now();
+    purge.run(now);
+    const row = endpoint && device.get(endpoint);
+    const result = subscribed => reply({ ok: true, subscribed, publicKey, count: count() });
+    if (action === 'status') return result(Boolean(row));
+    if (action === 'unsubscribe') {
+      if (row) forget(row);
+      return result(false);
+    }
+    if (!https) return fail('开启推送前，请为服务器配置 HTTPS 地址。', 503);
+    if (action === 'subscribe') {
+      const { keys, expirationTime = null } = subscription;
+      if (!validKeys(keys)) return fail('订阅密钥无效，请重新授权通知。');
+      if (expirationTime !== null && (!Number.isSafeInteger(expirationTime) || expirationTime <= now)) {
+        return fail('设备订阅已过期，请重新授权通知。');
+      }
+      if (!row && count() >= 12) return fail('最多可订阅 12 台设备，请先在旧设备上关闭提醒。', 409);
+      db.prepare(`INSERT INTO push_devices(endpoint,p256dh,auth,registered,expires)
+        VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET
+        p256dh=excluded.p256dh,auth=excluded.auth,expires=excluded.expires`)
+        .run(endpoint, keys.p256dh, keys.auth, now, expirationTime);
+      return result(true);
+    }
+    if (!row) return fail('本设备尚未订阅，请先开启提醒。', 404);
+    if (row.tested !== null && now - row.tested < 15_000) return fail('请间隔 15 秒后再测试。', 429);
+    db.prepare('UPDATE push_devices SET tested=? WHERE id=?').run(now, row.id);
+    return row; // Test request reserved. Network I/O happens after commit.
+  }
+
+  async function route(req) {
+    if (req.method === 'GET') {
+      purge.run(Date.now());
+      return reply({ publicKey, count: count() });
+    }
+    if (req.method !== 'POST') return fail('不支持此方法。', 405);
+    const data = await req.json().catch(() => null);
+    if (!['subscribe', 'unsubscribe', 'status', 'test'].includes(data?.action)) return fail('无效的推送操作。');
+    const { action, subscription } = data;
+    const endpoint = action === 'subscribe' ? subscription?.endpoint : data.endpoint ?? subscription?.endpoint;
+    if (!(action === 'status' && !endpoint) && !trusted(endpoint)) return fail('此设备的推送地址不受支持。');
+    const result = transaction(db, true, () => manage(action, endpoint, subscription));
+    if (result instanceof Response) return result;
+    const err = await deliver(result, 'timer-test', true);
+    if (err?.statusCode === 404 || err?.statusCode === 410) {
+      forget(result);
+      return fail('推送订阅已失效，请重新开启提醒。', 410);
+    }
+    if (err) return fail('推送服务未接受测试通知，请稍后再试。', 502);
+    return reply({ ok: true, subscribed: Boolean(device.get(endpoint)), publicKey, count: count() });
+  }
+
+  // Read the live timer on every attempt, including retries after a restart.
+  // A NULL next_at marks a terminal result. Do not replay old reminders on a
+  // newly enrolled device, or resend after an overdue timer is paused/resumed.
+  const due = db.prepare(`SELECT d.*,t.id AS timer,
+      t.started+t.duration+t.paused_total AS deadline
+    FROM lab_timers t CROSS JOIN push_devices d
+    LEFT JOIN push_delivery p ON p.timer=t.id AND p.device=d.id
+    WHERE t.owner=? AND t.ended IS NULL AND t.paused IS NULL AND t.duration>0
+      AND deadline>=d.registered AND deadline BETWEEN ? AND ?
+      AND (p.timer IS NULL OR p.next_at<=?)
+    ORDER BY deadline,t.id,d.id LIMIT 8`);
+  const reserve = db.prepare(`INSERT INTO push_delivery(device,timer,attempt,next_at,tag)
+      VALUES(?,?,1,?,lower(hex(randomblob(12))))
+      ON CONFLICT(device,timer) DO UPDATE SET attempt=attempt+1,next_at=excluded.next_at
+      RETURNING attempt,tag`);
+  const finish = db.prepare('UPDATE push_delivery SET next_at=? WHERE device=? AND timer=? AND attempt=?');
+  const clean = db.prepare(`DELETE FROM push_delivery WHERE NOT EXISTS
+    (SELECT 1 FROM lab_timers t WHERE t.id=timer AND t.ended IS NULL)`);
+
+  function claim() {
+    const now = Date.now();
+    purge.run(now);
+    clean.run();
+    // BEGIN IMMEDIATE protects this claim across processes. A short lease
+    // recovers interrupted sends. Stable tag + Topic coalesce ambiguous retries.
+    return due.all(owner, now - DAY, now, now).map(d => ({
+      ...d, ...reserve.get(d.id, d.timer, now + 90_000)
+    }));
+  }
+
+  async function processBatch() {
+    const batch = transaction(db, true, claim);
+    await Promise.all(batch.map(async d => {
+      const err = await deliver(d, d.tag);
+      if (err?.statusCode === 404 || err?.statusCode === 410) forget(d);
+      else finish.run(err ? retryAt(err, d.attempt) : null, d.id, d.timer, d.attempt);
+    }));
+  }
+
+  return {
+    async handle(req) {
+      if (closed) return fail('推送服务正在关闭。', 503);
+      const work = route(req);
+      requests.add(work);
+      try { return await work; }
+      catch { return fail('暂时无法管理设备提醒，请重试。', 503); }
+      finally { requests.delete(work); }
+    },
+    async tick() {
+      if (closed || !https) return;
+      if (!running) running = processBatch().finally(() => { running = null; });
+      return running;
+    },
+    async close() {
+      closed = true;
+      await Promise.allSettled([...requests, running]);
+    }
+  };
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>发酵手记</title>
+  <defs>
+    <linearGradient id="teal" x1=".16" y1="0" x2=".84" y2="1">
+      <stop stop-color="#146559"/>
+      <stop offset=".54" stop-color="#0e5147"/>
+      <stop offset="1" stop-color="#083e39"/>
+    </linearGradient>
+    <linearGradient id="mint" x1=".24" y1="0" x2=".75" y2="1">
+      <stop stop-color="#b4f5d3"/>
+      <stop offset="1" stop-color="#66dbaa"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#teal)" d="M0 0H512V512H0Z"/>
+  <path fill="url(#mint)" d="M165 287C224 251 273 324 344 281L388 359Q407 393 365 393H147Q105 393 124 359Z"/>
+  <g fill="none" stroke="#f0fcf6" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M211 109V199Q211 210 205 220L124 359Q105 393 147 393H365Q407 393 388 359L307 220Q301 210 301 199V109"/>
+    <path d="M181 109H331"/>
+  </g>
+  <circle cx="242" cy="236" r="13" fill="#adf4d2"/>
+  <circle cx="269" cy="194" r="8" fill="#effbf3"/>
+</svg>

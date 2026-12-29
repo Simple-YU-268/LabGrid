@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "发酵手记",
+  "short_name": "发酵手记",
+  "description": "实验流程、批次记录、样品台账与日历提醒",
+  "lang": "zh-CN",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f5",
+  "theme_color": "#104b43",
+  "icons": [
+    {"src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any"},
+    {"src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any"},
+    {"src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name":"发酵日历","url":"/#calendar"},
+    {"name":"流程编辑器","url":"/editor.html"},
+    {"name":"实验日志","url":"/#log"}
+  ]
+}

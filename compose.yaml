@@ -1,0 +1,38 @@
+name: fermentation-notes
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      LAB_ORIGIN: ${LAB_ORIGIN:?Please run setup first}
+      LAB_PASSWORD: ${LAB_PASSWORD:?Please run setup first}
+    volumes:
+      - labdata:/app/data
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 45s
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      LAB_DOMAIN: ${LAB_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - caddy_config:/config
+volumes:
+  labdata:
+  certs:
+  caddy_config:
