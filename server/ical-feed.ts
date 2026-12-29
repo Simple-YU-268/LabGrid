@@ -1,3 +1,4 @@
+import { Schedule } from './schedule.mjs';
 /** Server-only renderer. Deployment defaults to generic titles. Never include notes or results. */
 export type FeedInput = {
   experiments?: {id:string, name:string, guide:any, draft:any, timers:any[]}[];
@@ -16,6 +17,9 @@ export type FeedInput = {
 type Item = {
   group: "批次记录" | "步骤" | "倒计时";
   key: string;
+  lane?: string;
+  step?: string;
+  needsDecision?: boolean;
   start: number;
   end: number;
   alarms: number[];
@@ -69,43 +73,16 @@ function batch(g: any, out: Item[]) {
 }
 
 function workflow(d: any, out: Item[]) {
-  const origin = wall(d.t0);
-  check(Array.isArray(d.nodes) && d.nodes.length <= 80);
-  const nodes = new Map<string, any>();
-  let count = 0;
-  for (const node of d.nodes) {
-    check(node && typeof node.key === "string" && node.key && !nodes.has(node.key));
-    check(whole(node.count,1,99) && whole(node.len,0,525600) && whole(node.gap,1,525600));
-    check(whole(node.offset, node.mode === "after" ? 0 : -525600, 525600));
-    check(Array.isArray(node.alerts) && node.alerts.length <= 8 &&
-      node.alerts.every((a: number) => whole(a,0,43200)));
-    count += node.count;
-    check(count <= 500);
-    nodes.set(node.key, node);
-  }
-  const seen = new Set<string>(), ends = new Map<string,number>();
-  function resolve(k: string): number {
-    const cached = ends.get(k);
-    if (cached !== undefined) return cached;
-    const s = nodes.get(k);
-    check(s && !seen.has(k));
-    seen.add(k);
-    check(["fixed","relative","after"].includes(s.mode));
-    const begin = s.mode === "fixed" ? wall(s.fixed)
-      : (s.mode === "after" ? resolve(s.base) : origin) + s.offset * minute;
-    const alarms = Array.from(new Set<number>(s.alerts)).sort((a,b) => b - a);
-    let end = begin;
-    for (let j = 0; j < s.count; j++) {
-      const start = begin + j * s.gap * minute;
-      end = start + s.len * minute;
-      const title = typeof s.name === "string" && s.name.trim()
-        ? s.name + (s.count > 1 ? " · 第 " + (j+1) + " 轮" : "") : undefined;
-      out.push({ group:"步骤",key:JSON.stringify([d.id ?? "",k,j]),start,end,alarms,title });
+  try {
+    const plan=Schedule.calc(d,{calendar:true,conflicts:false});
+    const blocks=new Map(plan.blocks.map(b=>[b.key,b] as const));
+    for(const event of plan.list){
+      const block=blocks.get(event.key)!;
+      out.push({group:'步骤',key:JSON.stringify([d.id,event.key,event.j]),start:wall(event.start),
+        end:wall(event.end),alarms:event.alerts,title:event.title,step:event.key,lane:block.lane,
+        needsDecision:plan.pending.includes(block)&&event.j===block.s.count-1});
     }
-    ends.set(k,end);
-    return end;
-  }
-  for (const key of nodes.keys()) resolve(key);
+  } catch { check(false); }
 }
 
 function countdowns(rows: any[], out: Item[]) {

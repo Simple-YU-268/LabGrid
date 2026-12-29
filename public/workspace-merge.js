@@ -10,7 +10,7 @@
     order:'复核顺序', mat:'复核记录', matTime:'复核时间', seed:'文档核对时间', zero:'批次起点',
     seedOD:'初始读数', hplc:'设备预约', end:'结束时间', place:'样品去向', title:'流程标题',
     t0:'起点 T0', name:'步骤名称', details:'操作说明', alerts:'提醒', kind:'步骤类型',
-    count:'重复次数', gap:'重复间隔', len:'持续时间', offset:'偏移时间', fixed:'固定时间', base:'关联步骤', mode:'时间模式'
+    count:'重复次数', gap:'重复间隔', len:'持续时间', offset:'偏移时间', fixed:'固定时间', base:'关联步骤', mode:'时间模式',flow:'分支或并行关系'
   };
   function eq(a,b) {
     if (a === b) return true;
@@ -142,7 +142,7 @@
         if (Math.min(l.revision,c.revision)<b.revision) return fail('草稿版本已回退');
         const out=fields(b,l,c,['nodes','revision']);
         out.nodes=collection([b.nodes,l.nodes,c.nodes],'key','步骤',(v,a,z,desc)=>{
-          if(collide(v,a,z,['mode','base','fixed','offset'])) conflicts.add(desc+'时间基准冲突');
+          if(collide(v,a,z,['mode','base','fixed','offset','flow'])) conflicts.add(desc+'时间基准冲突');
           return fields(v,a,z,[],k=>desc+'的'+(names[k]||'设置')+'不一致');
         });
         const sameContent=d=>eq({...d,revision:0},{...out,revision:0});

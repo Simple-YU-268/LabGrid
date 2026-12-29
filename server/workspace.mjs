@@ -1,3 +1,4 @@
+import {Schedule} from './schedule.mjs';
 import { isActive, acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 
 const keys = ["guide", "draft", "templates", "trial"];
@@ -11,45 +12,13 @@ const int = (v, min, max) =>
 const str = (v) => typeof v === "string";
 const stamp = (v) => str(v) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v) &&
   Number.isFinite(Date.parse(v + ":00Z")) && new Date(v + ":00Z").toISOString().slice(0,16) === v;
-const scheduled = v => stamp(v) && v >= "2020-01-01" && v < "2101-01-01";
 const token = (v) => str(v) && /^[a-zA-Z0-9_-]{1,44}$/.test(v);
 
 function workflow(d) {
-  if (!obj(d) || !token(d.id) || !str(d.title) || !d.title.trim() || d.title.length > 50 ||
-      !scheduled(d.t0) || !int(d.revision, 1, 2e9) || !Array.isArray(d.nodes) || d.nodes.length > 80) return false;
-  let count = 0;
-  const deps = new Map();
-  for (const n of d.nodes) {
-    if (!obj(n) || !token(n.key) || deps.has(n.key) || !int(n.kind, 0, 5) ||
-        !str(n.name) || !n.name.trim() || n.name.length > 50 || !str(n.details) || n.details.length > 1800 ||
-        !int(n.count, 1, 99) || !int(n.gap, 1, 525600) || !int(n.len, 0, 525600) ||
-        !str(n.mode) || !["after","relative","fixed"].includes(n.mode) ||
-        !int(n.offset, n.mode === "after" ? 0: -525600, 525600) || !scheduled(n.fixed) ||
-        !str(n.base) || (n.base && !token(n.base)) || !Array.isArray(n.alerts) ||
-        n.alerts.length > 8 || n.alerts.some(m => !int(m, 0, 43200)) ||
-        new Set(n.alerts).size !== n.alerts.length) return false;
-    count += n.count;
-    deps.set(n.key, n);
-  }
-  // Mirror the editor bounds for computed steps too. Malformed backups must
-  // not leave a document the editor cannot display.
-  const ends = new Map(), visiting = new Set();
-  const t0 = Date.parse(d.t0 + ":00Z");
-  function resolve(key) {
-    if (ends.has(key)) return ends.get(key);
-    if (!deps.has(key) || visiting.has(key)) return NaN;
-    visiting.add(key);
-    const n = deps.get(key);
-    const begin = n.mode === "fixed" ? Date.parse(n.fixed + ":00Z") :
-      (n.mode === "after" ? resolve(n.base) : t0) + 60000 * n.offset;
-    const end = begin + ((n.count-1)*n.gap + n.len) * 60000;
-    visiting.delete(key);
-    if (begin < Date.UTC(2020,0,1) || end >= Date.UTC(2101,0,1)) return NaN;
-    ends.set(key,end);
-    return end;
-  }
-  for (const key of deps.keys()) if (!Number.isFinite(resolve(key))) return false;
-  return count <= 500;
+  try {
+    Schedule.calc(d,{conflicts:false});
+    return true;
+  } catch { return false; }
 }
 
 function valid(key, v) {

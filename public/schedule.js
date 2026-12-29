@@ -23,13 +23,46 @@ const Schedule=(()=>{
  function requireThat(ok,message){if(!ok)throw Error(message)}
  const whole=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
  const validKey=k=>typeof k==='string'&&/^[A-Za-z0-9_-]{1,44}$/.test(k);
- function calc(doc){
+ // Conditional routes are declarative data. Never execute user expressions.
+ const ops={manual:'手动选择',gt:'>',gte:'≥',eq:'=',lte:'≤',lt:'<'};
+ const finite=v=>typeof v==='number'&&Number.isFinite(v);
+ function outcome(c){
+  if(!c||c.value===null)return null;
+  if(c.op==='manual')return c.value;
+  const a=c.value,b=c.threshold;
+  return {gt:a>b,gte:a>=b,eq:a===b,lte:a<=b,lt:a<b}[c.op]?'yes':'no'
+ }
+ function parents(s){return s.mode==='after'?[s.base,...(s.flow?.wait||[])]:s.mode==='parallel'?[s.base]:[]}
+ function clearLinks(s){
+  s.base='';
+  if(s.flow){delete s.flow.wait;delete s.flow.path}
+  return s
+ }
+ function resetDecisions(doc){
+  for(const s of doc.nodes)if(s.flow?.condition)s.flow.condition.value=null;
+  return doc
+ }
+ function checkLogic(s){
+  const f=s.flow;
+  if(f===undefined)return;
+  requireThat(f&&typeof f==='object'&&!Array.isArray(f)&&Object.keys(f).every(k=>['path','condition','wait'].includes(k)),'流程关系格式无效。');
+  if(f.wait!==undefined)requireThat(s.mode==='after'&&Array.isArray(f.wait)&&f.wait.length>=1&&f.wait.length<80&&f.wait.every(validKey)&&new Set([s.base,...f.wait]).size===1+f.wait.length,'汇合时请选择不同的前置步骤。');
+  if(f.path!==undefined)requireThat(s.mode==='after'&&!f.wait&&['yes','no'].includes(f.path),'条件路径只能跟随一个判断节点。');
+  if(f.condition!==undefined){
+   const c=f.condition;
+   requireThat(c&&typeof c==='object'&&typeof c.label==='string'&&c.label.trim()&&c.label.length<=80&&typeof c.op==='string'&&Object.hasOwn(ops,c.op),'请填写有效的判断条件。');
+   requireThat(c.op==='manual'?[null,'yes','no'].includes(c.value):finite(c.threshold)&&(c.value===null||finite(c.value)),'请检查阈值和判定值。')
+  }
+ }
+ // Both the editor and the server use these same graph and timing rules.
+ function calc(doc,{calendar=false,conflicts=true}={}){
   requireThat(doc&&validKey(doc.id)&&whole(doc.revision,1,2000000000)&&Array.isArray(doc.nodes)&&doc.nodes.length<=80&&fixed(doc.t0)&&typeof doc.title==='string'&&doc.title.trim()&&doc.title.length<=50,'模板格式或 T0 无效。');
   let map=new Map(),done=new Map(),visiting=new Set(),list=[],t0=minute(doc.t0),n=0;
   for(const s of doc.nodes){
-   requireThat(s&&validKey(s.key)&&!map.has(s.key)&&whole(s.kind,0,5)&&typeof s.name==='string'&&s.name.trim()&&s.name.length<=50&&typeof s.details==='string'&&s.details.length<=1800,'请核对步骤编号、类型、名称和说明。');
-   requireThat(['relative','after','fixed'].includes(s.mode)&&validKey(s.base||'none')&&typeof s.base==='string'&&fixed(s.fixed)&&whole(s.offset,-525600,525600)&&whole(s.len,0,525600)&&whole(s.count,1,99)&&whole(s.gap,1,525600),'单项时长与间隔最多 365 天，每步可重复 1 至 99 次。');
-   requireThat(s.mode!=='after'||s.offset>=0,'跟随步骤的等待时间不能小于零。');
+   requireThat(s&&validKey(s.key)&&!map.has(s.key)&&whole(s.kind,0,5)&&typeof s.name==='string'&&s.name.trim()&&(calendar||s.name.length<=50)&&typeof s.details==='string'&&s.details.length<=1800,'请核对步骤编号、类型、名称和说明。');
+   requireThat(['relative','after','parallel','fixed'].includes(s.mode)&&validKey(s.base||'none')&&typeof s.base==='string'&&fixed(s.fixed)&&whole(s.offset,-525600,525600)&&whole(s.len,0,525600)&&whole(s.count,1,99)&&whole(s.gap,1,525600),'单项时长与间隔最多 365 天，每步可重复 1 至 99 次。');
+   checkLogic(s);
+   requireThat(!['after','parallel'].includes(s.mode)||s.offset>=0,'跟随步骤的等待时间不能小于零。');
    requireThat(Array.isArray(s.alerts)&&s.alerts.length<=8&&s.alerts.every(m=>whole(m,0,43200))&&new Set(s.alerts).size===s.alerts.length,'每步最多 8 个提醒，最多提前 30 天。');
    n+=s.count;map.set(s.key,s)
   }
@@ -37,13 +70,30 @@ const Schedule=(()=>{
   function resolve(key){
    if(done.has(key))return done.get(key);
    const s=map.get(key);requireThat(!!s,'找不到所依赖的步骤。');requireThat(!visiting.has(key),'步骤不能互相等待，请更换跟随对象。');visiting.add(key);
-   const begin=s.mode==='fixed'?minute(s.fixed):s.mode==='relative'?t0+s.offset:resolve(s.base).end+s.offset;
+   const deps=parents(s).map(resolve);
+   let state='active',active=deps.filter(x=>x.state==='active');
+   if(deps.some(x=>x.state==='pending'))state='pending';
+   else if(deps.length&&!active.length)state='skipped';
+   if(s.flow?.path){
+    const c=deps[0].s.flow?.condition;
+    requireThat(c,'条件路径缺少对应的判断节点。');
+    if(state==='active'){
+     const result=outcome(c);
+     if(result===null)state='pending';
+     else if(result!==s.flow.path)state='skipped'
+    }
+   }
+   const latest=deps.length?Math.max(...(active.length?active:deps).map(x=>x.end)):t0;
+   const anchor=s.mode==='parallel'?deps[0].begin:s.mode==='after'?latest:t0;
+   const begin=s.mode==='fixed'?minute(s.fixed):anchor+s.offset;
    const end=begin+(s.count-1)*s.gap+s.len;
    requireThat(fixed(time(begin))&&fixed(time(end)),'请将排期控制在 2020 至 2100 年内。');
-   const r={key,s,begin,end};done.set(key,r);visiting.delete(key);return r
+   const lane=s.mode==='parallel'?deps[0].lane:key;
+   const r={key,s,begin,end,state,anchor,lane};done.set(key,r);visiting.delete(key);return r
   }
   const blocks=doc.nodes.map(s=>resolve(s.key)).sort((a,b)=>a.begin-b.begin);
   for(const b of blocks){
+   if(b.state!=='active')continue;
    const {s,key,begin}=b;
    for(let j=0;j<s.count;j++){
     const t=begin+s.gap*j;
@@ -53,17 +103,30 @@ const Schedule=(()=>{
   list.sort((a,b)=>a.at-b.at);
   const alerts=list.flatMap(x=>x.alerts.map(m=>({when:x.at-m,lead:m,event:x,aid:x.uid+'_'+m}))).sort((a,b)=>a.when-b.when);
   const pairs=[],overlap=new Set();
-  for(let i=0;i<list.length;i++){
+  if(conflicts)for(let i=0;i<list.length;i++){
    let a=list[i];
    for(let j=i+1;j<list.length&&list[j].at<Math.max(a.at+1,a.until);j++){
-    const b=list[j];overlap.add(a.uid);overlap.add(b.uid);pairs.push([a,b])
+    const b=list[j];if(a.key!==b.key&&done.get(a.key).lane===done.get(b.key).lane)continue;overlap.add(a.uid);overlap.add(b.uid);pairs.push([a,b])
    }
   }
-  return {blocks,list,alerts,pairs,overlap,t0}
+  const pending=blocks.filter(b=>b.state==='active'&&b.s.flow?.condition&&outcome(b.s.flow.condition)===null);
+  return {blocks,list,alerts,pairs,overlap,t0,pending}
  }
  function detach(doc,key){
   const b=calc(doc);
-  for(const v of b.blocks){if(v.s.mode==='after'&&v.s.base===key){v.s.mode='relative';v.s.offset=v.begin-b.t0;v.s.base=''}}
+  for(const v of b.blocks){
+   if(!parents(v.s).includes(key))continue;
+   const t=v.s,remaining=parents(t).filter(k=>k!==key);
+   requireThat(!t.flow?.path,'请先在判断节点移除分支规则，再删除该节点。');
+   clearLinks(t);
+   if(remaining.length){
+    t.base=remaining[0];
+    if(remaining.length>1)t.flow.wait=remaining.slice(1)
+   }else{
+    t.mode='relative';t.offset=v.begin-b.t0;
+    if(Math.abs(t.offset)>525600){t.mode='fixed';t.fixed=time(v.begin);t.offset=0}
+   }
+  }
   doc.nodes=doc.nodes.filter(x=>x.key!==key);
  }
  function offsetBy(doc,key,delta){
@@ -76,10 +139,28 @@ const Schedule=(()=>{
   if(!b||b.s.count<2||doc.nodes.length+b.s.count-1>80)throw Error('拆分后步骤数不能超过 80 个。');
   const t=b.s;
   const children=Array.from({length:t.count},(_,i)=>({...clone(t),key:i===0?t.key:id(),name:(t.name.slice(0,40)+' · 第 '+(i+1)+' 轮'),count:1,offset:t.mode==='fixed'?0:t.offset+i*t.gap,fixed:t.mode==='fixed'?time(b.begin+i*t.gap):t.fixed}));
-  for(const v of doc.nodes)if(v.mode==='after'&&v.base===key)v.base=children.at(-1).key;
+  for(const c of children.slice(0,-1))if(c.flow)delete c.flow.condition;
+  for(const v of doc.nodes)if(v.mode==='after'){
+   if(v.base===key)v.base=children.at(-1).key;
+   if(v.flow?.wait)v.flow.wait=v.flow.wait.map(k=>k===key?children.at(-1).key:k)
+  }
   doc.nodes.splice(doc.nodes.indexOf(t),1,...children);return children[j||0].key;
  }
- return {clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed};
+ function adjustment(doc,key,start,len){
+  const next=clone(doc),b=calc(next).blocks.find(x=>x.key===key);
+  requireThat(b&&fixed(start)&&whole(len,0,525600),'请检查开始时间与持续分钟数。');
+  offsetBy(next,key,minute(start)-b.begin);b.s.len=len;
+  calc(next);return next
+ }
+ function changes(before,after){
+  const a=new Map(before.list.map(i=>[i.uid,i])),b=new Map(after.list.map(i=>[i.uid,i]));
+  return [...new Set([...a.keys(),...b.keys()])].map(uid=>({uid,old:a.get(uid),next:b.get(uid)}))
+   .filter(x=>!x.old||!x.next||x.old.at!==x.next.at||x.old.until!==x.next.until);
+ }
+ return {clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
+  parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes};
 })();
 if(typeof module!=='undefined')module.exports=Schedule;
 
+// Also loaded as a side-effect module by the Node server.
+if(typeof window==='undefined')globalThis.LabSchedule=Schedule;

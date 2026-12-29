@@ -116,3 +116,5 @@ body:has(#run-form[open]){overflow:hidden}
  #toast{bottom:calc(var(--nav-space) + 10px)}
 }
 @media(max-width:365px){.dash-pair{grid-template-columns:minmax(0,1fr)}.swatch{width:23px}.run-card{padding-inline:13px}.run-foot{font-size:.83rem}}
+
+#dashboard .dash-pending{display:block;background:var(--sand);color:var(--yellow);padding:8px 10px;border-radius:8px;margin-top:10px;font-size:.89rem}

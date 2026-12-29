@@ -47,11 +47,11 @@ function entry(i){
   const x=i.run,late=i.start<now()&&!i.done, timer=i.group==='倒计时';
   const datePart=date(i.start)===date(now())?'':date(i.start).slice(5).replace('-','/')+' ';
   const target=i.group==='步骤'?'studio':'guide';
-  const url=timer?`data-tc="choose" data-key="${safe(i.key)}"`:`href="${link(x,target)}"`;
+  const url=i.needsDecision?`href="/editor.html?experiment=${x.id}&decision=${i.step}"`:timer?`data-tc="choose" data-key="${safe(i.key)}"`:`href="${link(x,target)}"`;
   const tag=timer?'button':'a';
   return `<div class="dash-task ${i.done?'is-done':''}" style="--run:${x.color}">
     <time class="${late?'danger':''}"><small>${datePart}</small>${time(i.start)}</time>
-    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${late?' · 已逾期':''}</small></${tag}>
+    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${i.needsDecision?' · 点击判定':''}${late?' · 已逾期':''}</small></${tag}>
     ${i.group==='步骤'?btn('mark',i.done?'撤销':'完成','','action',`data-id="${x.id}" data-key="${safe(i.key)}"`):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
 }
 function card(x){
@@ -66,6 +66,7 @@ function card(x){
     ${x.deleted?`<p class="sub">${date(x.deleted)} 移入回收站</p>${btn('restore','恢复实验','','action',`data-id="${x.id}"`)}`:`
     <div class="run-progress"><progress value="${done}" max="${total}"></progress><small>${tasks.length?'流程':'批次'} ${done}/${total}</small></div>
     <p class="run-next">${x.state!=='active'?'只读 · 可在管理菜单恢复':next?`${label(next.start)} ${time(next.start)}　${safe(next.title)}`:'暂无待办 · 打开实验设置排期'}</p>
+    ${x.pending&&x.state==='active'?`<a class="dash-pending" href="/editor.html?experiment=${x.id}">${icon('flag')} ${x.pending} 项条件待判定 ›</a>`:''}
     <div class="run-foot"><a href="${link(x)}">${icon('flow')} 引导</a><a href="/editor.html?experiment=${x.id}">流程</a>
     <a href="${link(x,'samples')}">样品 ${x.samples}</a><a href="${link(x,'log')}">日志 ${x.notes}</a></div>`}
   </article>`
@@ -125,11 +126,15 @@ function calendar(){
       <b>${midnight(now())===t?'今':Number(date(t).slice(-2))}</b><span>${events.slice(0,3).map(i=>dot(i.run)).join('')}</span><small>${events.length?events.length+' 项':''}</small></button>`
   }).join('');
   const chosen=mode==='week'?visible:byDay(cursor);
-  const conflict=new Set();let longest;
+  const conflict=new Set(),ongoing=new Set();
   for(const item of chosen){
     if(item.done)continue;
-    if(longest&&item.start<Math.max(longest.end,longest.start+60000)){conflict.add(item);conflict.add(longest)}
-    if(!longest||item.end>=longest.end)longest=item;
+    for(const prev of ongoing){
+      if(Math.max(prev.end,prev.start+60000)<=item.start){ongoing.delete(prev);continue}
+      if(item.lane&&prev.lane===item.lane&&item.step!==prev.step&&prev.run.id===item.run.id)continue;
+      conflict.add(item);conflict.add(prev)
+    }
+    ongoing.add(item);
   }
   return `<div class="between page-title"><h1>统一日历</h1><button class="btn" data-lab="cal">${icon('cal')}订阅 iCal</button></div>
    <div class="row filters">${projectPicker()}<select id="cal-run" aria-label="选择实验">${options([['','全部实验'],...list.map(x=>[x.id,x.name])],calendarRun)}</select>

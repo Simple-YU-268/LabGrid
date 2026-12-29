@@ -1,3 +1,4 @@
+import {Schedule} from './schedule.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {acceptsJson, reply, transaction} from './db.mjs';
 import {readDoc, insertRevision, valid, maxBytes} from './workspace.mjs';
@@ -20,14 +21,14 @@ function summary(db,e){
   const timers=db.prepare('SELECT id,label,started,duration,paused_total,paused FROM lab_timers WHERE owner=? AND ended IS NULL').all(e.id);
   const marks=new Set(db.prepare('SELECT task FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>x.task));
   const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
-  const items=agenda(guide,draft,timers).map(({key,title,start,end,group})=>({
-    key,title,start,end,group,done:group==='步骤'?marks.has(key):group==='批次记录'&&guide.pos>=progress[key]
+  const items=agenda(guide,draft,timers).map(({key,title,start,end,group,lane,step,needsDecision})=>({
+    key,title,start,end,group,lane,step,needsDecision,done:group==='步骤'?marks.has(key):group==='批次记录'&&guide.pos>=progress[key]
   })).sort((a,b)=>a.start-b.start);
   const last=guide?.log.at(-1);
   return {...row,items,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
     notes:guide?.log.length||0,samples:Object.keys(guide?.samples||{}).length,
     last:last?{text:last.text.slice(0,120),at:last.recorded}:null,
-    draft:draft?.title,library:library.map(x=>x.title),
+    pending:items.filter(i=>i.needsDecision).length,draft:draft?.title,library:library.map(x=>x.title),
     docsVersion:current(db,e.id,'guide'),draftVersion:current(db,e.id,'draft'),libraryVersion:current(db,e.id,'templates')};
 }
 
@@ -86,7 +87,7 @@ function create(db,actor,body){
     seed:'',zero:'',end:'',hplc:'',place:'',mat:'',memo:'',file:''};
   if(typeof plan!=='string'||!valid('guide',guide)||plan<'2020'||plan>='2101')return fail('请核对计划时间');
   if(draft){
-    draft={...draft,id:randomUUID(),revision:1,t0:plan};
+    draft=Schedule.resetDecisions({...draft,id:randomUUID(),revision:1,t0:plan});
     if(!valid('draft',draft))return fail('流程日期超出可用范围，请检查时间');
   }
   db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));

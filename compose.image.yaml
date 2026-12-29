@@ -1,5 +1,5 @@
 # Use with compose.yaml and "up -d --no-build" to run a prebuilt image.
 services:
   app:
-    image: ${LAB_IMAGE:-fermentation-notes:5.3.0}
+    image: ${LAB_IMAGE:-fermentation-notes:5.4.0}
     pull_policy: never

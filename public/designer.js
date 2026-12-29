@@ -7,7 +7,7 @@ Object.assign(paths,{
  library:'M3 4v16M8 4v16M13 4v16M16 5l5 14',board:'M3 3h6v5H3zM15 16h6v5h-6zM6 8v10h9M10 5h8v6'}
 );
 const kindicons=['flow','flask','grid','tube','chart','book'];
-let d=S.base(),userStore=true,historyStack=[],future=[],series='',ex,sel='sample',pickMode=false,tab=location.hash==='#schedule'?'agenda':'design',snackTimer,showAlerts=false,dragged='',sim=null;
+let d=S.base(),userStore=true,historyStack=[],future=[],series='',ex,sel='sample',pickMode=false,tab=location.hash==='#schedule'?'agenda':location.hash==='#list'?'list':'design',snackTimer,showAlerts=false,dragged='',sim=null;
 function read(k,def){return LabSync.read(k,def)}
 function write(k,v){return LabSync.write(k,v)}
 
@@ -70,14 +70,17 @@ function shell(){
 function render(rep='all'){
  $('doc-name').textContent=d.title;
  $('totals').textContent=`${d.nodes.length} 个步骤　·　${ex.list.length} 项日程　·　${ex.alerts.length} 次提醒`;
- setViewHash(tab==='agenda'?'schedule':'');
+ setViewHash(tab==='agenda'?'schedule':tab==='list'?'list':'');
  $('bar').innerHTML=`<div class="between toolrow">
- <div class="switcher">${btn('design','流程图','board',tab==='design'?'on':'')+btn('agenda','草稿预览','cal',tab==='agenda'?'on':'')}</div>
+ <div class="switcher">${btn('design','流程图','board',tab==='design'?'on':'')+btn('list','列表','grid',tab==='list'?'on':'')+btn('agenda','日程','cal',tab==='agenda'?'on':'')}</div>
  <div class="flex edits">${iconBtn('undo','撤销','undo','',!historyStack.length)+iconBtn('redo','重做','redo','',!future.length)}<span class="divider"></span>${btnMain('add','添加步骤','plus')}</div></div>
  <div class="between timebar"><button data-a="t0" class="flex">${icon('clock')}<b>T0</b>${fmt(d.t0,true)}${icon('edit')}</button>
  ${ex.pairs.length?btn('conflicts',ex.pairs.length+' 处重叠','flag','alert-link'):badge('时间无重叠')}</div>`;
  for(const button of $('bar').querySelectorAll('.switcher button'))button.setAttribute('aria-pressed',String(button.dataset.a===tab));
- $('view').innerHTML=tab==='design'?design():agenda();
+ const canvas=$('view').querySelector('.flow-stage');
+ $('view').innerHTML=tab==='design'?FlowUI.graph():tab==='list'?design():agenda();
+ const next=$('view').querySelector('.flow-stage');
+ if(next){next.scrollTop=canvas?.scrollTop||0;next.scrollLeft=canvas?.scrollLeft??Math.max(0,(next.scrollWidth-next.clientWidth)/2)}
  if(rep==='all')inspector();else if($('computed'))$('computed').innerHTML=summary();
 }
 function design(){
@@ -85,6 +88,8 @@ function design(){
  return `<div class="boardInner"><div class="hint between"><span>按首次开始时间排列</span><span class="pc">拖到另一张卡片上，设为跟随步骤</span></div><div class="chain">${ex.blocks.map(({s,key,begin,end})=>{
    const dep=s.mode==='after'?findB(s.base):null;
    let rule=s.count>1?'每 '+span(s.gap)+' · '+s.count+' 轮':dep?'跟随「'+safe(dep.s.name)+'」'+(s.offset?' + '+span(s.offset,true):''):s.mode==='fixed'?'固定时刻':S.types[s.kind];
+   if(s.mode==='parallel'||s.flow?.wait||s.flow?.path)rule=FlowUI.relation(s)+' · '+S.parents(s).map(k=>safe(findB(k).s.name)).join('、');
+   if(findB(key).state!=='active')rule=FlowUI.names[findB(key).state]+' · '+rule;
    let warns=ex.list.some(x=>x.key===key&&ex.overlap.has(x.uid));
    return `<div class="node ${sel===key?'chosen':''}" data-key="${key}"><div class="lefttime"><b>${s.mode==='fixed'?'固定':relative(begin-ex.t0)}</b><span>${fmt(begin)}</span></div><i class="joint"></i>
    <button type="button" data-a="open:${key}" class="step" draggable="true" aria-pressed="${sel===key}"><span class="pc grip">${icon('grip')}</span>${kindImage(s.kind)}<span class="grow"><b class="nodeName">${safe(s.name)}${warns?'<i class="warnmark" aria-label="时间重叠"></i>':''}</b><span class="desc">${rule}${s.len?' · '+span(s.len,true):''}</span></span><span class="remNum ${s.alerts.length?'':'none'}">${icon('bell')}${s.alerts.length||'关'}</span></button></div>`
@@ -93,7 +98,7 @@ function design(){
 function agenda(){
  const set=showAlerts?ex.alerts.map(a=>({x:a.event,t:a.when,detail:lead(a.lead)+' · '+fmt(a.event.at)+' 开始'})):ex.list.map(x=>({x,t:x.at,detail:(x.at===x.until?'时间点':'至 '+(x.start.slice(0,10)===x.end.slice(0,10)?x.end.slice(11):fmt(x.end)))+' · '+(x.alerts.length?x.alerts.map(lead).join('、'):'无提醒')}));
  let day='';
- return `<div class="agenda"><div class="between draft-source"><strong>编辑器草稿 · 未写入批次日历</strong><a class="action" href="index.html${experimentQuery}#calendar">查看批次日历</a></div><div class="between"><div class="row">${btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div><div class="sub top8">${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
+ return `<div class="agenda"><div class="between draft-source"><strong>当前流程 · 已接入统一日历</strong><a class="action" href="/#calendar">查看统一日历</a></div><div class="between"><div class="row">${btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div><div class="sub top8">${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
  ${set.length?set.map(({x,t,detail})=>{const date=S.time(t).slice(0,10),newDay=date!==day;day=date;return `${newDay?`<h3 class="dayHead">${date.replaceAll('-','/')}　周${'日一二三四五六'[new Date(date+'T00:00:00Z').getUTCDay()]}</h3>`:''}<button type="button" class="entry ${sel===x.key?'curr':''}" data-a="open:${x.key}"><span class="eventTime">${S.time(t).slice(-5)}</span>${kindImage(x.kind)}<span class="grow"><b>${safe(x.title)}</b><span class="desc">${detail}</span></span>${ex.overlap.has(x.uid)&&!showAlerts?badge('重叠','warm'):''}</button>`}).join(''):'<div class="empty">暂无记录</div>'}</div>`
 }
 const qty=(name,key,value,max=525600,min=0)=>{
@@ -103,29 +108,29 @@ const qty=(name,key,value,max=525600,min=0)=>{
 const readQty=k=>Number(val(k))*Number(val(k+'Unit'));
 function summary(){
  const b=findB(sel);if(!b)return '';
+ if(b.state!=='active')return notice(FlowUI.names[b.state]+'，暂不加入日历或发送提醒。');
  return `<div class="between"><span>${b.s.count>1?'首轮开始':'开始'}</span><b>${fmt(b.begin,true)}</b></div><div class="between"><span>${b.s.count>1?'末轮结束':'结束'}</span><b>${fmt(b.end,true)}</b></div>${b.s.alerts.length?`<div class="between"><span>首次提醒</span><b>${fmt(b.begin-Math.max(...b.s.alerts),true)}</b></div>`:''}`
 }
 function bases(){
- return ex.blocks.filter(x=>{
-  if(x.key===sel)return false;
-  let t=x.s;while(t.mode==='after'){if(t.base===sel)return false;t=findB(t.base).s}
-  return true
- })
+ const allowed=new Set(FlowUI.candidates(d,sel).map(x=>x.key));
+ return ex.blocks.filter(x=>allowed.has(x.key))
 }
 function inspector(){
  const s=curr(),z=$('inspector');
  if(!s){z.innerHTML=`<div class="empty">选择一个步骤进行编辑。</div>`;return}
  const list=bases(),m=s.mode==='relative'?(s.offset<0?'before':'relative'):s.mode;
- const modes=[['relative','T0 起算'],['before','T0 之前'],...(list.length?[['after','跟随步骤']]:[]),['fixed','固定日期与时间']];
+ const modes=[['relative','T0 起算'],['before','T0 之前'],...(list.length?[['after','跟随结束'],['parallel','并行开始']]:[]),['fixed','固定日期与时间']];
  z.innerHTML=`<div class="insTitle between"><div class="flex"><h2>步骤设置</h2>${badge(S.types[s.kind])}</div><div class="flex">${iconBtn('copy','复制步骤','copy')+iconBtn('delete','删除步骤','trash','danger')+iconBtn('hide','关闭设置','x','mobile')}</div></div>
  ${miniTimer()}<div class="properties">
  <div class="names">${field('步骤名称','name',s.name,'maxlength="50"')+options('步骤类型','kind',S.types.map((k,i)=>[i,k]),s.kind)}</div>
  <label class="field">操作说明<textarea id="details" rows="2" maxlength="1800" placeholder="例如，记录需要核对的样品编号">${safe(s.details)}</textarea></label>
+ ${FlowUI.panel(s)}
  <div class="timing"><div class="between"><h3>${icon('clock')} 时间安排</h3><button class="action" type="button" data-tc="new">${icon('play')} 步骤计时</button></div>
  ${options('时间基准','mode',modes,m)}
- ${m==='after'?options('跟随此步骤的最后一轮结束','base',list.map(x=>[x.key,x.s.name+' · '+fmt(x.end)]),s.base):''}
+ ${m==='after'&&s.flow?.wait?btn('join','编辑汇合任务','link'):['parallel','after'].includes(m)?options(m==='parallel'?'与此步骤同时开始':'跟随此步骤的最后一轮结束','base',list.map(x=>[x.key,x.s.name+' · '+fmt(m==='parallel'?x.begin:x.end)]),s.base):''}
+ ${m==='after'&&!s.flow?.wait&&findB(s.base)?.s.flow?.condition?options('执行条件','path',[['','始终执行'],['yes','结果为是'],['no','结果为否']],s.flow?.path||''):''}
  ${m==='fixed'?dt('固定开始时间','fixed',s.fixed):''}
- <div class="two">${m==='fixed'?'':qty(m==='before'?'提前量':m==='after'?'等待时长':'开始偏移','offset',Math.abs(s.offset))}${qty('每次持续','len',s.len)}</div>
+ <div class="two">${m==='fixed'?'':qty(m==='before'?'提前量':m==='after'?'等待时长':m==='parallel'?'延后时长':'开始偏移','offset',Math.abs(s.offset))}${qty('每次持续','len',s.len)}</div>
  <label class="toggle"><input type="checkbox" id="repeat" ${s.count>1?'checked':''}>重复此步骤</label>${s.count>1?`<div class="two">${field('总次数','count',s.count,'min="2" max="99" step="1" inputmode="numeric"','number')+qty('开始间隔','gap',s.gap,525600,1)}</div><div class="between"><span class="fine">间隔按每轮开始时间计算</span>${btn('split','拆分为独立步骤','split','action')}</div>`:''}
  <div id="computed">${summary()}</div>
  </div>
@@ -156,6 +161,7 @@ function menuNew(){
 function addItem(i,copy=false){
  const p=curr(),k=S.id();
  let n=copy?{...clone(p),name:p.name.slice(0,44)+' · 副本',key:k}:{key:k,kind:i,name:'新增'+S.types[i]+'步骤',details:'',mode:p?'after':'relative',base:p?.key||'',offset:0,len:15,count:1,gap:1440,fixed:d.t0,alerts:[15]};
+ if(copy&&n.flow?.condition)n.flow.condition.value=null;
  if(changed(v=>v.nodes.push(n),'','all',k)){
   goItem(k);reveal(k);$('name').focus({preventScroll:true});$('name').select()
  }
@@ -170,6 +176,8 @@ function updateT0(){
 function changeBase(kind){
  const cur=curr(),b=findB(sel);
  changeStep(x=>{
+  S.clearLinks(x);
+  if(kind==='parallel'){const r=bases().find(a=>a.begin===b.begin)||bases()[0];x.mode=kind;x.base=r.key;x.offset=0}
   if(kind==='fixed'){x.fixed=S.time(b.begin);x.mode='fixed';x.base=''}
   if(kind==='before'||kind==='relative'){x.offset=(kind==='before'?-1:1)*Math.abs(b.begin-ex.t0);if(kind==='before'&&!x.offset)x.offset=-60;x.mode='relative';x.base=''}
   if(kind==='after'){const possible=bases(),r=possible.filter(a=>a.end<=b.begin).at(-1)||possible[0];x.mode='after';x.base=r.key;x.offset=Math.max(b.begin-r.end,0)}
@@ -177,10 +185,10 @@ function changeBase(kind){
 }
 function dropOn(a,b){
  if(a===b||!findB(a)||!findB(b))return;
- const alt=clone(d),step=alt.nodes.find(x=>x.key===a);step.mode='after';step.base=b;step.offset=0;
+ const alt=clone(d),step=alt.nodes.find(x=>x.key===a);S.clearLinks(step);step.mode='after';step.base=b;step.offset=0;
  let test;try{test=S.calc(alt)}catch(e){toast(e.message);return}
- const moves=test.list.filter(x=>ex.list.find(t=>t.uid===x.uid)?.at!==x.at).length;
- box('更改跟随关系',notice('「'+safe(step.name)+'」将在「'+safe(findB(b).s.name)+'」最后一轮结束后开始。原来的时间基准会被替换。')+cell('调整前',fmt(findB(a).begin,true))+cell('调整后',fmt(test.blocks.find(x=>x.key===a).begin,true))+cell('调整日程',moves+' 项'),'attach:'+a+':'+b,'确认移动')
+ const moves=S.changes(ex,test).length;
+ box('更改跟随关系',notice('「'+safe(step.name)+'」将在「'+safe(findB(b).s.name)+'」最后一轮结束后开始。原有的跟随、并行或分支路径设置会被替换。')+cell('调整前',fmt(findB(a).begin,true))+cell('调整后',fmt(test.blocks.find(x=>x.key===a).begin,true))+cell('调整日程',moves+' 项'),'attach:'+a+':'+b,'确认移动')
 }
 
 
@@ -191,7 +199,7 @@ function templates(){
  ${lib.length?lib.map((v,i)=>`<div class="lib-row"><button class="grow" data-a="load:${i}"><b>${safe(v.title)}</b><span class="desc">${v.nodes.length} 步 · T0 ${fmt(v.t0,true)}</span></button>${iconBtn('delLib:'+i,'删除已保存的模板','trash')}</div>`).join(''):'<p class="sub top8">保存的模板会自动同步到同一账号的其他设备。</p>'}<input type="file" hidden id="fileInput" accept=".json,application/json">`)
 }
 function loadDoc(obj){
- const clean=JSON.parse(JSON.stringify(obj),(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v);S.calc(clean);clean.id=S.id();clean.revision=1;
+ const clean=JSON.parse(JSON.stringify(obj),(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v);S.calc(clean);clean.id=S.id();clean.revision=1;S.resetDecisions(clean);
  if(changed(next=>{for(const k of Object.keys(next))delete next[k];Object.assign(next,clean)},'','all',clean.nodes[0]?.key||'')){tab='design';hide();render();window.scrollTo(0,0);toast('已载入草稿。可用撤销恢复。')}
 }
 function download(name,data,mime){
@@ -207,7 +215,7 @@ function icsDialog(){
 function proposedSave(){
  const name=val('savedName'),lib=read(LIB,[]);
  if(!name)return err('请输入模板名称。');
- const cp=clone(d);cp.title=name;
+ const cp=S.resetDecisions(clone(d));cp.title=name;
  if(lib.some(v=>v.title===name)){let i=2;while(lib.some(v=>v.title===name.slice(0,41)+' ('+i+')'))i++;cp.title=name.slice(0,41)+' ('+i+')'}
  if(!write(LIB,[cp,...lib]))return err('保存失败，可导出 JSON 留存。');
  M.close();toast('已另存为「'+cp.title+'」')
@@ -218,29 +226,39 @@ function startRun(){
  else freshRun()
 }
 function freshRun(){
- sim={doc:clone(d),results:{},at:Math.min(ex.list[0].at,...ex.alerts.map(x=>x.when)),seen:[]};simView()
+ const doc=S.resetDecisions(clone(d)),plan=S.calc(doc);
+ sim={doc,results:{},at:Math.min(plan.list[0].at,...plan.alerts.map(x=>x.when)),seen:[]};simView()
 }
 function simView(){
  const saved=write(RUN,sim),p=S.calc(sim.doc);
  const left=p.list.filter(x=>!sim.results[x.uid]);
  const notices=p.alerts.filter(a=>!sim.seen.includes(a.aid)&&!sim.results[a.event.uid]&&a.when<=sim.at);
  const upcoming=p.alerts.find(a=>a.when>sim.at&&!sim.results[a.event.uid]);
- const current=left[0],n=p.list.length-left.length;
+ const n=p.list.length-left.length;
+ const pending=p.pending.filter(b=>p.list.filter(x=>x.key===b.key).every(x=>sim.results[x.uid]));
+ const due=left.filter(x=>x.at<=sim.at);
+ const next=left[0];
  let block='';
- if(current){
-  let arrived=current.at<=sim.at;
-  if(notices.length)block+=`<div class="run-alert"><b>${icon('bell')} 提醒 · ${fmt(sim.at)}</b>${notices.map(x=>`<div>${safe(x.event.title)}　${lead(x.lead)}</div>`).join('')}${btn('dismiss','知道了','tick','action')}</div>`;
-  block+=`<div class="soft top"><div class="sub">${arrived?'当前步骤':'下一项'} · ${fmt(current.at,true)}</div><h2 class="top8">${safe(current.title)}</h2><p class="sub top8 instructions">${safe(current.detail||'暂无步骤说明')}</p><div class="top row">${arrived?btnMain('completeRun','完成这一步','tick')+btn('skipRun','跳过'):btnMain('fast',upcoming&&upcoming.when<current.at?'快进至下次提醒':'快进到开始时刻','clock')}</div></div>`;
- }else block=`<div class="top">${notice('试运行完成，共 '+n+' 项，其中跳过 '+Object.values(sim.results).filter(x=>x==='跳过').length+' 项。')}</div>`;
+ if(notices.length)block+=`<div class="run-alert"><b>${icon('bell')} 提醒 · ${fmt(sim.at)}</b>${notices.map(x=>`<div>${safe(x.event.title)}　${lead(x.lead)}</div>`).join('')}${btn('dismiss','知道了','tick','action')}</div>`;
+ for(const b of pending)block+=`<div class="soft top"><b>${safe(b.s.name)}</b><p>${safe(FlowUI.rule(b.s.flow.condition))}</p>${btnMain('simResolve:'+b.key,'填写判定结果','flag')}</div>`;
+ const visible=due.length?due:next?[next]:[];
+ for(const item of visible){
+  const ready=item.at<=sim.at;
+  block+=`<div class="soft top"><div class="sub">${ready?'当前步骤':'下一项'} · ${fmt(item.at,true)}</div><h2 class="top8">${safe(item.title)}</h2><p class="sub top8 instructions">${safe(item.detail||'暂无步骤说明')}</p>
+   <div class="top row">${ready?btnMain('completeRun:'+item.uid,'完成这一步','tick')+btn('skipRun:'+item.uid,'跳过'):btnMain('fast',upcoming&&upcoming.when<item.at?'快进至下次提醒':'快进到开始时刻','clock')}</div>
+   <div class="row top8">${btn('simAdjust:'+item.key,'动态调整','clock','action')}${btn('simInsert:'+item.key,'插入后续','plus','action')}</div></div>`;
+ }
+ if(!left.length&&!pending.length)block=`<div class="top">${notice('试运行完成，共 '+n+' 项，其中跳过 '+Object.values(sim.results).filter(x=>x==='跳过').length+' 项。')}</div>`;
  box('试运行 · '+safe(sim.doc.title),`<div class="sub">模拟进度跨设备同步，不发送系统通知。跳过任务仍按原排期推演。</div><div class="between top"><b>${fmt(sim.at,true)}</b>${badge(n+' / '+p.list.length+' 项')}</div><div class="bar"><i style="width:${n*100/p.list.length}%"></i></div>${block}${!saved?notice('试运行未能保存。',true):''}<details class="top"><summary>全部步骤与状态</summary>${p.list.map(x=>cell(safe(x.title),sim.results[x.uid]||fmt(x.at))).join('')}</details><div class="row end top">${btn('close','返回编辑器')}</div>`)
 }
 function perform(a){
  let [k,q,b]=a.split(':'),s=curr(),i=Number(q);series='';
+ if(FlowUI.command(k,q))return;
  switch(k){
-  case 'help':return box('编辑实验流程',`<div class="stack">${notice('选中步骤即可修改，输入后自动同步至服务器草稿。编辑器与首页批次彼此独立。')}<p><b>排期</b>　T0 表示批次起点。相对时间跟随 T0，固定日期保持不变。拖动卡片到目标步骤上可设置跟随关系，手机上可直接选时间基准。</p><p><b>重复</b>　分轮登记按开始间隔展开，跟随节点从最后一轮的计划结束时间起算。若仅改一轮，先拆分为独立步骤。</p><p><b>提醒</b>　试运行可预演提醒。订阅 iCal 可在系统日历中查看后续更新，下载 ICS 仅保留当前排期。</p><p class="sub">模板中的 T0、准备时长、登记间隔和提醒提前量均可修改。此排期用于演示记录功能。</p></div>`);
+  case 'help':return box('编辑实验流程',`<div class="stack">${notice('选中步骤即可修改，输入后自动同步至服务器草稿。有效路径同步到统一日历。试运行使用独立副本。')}<p><b>分支</b>　选择任务，在「步骤关系」中添加判断。填写人工选择或数值后启用对应路径。未判定时分支及其汇合点不进入日历。</p><p><b>并行</b>　并行任务跟随原任务的开始时刻。汇合点按所有有效前置任务的最晚结束时间排期。</p><p><b>调整</b>　使用「动态调整」预览受影响的日程，再确认。试运行可独立改期或插入后续任务。</p><p><b>排期</b>　T0 表示批次起点。相对时间跟随 T0，固定日期保持不变。拖动卡片到目标步骤上可设置跟随关系，手机上可直接选时间基准。</p><p><b>重复</b>　分轮登记按开始间隔展开，跟随节点从最后一轮的计划结束时间起算。若仅改一轮，先拆分为独立步骤。</p><p><b>提醒</b>　试运行可预演提醒。订阅 iCal 可在系统日历中查看后续更新，下载 ICS 仅保留当前排期。</p><p class="sub">模板中的 T0、准备时长、登记间隔和提醒提前量均可修改。此排期用于演示记录功能。</p></div>`);
   case 'close':return modalGuard.close();
   case 'hide':hide();if(pc()){toast(userStore?'步骤已更新':'请导出草稿');reveal(sel)}return;
-  case 'design':case 'agenda':case 'see':tab=k==='design'?'design':'agenda';showAlerts=false;hide();render();if(k!=='see')$('bar').querySelector('.switcher .on').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
+  case 'design':case 'list':case 'agenda':case 'see':tab=k==='see'?'agenda':k;showAlerts=false;hide();render();if(k!=='see')$('bar').querySelector('.switcher .on').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
   case 'alarms':case 'events':showAlerts=k==='alarms';render('view');return;
   case 'undo':return travel(true);
   case 'redo':return travel(false);
@@ -253,11 +271,12 @@ function perform(a){
   case 'create':return addItem(i);
   case 'copy':return addItem(s.kind,true);
   case 'delete':{
-    const n=d.nodes.filter(x=>x.mode==='after'&&x.base===sel).length;
-    return box('删除「'+safe(s.name)+'」？',notice(`将移除 ${s.count} 项日程及其提醒。${n?n+' 个直接跟随步骤会保留原来的开始时刻，并改为相对 T0 计时。':''}可用撤销恢复。`,true),'remove','确认删除')}
+    if(d.nodes.some(x=>x.flow?.path&&x.base===sel))return err('请先在步骤关系中移除判断条件。');
+    const n=d.nodes.filter(x=>S.parents(x).includes(sel)).length;
+    return box('删除「'+safe(s.name)+'」？',notice(`将移除 ${s.count} 项日程及其提醒。${n?n+' 个关联步骤会重新计算。没有其他依赖的步骤保留原定时间。':''}可用撤销恢复。`,true),'remove','确认删除')}
   case 'remove':hide();return changed(t=>S.detach(t,sel));
   case 'open':if(M.open)M.close();goItem(q);return;
-  case 'attach':return changed(t=>Object.assign(t.nodes.find(x=>x.key===q),{base:b,mode:'after',offset:0}),'','all',q);
+  case 'attach':return changed(t=>Object.assign(S.clearLinks(t.nodes.find(x=>x.key===q)),{base:b,mode:'after',offset:0}),'','all',q);
   case 'split':return box('拆分重复步骤',notice('将生成 '+s.count+' 个可分别编辑的步骤，保留各轮原定时间和提醒。后续跟随步骤将连接到最后一轮。'),'doSplit','确认拆分');
   case 'doSplit':return changed(t=>S.independent(t,sel));
   case 'addAlert':return box('添加开始提醒',`<div class="stack"><div class="row">${[0,10,15,30,60,1440].map(m=>btn('addLead:'+m,lead(m),'','chip',s.alerts.includes(m))).join('')}</div>${qty('自定义提前量','custom',20,43200)}<p class="sub">填 0 表示准时。提醒将应用到本步骤的每一轮。</p></div>`,'customLead','添加提醒');
@@ -268,7 +287,7 @@ function perform(a){
     return changeStep(x=>x.alerts.push(m))}
   case 'removeAlert':return changeStep(x=>x.alerts=x.alerts.filter(t=>t!==i));
   case 'conflicts':return box('重叠时段 · '+ex.pairs.length,notice('重叠可以保留。若同一人无法同时操作，可点击步骤调整时间。'+(ex.pairs.length>40?'当前列出最早的 40 处。':''),true)+ex.pairs.slice(0,40).map(([x,y])=>`<div class="top"><h3>${fmt(y.at,true)}</h3>${[x,y].map(t=>btn('open:'+t.key,safe(t.title)+' · '+fmt(t.at),'edit','action')).join('<br>')}</div>`).join(''));
-  case 'save':return box('保存为模板',field('模板名称','savedName',d.title,'maxlength="50"')+'<p class="sub top8">保存独立副本，重名时自动编号。同一账号的设备可在模板库中载入。</p>','saveOk','保存副本');
+  case 'save':return box('保存为模板',field('模板名称','savedName',d.title,'maxlength="50"')+'<p class="sub top8">保存分支规则，清空判定结果。重名时自动编号。同一账号的设备可在模板库中载入。</p>','saveOk','保存副本');
   case 'saveOk':return proposedSave();
   case 'library':return templates();
   case 'standard':return loadDoc(S.base());
@@ -287,11 +306,12 @@ function perform(a){
   case 'newRun':return box('重置试运行？',notice('仅替换模拟进度，不改变模板、实验批次及样品记录。'),'replaceRun','开始新的试运行');
   case 'replaceRun':return freshRun();
   case 'completeRun':case 'skipRun':case 'fast':case 'dismiss':{
-    const p=S.calc(sim.doc),item=p.list.find(v=>!sim.results[v.uid]);
+    const p=S.calc(sim.doc),item=p.list.find(v=>!sim.results[v.uid]&&(!q||v.uid===q));
+    if(k!=='dismiss'&&!item)return;
     const messages=p.alerts.filter(x=>!sim.results[x.event.uid]);
     if(k==='fast')sim.at=Math.min(item.at,messages.find(x=>x.when>sim.at)?.when??Infinity);
     if(k==='dismiss')sim.seen.push(...messages.filter(x=>x.when<=sim.at).map(x=>x.aid));
-    if(k==='completeRun'||k==='skipRun')sim.results[item.uid]=k==='completeRun'?'完成':'跳过';
+    if((k==='completeRun'||k==='skipRun')&&item.at<=sim.at)sim.results[item.uid]=k==='completeRun'?'完成':'跳过';
     return simView()}
  }
 }
@@ -304,7 +324,8 @@ function editProp(z){
  }
  if(id==='kind')return changeStep(t=>t.kind=+z.value);
  if(id==='mode')return changeBase(z.value);
- if(id==='base')return changeStep(t=>t.base=z.value);
+ if(id==='base')return changeStep(t=>{t.base=z.value;if(t.flow)delete t.flow.path});
+ if(id==='path')return changeStep(t=>{t.flow??={};if(z.value)t.flow.path=z.value;else delete t.flow.path});
  if(id==='fixed')return changeStep(t=>t.fixed=z.value,'fixed','view');
  if(id==='repeat')return changeStep(t=>t.count=z.checked?2:1);
  const key=z.dataset.qty||id;
@@ -345,17 +366,17 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();travel(!e.shiftKey)}
 });
 $('view').addEventListener('dragstart',e=>{
- const k=e.target.closest('.node');if(!k||!pc()){e.preventDefault();return}
+ const k=e.target.closest('.node,.flow-node');if(!k||!pc()){e.preventDefault();return}
  dragged=k.dataset.key;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragged)
 });
 $('view').addEventListener('dragover',e=>{
  if(!dragged)return;
- const k=e.target.closest('.node');if(!k||k.dataset.key===dragged)return;
+ const k=e.target.closest('.node,.flow-node');if(!k||k.dataset.key===dragged)return;
  e.preventDefault();document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'));k.classList.add('drop');
 });
 $('view').addEventListener('drop',e=>{
  if(!dragged)return;e.preventDefault();
- const k=e.target.closest('.node'),a=dragged;clearDrag();if(k)dropOn(a,k.dataset.key)
+ const k=e.target.closest('.node,.flow-node'),a=dragged;clearDrag();if(k)dropOn(a,k.dataset.key)
 });
 function clearDrag(){dragged='';document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))}
 document.addEventListener('dragend',clearDrag);
@@ -367,9 +388,16 @@ function applyCloud(keys,initial=false){
  }
  if(initial)shell();
  if(keys.includes('draft')||keys.includes('guide'))render();
+ if(initial){
+  const url=new URL(location.href),key=url.searchParams.get('decision');
+  if(key){
+   url.searchParams.delete('decision');history.replaceState(null,'',url);
+   if(ex.pending.some(b=>b.key===key)&&!LabSync.snapshot().readOnly)FlowUI.command('resolve',key)
+  }
+ }
 }
 window.addEventListener('hashchange',()=>{
- const next=location.hash==='#schedule'?'agenda':'design';
+ const next=location.hash==='#schedule'?'agenda':location.hash==='#list'?'list':'design';
  if(next===tab||!ex)return;
  tab=next;showAlerts=false;hide();render();
  if(!M.open)$('bar').querySelector('.switcher .on').focus({preventScroll:true});

@@ -1,0 +1,63 @@
+/* Dependency diagram. Card dimensions and ports correspond to FlowUI.graph. */
+.flow-head,.flow-head>div,.flow-foot,.flow-queue,.flow-check{display:flex;align-items:center;gap:8px}
+.flow-head,.flow-foot{padding:9px 19px;color:var(--muted);font-size:.86rem}
+.flow-head{justify-content:space-between}
+.flow-head .ic{font-size:1.1rem}
+.flow-queue{padding:0 18px 12px;flex-wrap:wrap}
+.flow-queue .action{border-radius:8px;color:#865112;background:#fff1d9;padding:8px 12px;text-align:left;overflow-wrap:anywhere}
+.flow-stage{max-height:clamp(390px,65dvh,850px);background:radial-gradient(#cadbd6 0.8px,transparent 1px) 0 0/17px 17px,#f7faf9;overflow:auto;scrollbar-width:thin;border-block:1px solid var(--line);position:relative}
+.flow-space{position:relative;margin:auto;overflow:hidden}
+.flow-canvas{position:absolute;inset:0 auto auto 0;transform-origin:top left}
+.flow-canvas>svg{position:absolute;inset:0;width:100%;height:100%;stroke-width:1.8;pointer-events:none}
+.flow-node{position:absolute;display:grid;align-content:center;text-align:left;gap:6px;width:216px;height:108px;border:1px solid #bcd6ce;border-radius:14px;padding:12px 14px;background:white;box-shadow:0 3px 9px #133d3110}
+.flow-node>span{display:flex;justify-content:space-between;gap:4px;align-items:center}
+.flow-node em{font-style:normal;color:#086452;background:#e5f5ec;font-size:.76rem;font-weight:610;padding:4px 7px;border-radius:6px}
+.flow-node small,.flow-node b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.flow-node small{font-size:.81rem;color:#54706b}
+.flow-node b{letter-spacing:.01em}
+.flow-node.selected{border-color:#087965;outline:2px solid #087965;outline-offset:1px;background:#fafffc}
+.flow-node.decision em{color:#865112;background:#fff1d9}
+.flow-node.pending{border:1px dashed #bf8c44;background:#fffdf8}
+.flow-node.pending em{color:var(--yellow);background:var(--sand)}
+.flow-node.skipped{color:#61746e;background:#edf2f0;border:1px dashed #bbcbc5;box-shadow:none}
+.flow-node.skipped em{color:var(--muted);background:white}
+.flow-tools{padding:13px;border-radius:12px;border:1px solid #cde5dd;background:#f4faf7;display:grid;gap:10px}
+.flow-tools h3,.flow-tools .action{display:flex;align-items:center;gap:6px}
+.flow-tools .between{color:#115e51}
+.flow-tools p{font-size:.87rem;overflow-wrap:anywhere}
+.flow-tools>div:not(.between){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.flow-tools .btn{padding:9px 5px;gap:4px;min-height:40px;font-size:.87rem}
+.flow-tools .btn svg{width:16px}
+.flow-tools .flow-adjust{color:var(--sea);border-color:#9ecdc2}
+.flow-tools .action{justify-content:center}
+.flow-form{grid-template-columns:minmax(0,1fr)}
+.flow-form>b,.flow-check,.flow-diff strong{overflow-wrap:anywhere}
+.flow-check{font-size:.93rem;min-height:42px;cursor:pointer}
+.flow-check input{flex:none;width:20px;height:20px;accent-color:var(--sea)}
+.flow-choices{max-height:32dvh;overflow:auto;border-block:1px solid var(--line)}
+.flow-choices label+label{border-top:1px solid var(--line)}
+#flow-preview{font-size:.92rem;background:var(--soft);padding:14px 16px;border-radius:12px}
+#flow-preview b{color:var(--sea)}
+.flow-diff{max-height:26dvh;overflow:auto}
+.flow-diff>div{display:grid;gap:2px;font-size:.82rem;padding:10px 0 3px}
+.flow-diff s{color:var(--muted)}
+.flow-diff span{color:var(--sea)}
+@media(max-width:1100px){
+ .toolrow .switcher svg{display:none}
+ .toolrow .switcher button{padding-inline:8px}
+}
+@media(max-width:600px){
+ .toolrow{flex-wrap:wrap;gap:7px}
+ .toolrow .switcher{width:100%}
+ .toolrow .switcher button{flex:1;min-height:38px}
+ .toolrow .edits{width:100%}
+ .toolrow .edits .primary{margin-left:auto}
+ .flow-stage{max-height:58dvh}
+ .flow-head,.flow-foot,.flow-queue{padding-inline:12px}
+ .flow-head .ic,.flow-head .action{min-width:38px;min-height:40px}
+ .flow-head>div{gap:0}
+ .flow-head,.flow-foot{font-size:.8rem}
+ .flow-tools .btn{min-height:44px}
+ .flow-form .chip{min-height:40px;font-size:.85rem}
+}
+@media print{.flow-stage{max-height:none;overflow:visible}.flow-head,.flow-foot{display:none}}
