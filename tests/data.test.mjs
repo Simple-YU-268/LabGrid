@@ -8,15 +8,24 @@ import { openDatabase } from '../server/db.mjs';
 import { readDoc, workspace } from '../server/workspace.mjs';
 import { timers } from '../server/timers.mjs';
 
-const init = (t, filename = ':memory:') => {
-  const db = openDatabase(filename);
+const init = t => {
+  const db = openDatabase(':memory:');
   t.after(() => { if (db.isOpen) db.close(); });
   return db;
 };
-const tmp = t => {
+const temporaryDatabase = t => {
   const dir = mkdtempSync(join(tmpdir(),'lab-notes-data-'));
-  t.after(() => rmSync(dir, { recursive:true, force:true }));
-  return join(dir, 'test.sqlite');
+  const connections = [];
+  t.after(() => {
+    // Windows locks the database until every connection has closed.
+    for (const db of connections) if (db.isOpen) db.close();
+    rmSync(dir, { recursive:true, force:true });
+  });
+  return () => {
+    const db = openDatabase(join(dir, 'test.sqlite'));
+    connections.push(db);
+    return db;
+  };
 };
 const call = async (db, handler, query = '', status = 200, extra = {}) => {
   const read = typeof query === 'string';
@@ -42,8 +51,8 @@ const draft = {id:'workflow', title:'日程', revision:1, t0:stamp, nodes:[
 ]};
 
 test('workspace documents, scope, incremental reads and database restart', async t => {
-  const file = tmp(t);
-  let db = init(t, file);
+  const open = temporaryDatabase(t);
+  let db = open();
   const initial = await call(db,workspace);
   assert.deepEqual(initial.docs,{});
   assert.equal(readDoc(db,'guide'),null);
@@ -56,7 +65,7 @@ test('workspace documents, scope, incremental reads and database restart', async
     assert.deepEqual((await call(db,workspace,doc(key,value),409)).value,value);
   }
   db.close();
-  db = init(t,file);
+  db = open();
   const result = await call(db,workspace);
   assert.deepEqual(result.docs,docs);
   assert.equal(initial.scope,result.scope);
@@ -70,8 +79,8 @@ test('workspace documents, scope, incremental reads and database restart', async
 });
 
 test('concurrent edits retain one complete winner, prune history and prevent orphan parts',async t=>{
-  const file=tmp(t);
-  const db=init(t,file), alt=init(t,file);
+  const open = temporaryDatabase(t);
+  const db = open(), alt = open();
   await call(db,workspace,doc('guide',guide));
   const change = (conn,who)=>workspace(new Request('https://example.invalid/api/workspace',{
     method:'POST', headers:{'x-lab-action':'sync','content-type':'application/json'},
@@ -123,12 +132,12 @@ test('multipart Unicode storage rolls back all parts on a failed insert',async t
 });
 
 test('timer wall clock, version conflicts, frozen pauses, restarts and history',async t=>{
-  const file=tmp(t);
+  const open = temporaryDatabase(t);
   const req=start();
   const base=Date.parse('2026-12-01T10:00:00Z');
   let time=base;
   t.mock.method(Date,'now',()=>time);
-  let db=init(t,file);
+  let db = open();
   const state = await call(db,timers,req);
   assert.equal(state.list[0].started,base);
   assert.equal(state.now,base);
@@ -142,7 +151,7 @@ test('timer wall clock, version conflicts, frozen pauses, restarts and history',
   await update('resume',1,409);
   db.close();
   time+=45*86400000;
-  db=init(t,file);
+  db = open();
   assert.deepEqual((await call(db,timers)).list,pause.list);
   const resumed=(await update('resume',2)).list[0];
   assert.equal(resumed.paused_total,45*86400000);
@@ -161,8 +170,8 @@ test('timer wall clock, version conflicts, frozen pauses, restarts and history',
 });
 
 test('timer limits and pending timers survive when no clients are connected',async t=>{
-  const file=tmp(t);
-  let db=init(t,file);
+  const open = temporaryDatabase(t);
+  let db = open();
   const active=start('正计时',0);
   const all=[active,...Array.from({length:11},(_,i)=>start('计时'+i))];
   await call(db,timers,start('无效',1),400);
@@ -170,7 +179,7 @@ test('timer limits and pending timers survive when no clients are connected',asy
   for (const req of all)await call(db,timers,req);
   await call(db,timers,start('第 13 个'),409);
   db.close();
-  db=init(t,file);
+  db = open();
   assert.equal((await call(db,timers)).list.length,12);
   for(const {id} of all)await call(db,timers,{id,action:'stop',version:1});
   const req=start('新计时');
