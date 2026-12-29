@@ -11,7 +11,7 @@ import {fixturePage,exercise} from './ui-fixture.mjs';
 // isolated from the network and from the developer's browser profile.
 const chrome=process.env.CHROME_BIN||['/usr/bin/google-chrome','/opt/google/chrome/chrome'].find(p=>existsSync(p));
 if(chrome){
- for(const [width,dark] of [[390,true],[1280,false]]){
+ for(const [width,dark] of [[320,false],[390,true],[1280,false]]){
   test(`dashboard navigation, reflow and keyboard focus (${width}, ${dark?'dark':'light'})`,t=>{
    const dir=mkdtempSync(join(tmpdir(),'lab-ui-'));
    t.after(()=>rmSync(dir,{recursive:true,force:true}));

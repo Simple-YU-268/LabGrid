@@ -102,6 +102,7 @@ body:has(#run-form[open]){overflow:hidden}
 .filters{margin-bottom:20px}
 .dash-group{margin:24px 0}
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;margin-top:16px}
+.cal-days{grid-column:1/-1;display:grid;grid-template-columns:inherit;gap:inherit}
 .cal-grid>small{color:var(--muted);padding:6px 0}
 .cal-cell{display:grid;gap:4px;justify-items:center;background:var(--soft);border:1px solid transparent;min-height:80px;padding:10px 0;border-radius:10px}
 .cal-cell:hover,.cal-cell.picked{border-color:var(--primary);color:var(--primary);background:var(--primary-bg)}

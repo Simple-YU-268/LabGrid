@@ -150,10 +150,10 @@ function timeline(items,conflict,start){
       ${entry(i)}<div class="timeline-range">${i.start<t?'跨日进行 · ':''}${i.end>i.start&&i.step?'至 '+(date(i.end)!==date(i.start)?date(i.end).slice(5)+' ':'')+time(i.end)+' · '+Math.round((i.end-i.start)/60000)+' 分钟':''}
       ${conflict.has(i)?'<strong>时间重叠</strong>':''}</div></div>`).join('')}</section>`).join('')
 }
+const monday=t=>t-((week(t)+6)%7)*day;
 function calendar(){
   const list=active(),items=allItems(list.filter(x=>!calendarRun||calendarRun===x.id)).filter(i=>show==='all'||(show==='done')===i.done);
   const first=Date.parse(date(cursor).slice(0,7)+'-01T00:00:00+08:00');
-  const monday=t=>t-((week(t)+6)%7)*day;
   const start=mode==='week'?monday(cursor):mode==='month'?monday(first):cursor;
   const days=mode==='day'?1:mode==='month'?42:7;
   const visible=items.filter(i=>(i.start>=start||mode==='timeline'&&i.end>start)&&i.start<start+day*days);
@@ -182,19 +182,27 @@ function calendar(){
    <div class="row cal-mode">${btn('today','今天','','action')}
     <div class="segments" role="group" aria-label="日历视图">${[['timeline','时间轴'],['month','月'],['week','周'],['day','日']].map(([key,title])=>
       btn(key,title,'','segment',`aria-pressed="${mode===key}"`)).join('')}</div></div></div>
-   ${['day','timeline'].includes(mode)?'':`<div class="cal-grid">${[...'一二三四五六日'].map(x=>'<small>周'+x+'</small>').join('')}${grid}</div>`}
+   ${['day','timeline'].includes(mode)?'':`<div class="cal-grid">${[...'一二三四五六日'].map(x=>'<small>周'+x+'</small>').join('')}<div class="cal-days">${grid}</div></div>`}
    </section>
-   <section class="panel dash-box top">${head(mode==='timeline'?'七日时间轴':mode==='week'?'本周安排':label(cursor)+' 安排',`<small class="sub">北京时间 · ${chosen.length} 项</small>`)}
+   <section class="panel dash-box top"><div class="cal-agenda">${head(mode==='timeline'?'七日时间轴':mode==='week'?'本周安排':label(cursor)+' 安排',`<small class="sub">北京时间 · ${chosen.length} 项</small>`)}
    ${conflict.size?`<p class="amber">${conflict.size} 项时间重叠，已标注</p>`:''}
-   ${mode==='timeline'&&chosen.length?timeline(chosen,conflict,start):chosen.map(i=>`<div class="${conflict.has(i)?'overlap':''}">${entry(i)}</div>`).join('')||empty('当前范围没有符合条件的任务')}</section>`
+   ${mode==='timeline'&&chosen.length?timeline(chosen,conflict,start):chosen.map(i=>`<div class="${conflict.has(i)?'overlap':''}">${entry(i)}</div>`).join('')||empty('当前范围没有符合条件的任务')}</div></section>`
 }
 const execution=executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mutate,refresh,toast,now,date,time,label,render});
+const showPage=LabMotion.route();
 function render(){
   if(!loaded)return;
-  if(page()==='data')return dataCenter.mount(board,runs,new URLSearchParams(location.search).get('run')||'');
+  const current=page();
+  if(current==='data'){
+    const runId=new URLSearchParams(location.search).get('run')||'';
+    dataCenter.mount(board,runs,runId);
+    // Direct analysis links resolve asynchronously and reveal their own chart.
+    return showPage(current,runId?null:board)
+  }
   if($('overdue'))expanded=$('overdue').open;
   const focused=board.contains(document.activeElement)?document.activeElement:null;
-  board.innerHTML=page()==='execute'?execution.page(live()):page()==='calendar'?calendar():page()==='runs'?catalog():today();
+  board.innerHTML=current==='execute'?execution.page(live()):current==='calendar'?calendar():current==='runs'?catalog():today();
+  showPage(current,board);
   // Restore the same control after data refreshes, without moving focus out of a dialog.
   if(!focused)return;
   const match=focused.id?$(focused.id):Array.from(board.querySelectorAll('button,a')).find(el=>
@@ -305,13 +313,21 @@ document.addEventListener('click',e=>{
     const item=x.items?.find(i=>i.key===key);if(!item)return refresh(true);
     return mutate({action:a,id,key,version:x.version,draftVersion:x.draftVersion,done:!item.done},item.done?'已撤销完成':'任务已完成');
   }
+  const priorMode=mode,priorDate=cursor;
   if(a==='prev'||a==='next')move(a==='next'?1:-1);
   if(a==='today')cursor=midnight(now());
   if(a==='select'||stamp)cursor=Number(stamp);
   if(['timeline','month','week','day'].includes(a))mode=a;
   if(a==='select'&&mode==='week')mode='day';
   if(a==='day'&&stamp){calendarRun='';show='todo';location.hash='calendar';return}
-  render()
+  if(mode===priorMode&&cursor===priorDate)return;
+  render();
+  const sameMonth=mode==='month'&&date(cursor).slice(0,7)===date(priorDate).slice(0,7);
+  const sameWeek=mode==='week'&&monday(cursor)===monday(priorDate);
+  const changedRange=mode===priorMode&&!sameMonth&&!sameWeek;
+  const direction=changedRange?cursor-priorDate:0;
+  if(mode!==priorMode||changedRange)LabMotion.calendar(board.querySelector('.cal-days'),direction);
+  if(mode!==priorMode||!sameWeek)LabMotion.calendar(board.querySelector('.cal-agenda'),direction)
 });
 board.addEventListener('change',e=>{
   const value=e.target.value;

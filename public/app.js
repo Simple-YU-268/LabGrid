@@ -36,6 +36,7 @@ const next=()=>s.pos===0?s.plan:s.pos===1?(s.seed?planZero():s.plan):s.pos===2?p
 const stageInfo=()=>['分组与编号核对','登记参考文件','记录实际 T0',s.pos<3?'5 轮 · 每日一次':s.pos>7?'已记录 5 轮':`第 ${s.pos-2} / 5 轮 · ${hour()} h`,'复核日志和去向','登记读数和来源','核对并导出'];
 const locked=()=>s.pos===11||s.paused;
 function rail(){return `<div class="between"><h3>实验流程</h3><span class="sub">${s.pos===11?'已归档':(stage()+1)+' / 7'}</span></div><div>${stages.map((a,i)=>`<button class="railStep ${i<stage()||s.pos===11?'done':i===stage()?'active':''}" data-a="step:${i}"><span class="num">${i<stage()||s.pos===11?icon('tick'):i+1}</span><span><strong>${a}</strong><span class="fine">${stageInfo()[i]}</span></span>${i===stage()&&s.pos!==11?'<i class="current"></i>':''}</button>`).join('')}</div>${btn('methods','记录指南','book')}${s.pos===11?'':btn('pause',s.paused?'恢复记录':'暂停与交接',s.paused?'play':'pause','btn ghost')}`}
+const showPage=LabMotion.route();
 function draw(scroll=false){
  if(view!==urlView())setViewHash(view);
  $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>${mainNavigation(view)}<div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}<button class="btn only" data-a="more" aria-label="更多操作">${icon('more')}</button></div></div>`;
@@ -43,6 +44,7 @@ function draw(scroll=false){
  ${!saved?note('保存失败，请先导出备份。',true):''}
  ${view==='guide'?`<div class="layout"><aside class="rail panel">${rail()}</aside><div style="min-width:0"><button class="mobile-rail" data-a="rail"><span class="flex">${icon('flow')} 第 ${stage()+1} / 7 阶段 · ${stages[stage()]}</span><span class="green">全部流程</span></button><section class="content panel" id="task">${guide()}</section></div></div>`:`<section class="content panel">${view==='calendar'?calendar():view==='samples'?ledger():journal()}</section>`}
  <p class="caption">演示排期采用北京时间，可直接推进至下一节点。${saved?'批次、样品台账与实验日志按账号同步。':'请及时导出。'} ${act('methods','查看指南')}</p>`;
+ showPage(view,$('app').querySelector(':scope > .layout,:scope > .content'));
  if(scroll){window.scrollTo(0,0);if(innerWidth<=710&&view==='guide'&&s.pos>0)$('task').scrollIntoView()}
 }
 function plate(){

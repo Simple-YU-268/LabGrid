@@ -33,6 +33,7 @@
  function navigate(focus){
   const item=items.find(el=>el.id===location.hash.slice(1))||articles[0];
   const current=item.closest('article');
+  current.toggleAttribute('data-arrive',focus&&current.hidden);
   articles.forEach(a=>a.hidden=a!==current);
   for(const link of links){
    if(link.hash==='#'+current.id)link.setAttribute('aria-current','page');

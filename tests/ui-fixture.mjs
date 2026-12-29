@@ -179,12 +179,39 @@ export async function exercise(w,layout=false){
  click('.dash-week button');
  await wait(()=>$('.cal-mode'));
  check($('.dash-nav [aria-current]').hash==='#calendar','calendar navigation');
+ const motion=(selector,id,expected=animated)=>{
+  if(layout)check($(selector).getAnimations().some(a=>a.id===id)===expected,selector+' '+id+' motion')
+ };
+ motion('#board','lab-page');
  click('.segments [data-do="month"]');
+ motion('.cal-days','lab-calendar');
+ motion('.cal-agenda','lab-calendar');
+ motion('#board','lab-page',false);
  check(doc.activeElement.dataset.do==='month','calendar focus');
  check(all('.cal-cell[aria-label]').length===42,'month');
- click('.cal-cell:not(.picked)');
+ const month=$('.cal-controls b').textContent;
+ click('[data-do=next]');
+ check($('.cal-controls b').textContent!==month&&doc.activeElement.dataset.do==='next','month advances and retains focus');
+ motion('.cal-days','lab-calendar');
+ fit();
+ click('[data-do=prev]');
+ check($('.cal-controls b').textContent===month,'returns to the original month');
+ click('.cal-cell:not(.picked):not(.outside)');
+ motion('.cal-days','lab-calendar',false);
+ motion('.cal-agenda','lab-calendar');
  check(doc.activeElement.matches('.cal-cell[aria-pressed=true]'),'date focus');
  fit();
+ click('[data-do=week]');
+ check(all('.cal-cell').length===7,'week grid');
+ click('.cal-cell');
+ check(!$('.cal-days')&&$('.segments [data-do=day]').getAttribute('aria-pressed')==='true','week to day');
+ click('[data-do=next]');
+ motion('.cal-agenda','lab-calendar');
+ click('[data-do=timeline]');
+ click('[data-do=prev]');
+ motion('.cal-agenda','lab-calendar');
+ $('#show').value='all';$('#show').dispatchEvent(new w.Event('change',{bubbles:true}));
+ motion('.cal-agenda','lab-calendar',false);
  w.location.hash='execute';
  await wait(()=>$('#exec-run'));
  check(!!$('.exec-focus')&&!!$('a[href="/field.html"]'),'execution');
@@ -224,8 +251,14 @@ export async function exercise(w,layout=false){
  fit();
  for(const [kind,mark] of [['bar','rect'],['scatter','circle']]){
   click('[data-kind='+kind+']');
-  check(all('.dc-chart '+mark).length===2&&!$('.dc-chart polyline'),kind)
+  check(all('.dc-chart '+mark).length===2&&!$('.dc-chart polyline'),kind);
+  motion('.dc-series','lab-chart');
+  motion('.dc-chart','lab-chart',false)
  }
+ input('#dc-query','A');
+ motion('.dc-series','lab-chart',false);
+ input('#dc-query','');
+ motion('.dc-series','lab-chart',false);
  const originalConfirm=w.confirm;
  let rejected=false;
  try{

@@ -44,22 +44,53 @@ function setViewHash(hash){
  if(url.href!==location.href)history.pushState(null,'',url);
 }
 
-// A move commits immediately. Only the rendered positions interpolate.
+// Navigation, focus and data changes always commit before motion starts.
 const LabMotion=(()=>{
  const allowed=globalThis.matchMedia?.('screen and (prefers-reduced-motion: no-preference)');
  const active=new Map();
- function play(el,frames,duration){
-  if(!allowed?.matches||!el.animate)return;
+ function play(el,frames,duration,id='lab-step'){
+  if(!allowed?.matches||!el?.animate)return;
+  // A fast second action takes over from an enclosing page transition.
+  if(id!=='lab-step')for(const [parent,animation] of active){
+   if(animation.id==='lab-page'&&parent!==el&&parent.contains(el))animation.cancel()
+  }
   active.get(el)?.cancel();
-  const animation=el.animate(frames,{duration,easing:'cubic-bezier(.2,.75,.24,1)',id:'lab-step'});
+  const animation=el.animate(frames,{duration,easing:'cubic-bezier(.2,.75,.24,1)',id});
   active.set(el,animation);
   animation.onfinish=animation.oncancel=()=>{
    if(active.get(el)===animation)active.delete(el)
   }
  }
- allowed?.addEventListener?.('change',()=>{
-  if(!allowed.matches)for(const animation of active.values())animation.cancel()
- });
+ function stop(){
+  for(const animation of active.values())animation.cancel();
+  active.clear()
+ }
+ allowed?.addEventListener?.('change',()=>{if(!allowed.matches)stop()});
+ addEventListener('beforeprint',stop);
+ addEventListener('pagehide',stop);
+ function page(el){
+  play(el,[{opacity:.6,translate:'0 4px'},{opacity:1,translate:'none'}],160,'lab-page')
+ }
+ // Remember the rendered view, not render calls (polls, edits and focus events).
+ // A link to another document can also enter once, without capturing the old page.
+ function route(){
+  const activation=globalThis.navigation?.activation;
+  let previous=activation?.from&&activation.navigationType==='push'?null:undefined;
+  return (key,el)=>{
+   if(previous!==undefined&&previous!==key)page(el);
+   previous=key
+  }
+ }
+ function calendar(el,direction){
+  // Narrow calendars have only 6px of space outside the date grid.
+  const distance=globalThis.innerWidth<=370?5:8;
+  const translate=direction?Math.sign(direction)*distance+'px 0':'0 3px';
+  play(el,[{opacity:.5,translate},{opacity:1,translate:'none'}],180,'lab-calendar')
+ }
+ function chart(el){
+  // Keep axes, mark positions and error ranges fixed throughout the reveal.
+  play(el,[{opacity:.28},{opacity:1}],220,'lab-chart')
+ }
  function enter(el){
   play(el,[{opacity:.35,translate:'0 -5px'},{opacity:1,translate:'none'}],150)
  }
@@ -82,7 +113,7 @@ const LabMotion=(()=>{
    }
   }
  }
- return {enter,beforeMove}
+ return {enter,beforeMove,route,page,calendar,chart}
 })();
 
 // Compare form values, including changes reverted by the user, without storing drafts on disk.

@@ -7,10 +7,11 @@ function createChartWorkbench({button,options,request}){
  const kinds=[['line','折线图'],['bar','柱状图'],['scatter','散点图']];
  const errors=[['none','无'],['sd','标准差 SD'],['sem','标准误 SEM']];
  const match=(a,b)=>a.name===b.name&&a.type===b.type&&a.unit===b.unit;
- let charts,selected,config,name,message,missing,baseline,editable,available=[];
+ let charts,selected,config,name,message,missing,baseline,editable,rendered,available=[];
  // History contains only plot settings. Table edits invalidate column indices.
  const past=[],future=[];
  const snapshot=()=>JSON.stringify([config,missing]);
+ const plotChanged=()=>rendered!==snapshot();
  function checkpoint(){
   past.length=future.length=0;
   baseline=snapshot()
@@ -267,6 +268,7 @@ function createChartWorkbench({button,options,request}){
     if(fresh)checkpoint()
    }
   }
+  rendered=snapshot();
   const head=library(data,datasets);
   const comparisonView=comparison(data,rows);
   const controls=settings(data,dirty,readonly,comparisonView.controls);
@@ -277,7 +279,7 @@ function createChartWorkbench({button,options,request}){
   else if(data.runId&&!rows.length)plot='<p class="dash-empty">'+(data.rows.length?'没有符合筛选条件的记录。请重置筛选后再试。':'还没有执行记录。可先保存图表设置，记录后重新打开即可查看。')+'</p>';
   else if(comparisonView.count||!comparisonView.notice)plot=dataChart.render(data.columns,rows,config);
   const suggestion=!invalid.length&&config.y>=0?`<div class="dc-recommend">
-    ${!selected&&snapshot()===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
+    ${!selected&&rendered===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
     <button type="button" class="action" data-chart-recommend>自动选图</button></div>`:'';
   return head+`<div class="between dc-chart-actions">${toolbar()}${suggestion}</div><div class="dc-workbench">${controls}
    <section class="stack dc-output" aria-label="图表预览与统计">
@@ -326,5 +328,5 @@ function createChartWorkbench({button,options,request}){
   select(result,data)
  }
  reset();
- return {reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend}
+ return {reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend,plotChanged}
 }

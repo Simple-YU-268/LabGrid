@@ -69,6 +69,7 @@ function shell(){
  <div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}${iconBtn('help','使用说明','info')}</div></div>`;
  $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${btn('empty','替换当前流程','','action')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存为模板','save')+btnMain('run','试运行','play')}</div></div>`
 }
+const showPage=LabMotion.route();
 function render(rep='all'){
  const blank=!d.nodes.length;
  $('top').closest('.studio').classList.toggle('blank-draft',blank);
@@ -89,6 +90,7 @@ function render(rep='all'){
  $('view').innerHTML=blank?design():tab==='design'?FlowUI.graph():tab==='list'?design():agenda();
  const next=$('view').querySelector('.flow-stage');
  if(next){next.scrollTop=canvas?.scrollTop||0;next.scrollLeft=canvas?.scrollLeft??Math.max(0,(next.scrollWidth-next.clientWidth)/2)}
+ showPage(tab==='agenda'&&showAlerts?'alerts':tab,$('view'));
  if(rep==='all')inspector();
  else if($('computed')){
   $('computed').innerHTML=summary();

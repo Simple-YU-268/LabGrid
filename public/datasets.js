@@ -44,7 +44,11 @@ const dataCenter=(()=>{
   data=value;dirty=changed;revision=version;view=target;reset();savedMessage='';
   if(copy)workbench.detach();else workbench.reset();
   if(data.source){matchColumn=3;matchValue='已完成'}
-  render()
+  // Resolve any saved axes before drawing the first preview.
+  if(view!=='plot')render()
+ }
+ async function loadCharts(){
+  try{await workbench.load(data)}catch(e){render();throw e}
  }
  async function records(id,analyze=false){
   const table=await api('?source='+encodeURIComponent(id));
@@ -53,7 +57,7 @@ const dataCenter=(()=>{
   const numbers=table.columns.flatMap((c,i)=>c.type==='number'?[i]:[]);
   const plot=analyze&&table.rows.some(r=>r[3]==='已完成'&&numbers.some(i=>r[i]!==''));
   open(table,false,plot?'plot':'table');
-  if(plot){await workbench.load(data);render()}
+  if(plot){await loadCharts();render()}
  }
  async function library(){
   const result=await api();
@@ -142,6 +146,9 @@ const dataCenter=(()=>{
    <p class="sub">点行号逐行查看${readonly()?'':'或编辑'}。点列标题排序，筛选与排序仅影响视图和导出。</p>`
  }
  function content(){
+  if(view==='settings')return settings();
+  if(view==='history')return versions();
+  if(view==='row')return single();
   const indices=subset();
   if(view!=='plot')return grid(indices);
   const sources=runs.filter(x=>!x.deleted).map(x=>({id:'run:'+x.id,name:x.name+' · 实验数据'}));
@@ -178,7 +185,7 @@ const dataCenter=(()=>{
     ${active?`<a class="action dc-execute" href="/?run=${encodeURIComponent(run.id)}#execute">${icon('edit')} 去记录</a>`:''}</div></div>
    ${revision?button('latest','返回当前版本'):''}
    <section class="panel dc-box"><div class="row dc-tabs">${tabs.map(([cmd,t])=>button(cmd,t,cmd===view?'tint':'ghost','','aria-pressed="'+(cmd===view)+'"')).join('')}</div>
-   ${view==='settings'?settings():view==='history'?versions():view==='row'?single():filters()+'<div id="dc-content" class="stack">'+content()+'</div>'}</section>`
+   ${view==='table'||view==='plot'?filters():''}<div id="dc-content" class="stack">${content()}</div></section>`
  }
  function single(){
   return `<div class="between"><h2>第 ${rowIndex+1} 行</h2>${readonly()?'':button('delete','删除行','ghost danger','trash')}</div>
@@ -211,9 +218,21 @@ const dataCenter=(()=>{
    <div class="dc-scroll"><table><thead><tr>${p.columns.map(c=>'<th>'+safe(label(c))+' · '+types[c.type]+'</th>').join('')}</tr></thead>
    <tbody>${p.rows.slice(0,5).map(r=>'<tr>'+r.map(v=>'<td>'+safe(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`
  }
+ function revealChart(){
+  // Axes, tick labels and the active readout stay in place. One animation
+  // covers all series and their error bars even on a 5,000-point scatter.
+  const series=root.querySelector('.dc-series');
+  if(series)LabMotion.chart(series)
+ }
  function render(){
   if(!root?.isConnected)return;
+  const previous=root.dataset.view;
+  root.dataset.view=view==='list'&&trash?'trash':view;
   root.innerHTML=`<p id="dc-error" role="alert" class="bad"></p><div id="dc-update" role="status"></div>${view==='list'?index():view==='import'?importer():editor()}`;
+  if(previous===root.dataset.view)return;
+  // The dashboard handles a fresh mount, except for direct run links.
+  if(view==='plot'&&(previous||route))revealChart();
+  else if(previous)LabMotion.page($('content')||$('list')||root.querySelector('.dc-box'))
  }
  function download(){
   const blob=new Blob([csv({columns:data.columns,rows:subset().map(i=>data.rows[i])})],{type:'text/csv;charset=utf-8'});
@@ -260,10 +279,10 @@ const dataCenter=(()=>{
    case 'open':return open(await api('?id='+id));
    case 'analyze':
     open(await api('?id='+id),false,'plot');
-    await workbench.load(data);break;
+    await loadCharts();break;
    case 'chartSave':case 'chartCopy':case 'chartDelete':case 'chartRefresh':
     await workbench.action(cmd,data,dirty,chartReadonly());
-    redrawChart(cmd==='chartRefresh'||cmd==='chartDelete'?'#dc-chart-list':'[data-dc=chartSave]');return;
+    redrawChart(cmd==='chartRefresh'||cmd==='chartDelete'?'#dc-chart-list':'[data-dc=chartSave]',false);return;
    case 'latest':if(canLeave())return open(await api('?id='+data.id));return;
    case 'save':case 'trash':case 'restore':case 'revert':return write(cmd);
    case 'copy':{
@@ -285,9 +304,7 @@ const dataCenter=(()=>{
      const error=validate({...data,name:data.name||'预览'});if(error)throw Error(error)
     }
     view=cmd;
-    if(cmd==='plot'){
-     try{await workbench.load(data)}catch(e){render();throw e}
-    }
+    if(cmd==='plot')await loadCharts();
     break;
    case 'metrics':{
     const result=await api('?metrics');
@@ -359,13 +376,15 @@ const dataCenter=(()=>{
   else return;
   mark()
  }
- function redrawChart(selector){
+ function redrawChart(selector,animate=true){
   // A preview can appear or disappear above the phone controls. Keep the
   // edited field in place when changing a group or resolving a missing axis.
   const field=root.querySelector(selector);
+  const reveal=animate&&workbench.plotChanged();
   const anchor=window.innerWidth<=960&&field?.closest('.dc-inspector')?field.getBoundingClientRect().top:null;
   $('error').textContent='';
   $('content').innerHTML=content();
+  if(reveal)revealChart();
   const next=root.querySelector(selector+':not(:disabled)')||
     (selector==='#dc-group-pick'&&$('group-all'))||
     root.querySelector('.dc-chart-toolbar button:not([data-kind]):enabled')||$('chart-list');
@@ -471,6 +490,7 @@ const dataCenter=(()=>{
      workbench.batch(data,()=>redrawChart('[data-group-batch]'));return
     }
     if(tool.dataset.kind){
+     if(tool.getAttribute('aria-pressed')==='true')return;
      workbench.change('kind',tool.dataset.kind);redrawChart('[data-kind][aria-pressed=true]');return
     }
     const redo=tool.hasAttribute('data-chart-redo');

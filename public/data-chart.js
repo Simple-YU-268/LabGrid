@@ -275,7 +275,7 @@ const dataChart=(()=>{
     <button type="button" class="btn tint" data-chart-expand aria-haspopup="dialog" aria-label="放大查看图表">${icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')}放大</button></div>
    <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} ${310+keyHeight}" role="slider" tabindex="0"
     aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1" aria-valuetext="${first}"
-    aria-label="${safe(ylabel+' / '+xlabel+'，'+method+'，'+count)}">${grid}${lines}${bar?marks+errorBars:errorBars+marks}</svg></div>
+    aria-label="${safe(ylabel+' / '+xlabel+'，'+method+'，'+count)}">${grid}<g class="dc-series">${lines}${bar?marks+errorBars:errorBars+marks}</g></svg></div>
    <div class="dc-caption">${safe(xlabel)}</div>${legend?`<div class="row dc-legend">${legend}</div>`:''}
    <div class="dc-readout">${nav}
     <div data-point-info role="status" aria-atomic="true">${first}</div></div></div>`

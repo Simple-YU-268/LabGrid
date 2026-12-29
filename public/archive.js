@@ -83,6 +83,7 @@ function bin(result){
   <section class="panel file-upload"><h2>附件 · ${files.length}</h2>
   ${files.map((f,i)=>row(f.name,[f.run,f.title,size(f.bytes),stamp(f.deleted)].filter(Boolean).join(' · '),f.state==='active'?button('restore','恢复',i)+button('purge','彻底删除',i,'action danger'):'实验只读，请先恢复进行')).join('')||blank('没有已移除的附件')}</section>`
 }
+const showPage=LabMotion.route();
 async function load(message=''){
  if(busy)return;
  const ticket=++generation,tab=view();
@@ -94,7 +95,7 @@ async function load(message=''){
  try{
   if(tab==='trash'){
    const data=await api(current,'recycle');
-   if(ticket===generation)bin(data);
+   if(ticket===generation){bin(data);showPage(tab,root)}
    return
   }
   const {runs}=await api(current,'experiments');
@@ -108,6 +109,7 @@ async function load(message=''){
   const data=await api(current,tab==='files'?'attachments':'report');
   if(ticket!==generation)return;
   if(tab==='files')filePage(data);else report(data);
+  showPage(tab,root);
  }catch(e){if(ticket===generation){root.innerHTML=button('retry','重新读取');tell(e.message)}}
 }
 function report(data){
