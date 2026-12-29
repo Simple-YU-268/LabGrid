@@ -42,7 +42,7 @@ function overview(){
  ${row('cal','cal','订阅 iCal','在系统日历查看最新排期与倒计时')}
  ${row('push','bell','倒计时推送','关闭页面后，由私人服务器发送到期通知')}
  ${row('install','grid',standalone()?'网页 App 已安装':'添加到主屏幕','在 iPhone 上以独立窗口打开')}
- ${row('restore','up','导入原有数据','迁入旧版导出的 JSON 副本')}
+ ${window.LabSync&&!document.body.classList.contains('run-readonly')?row('restore','up','导入原有数据','迁入当前实验，保留历史版本'):''}
  ${row('accounts','user',labAccount.username==='owner'?'成员管理':'修改密码','当前账号 · '+safe(labAccount.username))}
  <div class="lab-footer"><span>个人工作区</span>${a('logout','退出登录','action')}</div>`)
 }
@@ -55,8 +55,13 @@ function showCalendar(){
  <details><summary>手动添加与链接管理</summary><input aria-label="只读订阅地址" readonly value="${safe(c.url)}" id="lab-url">
  <p>将 HTTPS 地址粘贴到 iPhone「日历 → 添加日历 → 添加订阅日历」，再确认提醒选项。</p>
  <div class="between">${a('rotate','更换链接','action')}${a('disable','撤销订阅','action danger')}</div></details></div>`:''}
+ <label class="field">订阅范围<select id="lab-experiment">
+ <option value="">全部实验（含今后新建）</option>
+ ${c.experiment&&!c.experiments.some(x=>x.id===c.experiment)?'<option selected disabled value="missing">原实验已移至回收站，请重新选择</option>':''}
+ ${c.experiments.map(x=>`<option value="${x.id}" ${x.id===c.experiment?'selected':''}>${safe(x.project)} / ${safe(x.name)}</option>`).join('')}
+ </select></label><p class="lab-desc">仅同步进行中的实验。暂停、结束、归档或移入回收站后从订阅中移除。</p>
  <div id="lab-sources">
- ${check('includeTimers','倒计时到期','共 '+c.count+' 项。暂停或提前结束后移出日历。',c.includeTimers)}
+ ${check('includeTimers','倒计时到期','账号共 '+c.count+' 项。暂停或提前结束后移出日历。',c.includeTimers)}
  ${check('includeDraft','编辑器中的流程',c.draft?'同步每一轮及其已设置的提醒。':'首次保存流程后会自动加入。',c.includeDraft)}
  ${check('includeGuide','实验批次日历',c.guide?'包含当前批次的计划节点和预约。':'首次保存批次后会自动加入。',c.includeGuide)}
  ${check('showNames','显示实际标题','默认使用通用标题。打开后会包含步骤和倒计时名称。',c.showNames)}
@@ -133,7 +138,7 @@ function showAccounts(data){
 }
 async function memberAction(action,b){
  if(action==='password'){
-   if(!LabSync.snapshot().ready)throw Error('请先完成同步。');
+   if(window.LabSync&&!LabSync.snapshot().ready)throw Error('请先完成同步。');
    const password=q('#member-new').value;
    if(password!==q('#member-repeat').value)throw Error('两次输入的密码不一致。');
    await api('accounts',{action,password,current:q('#member-old').value});
@@ -157,6 +162,7 @@ async function memberAction(action,b){
 }
 async function saveCal(action){
  const opts={action,version:calendar.version};
+ if(action==='enable'||action==='save')opts.experiment=q('#lab-experiment').value||null;
  if(action==='enable'||action==='save')for(const f of q('#lab-sources').querySelectorAll('input'))opts[f.name]=f.checked;
  calendar=await api('calendar',opts);
  view='cal';showCalendar();
@@ -224,10 +230,10 @@ document.addEventListener('click',async e=>{
    else if(['enable','save','confirm-rotate','confirm-disable'].includes(key))await saveCal(key.replace('confirm-',''));
    else if(['on','off','test'].includes(key))await changePush(key);
    else if(key==='import'&&backup){
-     if(!LabSync.snapshot().ready)throw Error('请等待保存完成，再导入数据。');
+     if(window.LabSync&&!LabSync.snapshot().ready)throw Error('请等待保存完成，再导入数据。');
      await api('import',backup);location.reload()
    }else if(key==='confirm-logout'){
-     if(!LabSync.snapshot().ready)throw Error('请先完成同步再退出。');
+     if(window.LabSync&&!LabSync.snapshot().ready)throw Error('请先完成同步再退出。');
      let endpoint;
      if(supported)try{
        const registration=await navigator.serviceWorker.getRegistration();

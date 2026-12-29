@@ -58,11 +58,20 @@ assert.equal((await fetch(origin + '/api/timers')).status, 401);
 const login = await api('/api/session', 'login', {password: process.env.LAB_PASSWORD});
 scope=(await login.json()).scope;
 const cookie = login.headers.get('set-cookie').split(';')[0];
+assert.match(await (await api('/',null,null,cookie)).text(),/dashboard.js/);
 if (mode === 'create') {
+  const {id}=await (await api('/api/experiments','experiments',{action:'create',name:'Parallel'},cookie)).json();
+  await api('/api/timers?all=1','timer',{action:'start',...timer,id:'smoke-persistence-0002',experiment:id},cookie);
   await api('/api/timers', 'timer', {action: 'start', ...timer}, cookie);
 } else {
   assert.equal(mode, 'verify');
 }
+const all=await (await api('/api/timers?all=1',null,null,cookie)).json();
+assert.equal(all.list.length,2);
+assert.equal(new Set(all.list.map(t=>t.experiment)).size,2);
+const work=await (await api('/api/experiments',null,null,cookie)).json();
+assert.equal(work.runs.length,2);
+assert.equal(work.runs.find(x=>x.name==='Parallel').clockCount,1);
 const {list} = await (await api('/api/timers', null, null, cookie)).json();
 assert.equal(list.length, 1);
 for (const [name, value] of Object.entries(timer)) assert.equal(list[0][name], value);
@@ -77,4 +86,4 @@ docker rm "$container" >/dev/null
 container=
 start_container
 check_timer verify
-echo "Passed: health, non-root runtime, authentication, timer persisted across container replacement."
+echo "Passed: health, non-root runtime, authentication, parallel experiments and timers persisted across container replacement."

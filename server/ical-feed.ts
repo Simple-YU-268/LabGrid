@@ -1,5 +1,6 @@
 /** Server-only renderer. Deployment defaults to generic titles. Never include notes or results. */
 export type FeedInput = {
+  experiments?: {id:string, name:string, guide:any, draft:any, timers:any[]}[];
   guide?: any;
   draft?: any;
   timers: any[];
@@ -141,14 +142,29 @@ function serialize(lines: string[]): string {
   return folded.join("\r\n") + "\r\n";
 }
 
+export function agenda(guide:any,draft:any,timers:any[]=[]):Item[]{
+  const items:Item[]=[];
+  if(guide)batch(guide,items);
+  if(draft)workflow(draft,items);
+  if(timers)countdowns(timers,items);
+  return items;
+}
+
 export async function buildFeed(input: FeedInput): Promise<string> {
   check(typeof input.feedId === "string" && input.feedId.length);
   check(whole(input.revision, 0, 2147483647));
   const updated = stamp(input.updated);
-  const items: Item[] = [];
-  if (input.includeGuide === true && input.guide) batch(input.guide,items);
-  if (input.includeDraft === true && input.draft) workflow(input.draft,items);
-  if (input.includeTimers === true && input.timers) countdowns(input.timers,items);
+  const items:Item[] = [];
+  if(input.experiments){
+    for(const run of input.experiments){
+      for(const item of agenda(run.guide,run.draft,run.timers)){
+        // Preserve the original UID of each legacy event.
+        if(run.id)item.key=JSON.stringify([run.id,item.key]);
+        if(input.showNames&&run.name&&item.title)item.title=run.name+' · '+item.title;
+        items.push(item);
+      }
+    }
+  }else items.push(...agenda(input.includeGuide?input.guide:null,input.includeDraft?input.draft:null,input.includeTimers?input.timers:[]));
 
   const namespace = await crypto.subtle.importKey("raw",encoder.encode(input.feedId),
     {name:"HMAC",hash:"SHA-256"},false,["sign"]);

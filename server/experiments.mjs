@@ -1,0 +1,153 @@
+import {randomUUID, randomBytes, createHash} from 'node:crypto';
+import {acceptsJson, reply, transaction} from './db.mjs';
+import {readDoc, insertRevision, valid, maxBytes} from './workspace.mjs';
+import {agenda} from './ical-feed.ts';
+
+const fail=(error,status=400)=>reply({error},status);
+const wall=()=>new Date(Date.now()+28800000).toISOString().slice(0,16);
+const current=(db,id,key)=>db.prepare('SELECT coalesce(max(version),0) n FROM lab_revisions WHERE owner=? AND kind=?').get(id,key).n;
+const clean=(value,n)=>typeof value==='string'&&value.trim().length<=n?value.trim():'';
+export const findRun=(db,account,id)=>db.prepare('SELECT * FROM lab_experiments WHERE id=? AND account=?').get(id,account);
+const writable=e=>e&&!e.deleted&&e.state==='active';
+
+
+function summary(db,e){
+  const {account,...row}=e;
+  if(e.deleted)return row;
+  const guide=readDoc(db,'guide',e.id);
+  const draft=readDoc(db,'draft',e.id);
+  const library=readDoc(db,'templates',e.id)||[];
+  const timers=db.prepare('SELECT id,label,started,duration,paused_total,paused FROM lab_timers WHERE owner=? AND ended IS NULL').all(e.id);
+  const marks=new Set(db.prepare('SELECT task FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>x.task));
+  const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
+  const items=agenda(guide,draft,timers).map(({key,title,start,end,group})=>({
+    key,title,start,end,group,done:group==='步骤'?marks.has(key):group==='批次记录'&&guide.pos>=progress[key]
+  })).sort((a,b)=>a.start-b.start);
+  const last=guide?.log.at(-1);
+  return {...row,items,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
+    notes:guide?.log.length||0,samples:Object.keys(guide?.samples||{}).length,
+    last:last?{text:last.text.slice(0,120),at:last.recorded}:null,
+    draft:draft?.title,library:library.map(x=>x.title),
+    docsVersion:current(db,e.id,'guide'),draftVersion:current(db,e.id,'draft'),libraryVersion:current(db,e.id,'templates')};
+}
+
+function overview(db,account,req){
+  // Poll lightweight version numbers before decoding large multipart documents.
+  const rows=db.prepare(`SELECT e.*,
+    (SELECT max(updated) FROM lab_revisions WHERE owner=e.id) modified,
+    (SELECT sum(version) FROM lab_revisions WHERE owner=e.id) revisions,
+    (SELECT sum(version) FROM lab_timers WHERE owner=e.id) clocks,
+    (SELECT count(*) FROM lab_timers WHERE owner=e.id) total
+    FROM lab_experiments e WHERE e.account=? ORDER BY max(e.updated,coalesce(modified,0)) DESC,e.id`).all(account);
+  const tag='"'+createHash('sha256').update(JSON.stringify(rows)).digest('hex')+'"';
+  if(req.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers:{'Cache-Control':'private, no-store',ETag:tag}});
+  const r=reply({runs:rows.map(e=>summary(db,e)),now:Date.now()});
+  r.headers.set('ETag',tag);
+  return r;
+}
+
+function details(body){
+  const name=clean(body.name,60),project=clean(body.project??'默认项目',40);
+  const color=body.color??'#097563',tag=clean(body.tag,32),assignee=clean(body.assignee,32);
+  if(!name||!project||typeof color!=='string'||!/^#[\da-f]{6}$/i.test(color))return null;
+  return {name,project,color,tag,assignee};
+}
+function write(db,id,key,value,version=0){
+  const json=JSON.stringify(value);
+  return valid(key,value)&&Buffer.byteLength(json)<=maxBytes&&
+    insertRevision(db,{key,version,mutation:randomUUID()},json,id);
+}
+
+function create(db,actor,body){
+  const meta=details(body);
+  if(!meta)return fail('请核对实验名、项目名和颜色。');
+  const id=randomUUID(),plan=body.plan??wall();
+  let original,draft;
+  if(body.source!==undefined){
+    const src=typeof body.source==='string'&&findRun(db,actor.id,body.source);
+    if(!src||src.deleted)return fail('来源实验不可用',404);
+    const template=body.template!==undefined;
+    const key=template?'templates':'draft';
+    if(body.sourceVersion!==undefined&&body.sourceVersion!==current(db,src.id,key))return fail('来源已更新，请刷新后重试',409);
+    if(template){
+      const index=body.template;
+      draft=Number.isSafeInteger(index)&&readDoc(db,'templates',src.id)?.[index];
+      if(!draft)return fail('模板不可用');
+    }else{
+      original=readDoc(db,'guide',src.id);
+      draft=readDoc(db,'draft',src.id);
+    }
+  }
+  // Copy only layout and workflow definitions. Logs, samples, timers and
+  // completion state belong exclusively to the source experiment.
+  const guide={ver:1,id:'EXP-'+id.slice(0,8).toUpperCase(),owner:meta.assignee||actor.username,
+    plan,groups:original?.groups||['分组 A','分组 B','分组 C','分组 D'],n:original?.n||2,rep:original?.rep||2,
+    pos:0,samples:{},checks:{},log:[],notes:'',order:'',paused:false,dates:{},
+    seed:'',zero:'',end:'',hplc:'',place:'',mat:'',memo:'',file:''};
+  if(typeof plan!=='string'||!valid('guide',guide)||plan<'2020'||plan>='2101')return fail('请核对计划时间');
+  if(draft){
+    draft={...draft,id:randomUUID(),revision:1,t0:plan};
+    if(!valid('draft',draft))return fail('流程日期超出可用范围，请检查时间');
+  }
+  db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));
+  db.prepare('INSERT INTO lab_experiments(id,account,name,project,color,tag,assignee) VALUES(?,?,?,?,?,?,?)')
+    .run(id,actor.id,meta.name,meta.project,meta.color,meta.tag,meta.assignee);
+  if(!write(db,id,'guide',guide)||draft&&!write(db,id,'draft',draft))throw Error('creation failed');
+  return reply({ok:true,id});
+}
+
+function change(db,actor,body){
+  if(body?.action==='create')return create(db,actor,body);
+  const e=typeof body?.id==='string'&&findRun(db,actor.id,body.id);
+  if(!e)return fail('找不到此实验',404);
+  if(e.version!==body.version)return fail('其他设备已更新实验，请刷新后再试',409);
+  const {action}=body;
+  if(!!e.deleted!==(action==='restore'))return fail('实验状态已变更',409);
+  const now=Date.now();
+  if(action==='edit'){
+    const v=details(body);
+    if(!v)return fail('请核对实验名、项目名和颜色');
+    db.prepare('UPDATE lab_experiments SET name=?,project=?,color=?,tag=?,assignee=? WHERE id=?')
+      .run(v.name,v.project,v.color,v.tag,v.assignee,e.id);
+  }else if(action==='note'){
+    const text=clean(body.text,2000),guide=readDoc(db,'guide',e.id);
+    if(!writable(e)||!text||!guide||guide.pos===11||guide.paused)return fail('请先打开可编辑的批次并填写记录');
+    if(body.docsVersion!==current(db,e.id,'guide'))return fail('实验记录已更新，请刷新后再试',409);
+    guide.log.push({eventId:randomUUID(),recorded:wall(),who:actor.username,text,when:''});
+    if(!write(db,e.id,'guide',guide,body.docsVersion))return fail('记录超出容量或已变更',409);
+  }else if(action==='mark'){
+    if(!writable(e)||body.draftVersion!==current(db,e.id,'draft'))return fail('流程已变更，请刷新',409);
+    if(typeof body.done!=='boolean'||!agenda(null,readDoc(db,'draft',e.id)).some(x=>x.key===body.key))return fail('任务不存在');
+    if(body.done)db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,body.key,now);
+    else db.prepare('DELETE FROM lab_task_marks WHERE experiment=? AND task=?').run(e.id,body.key);
+  }else if(action==='trash'||action==='restore'){
+    if(action==='trash'&&hasTimers(db,e.id))return fail('请先结束该实验的计时器',409);
+    db.prepare('UPDATE lab_experiments SET deleted=? WHERE id=?').run(action==='trash'?now:null,e.id);
+  }else{
+    const options={active:['paused','finished','archived'],paused:['active','finished','archived'],finished:['active','archived'],archived:['active']};
+    if(!options[e.state].includes(action))return fail('不支持该状态变更');
+    if(['finished','archived'].includes(action)&&hasTimers(db,e.id))return fail('请先结束该实验的计时器',409);
+    if(action==='paused'){
+      db.prepare('INSERT INTO lab_held_timers SELECT id FROM lab_timers WHERE owner=? AND paused IS NULL AND ended IS NULL').run(e.id);
+      db.prepare('UPDATE lab_timers SET paused=max(?,started+paused_total),version=version+1 WHERE owner=? AND paused IS NULL AND ended IS NULL').run(now,e.id);
+    }else if(e.state==='paused'&&action==='active'){
+      db.prepare(`UPDATE lab_timers SET paused_total=paused_total+max(0,?-paused),paused=NULL,version=version+1
+        WHERE owner=? AND ended IS NULL AND paused IS NOT NULL AND id IN (SELECT timer FROM lab_held_timers)`).run(now,e.id);
+      db.prepare('DELETE FROM lab_held_timers WHERE timer IN (SELECT id FROM lab_timers WHERE owner=?)').run(e.id);
+    }
+    db.prepare('UPDATE lab_experiments SET state=? WHERE id=?').run(action,e.id);
+  }
+  db.prepare('UPDATE lab_experiments SET version=version+1,updated=? WHERE id=?').run(now,e.id);
+  if(action!=='mark'&&action!=='note')db.prepare('UPDATE lab_calendar SET revision=revision+1,updated=? WHERE owner=? AND token IS NOT NULL').run(now,actor.id);
+  return reply({ok:true,id:e.id});
+}
+
+function hasTimers(db,id){
+  return db.prepare('SELECT 1 FROM lab_timers WHERE owner=? AND ended IS NULL').get(id);
+}
+export async function experiments(req,db,actor){
+  if(req.method==='GET')return transaction(db,false,()=>overview(db,actor.id,req));
+  if(!acceptsJson(req,'experiments'))return fail('无效的实验管理请求',403);
+  const body=await req.json().catch(()=>null);
+  return transaction(db,true,()=>change(db,actor,body));
+}

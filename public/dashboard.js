@@ -1,0 +1,318 @@
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id), board=$('board'), dialog=$('run-form');
+const states={active:'进行中',paused:'已暂停',finished:'已结束',archived:'已归档',trash:'回收站'};
+const colors=['#097563','#466ac5','#b16924','#995785','#63813d','#b44946'];
+const day=86400000, bj=28800000;
+const date=t=>new Date(t+bj).toISOString().slice(0,10);
+const time=t=>new Date(t+bj).toISOString().slice(11,16);
+const midnight=t=>Date.parse(date(t)+'T00:00:00+08:00');
+const weekdays='日一二三四五六';
+const week=t=>new Date(t+bj).getUTCDay();
+const label=t=>date(t).slice(5).replace('-','/')+' 周'+weekdays[week(t)];
+let runs=[],cursor=midnight(Date.now()),mode='week',project='',filter='all',calendarRun='',show='todo',query='';
+let etag='',syncing=false,busy=false,loaded=false,offset=0,expanded=false,noticeTimer;
+const now=()=>Date.now()+offset;
+const page=()=>['calendar','runs'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
+const run=id=>runs.find(x=>x.id===id);
+const live=()=>runs.filter(x=>!x.deleted&&x.state==='active');
+const active=()=>live().filter(x=>(!project||x.project===project));
+const projects=()=>Array.from(new Set(runs.map(x=>x.project)));
+const btn=(a,t,i='',cls='btn',attrs='')=>`<button type="button" class="${cls}" data-do="${a}" ${attrs}>${icon(i)}${t}</button>`;
+const link=(x,target='guide')=>`/${target==='studio'?'editor':'index'}.html?experiment=${x.id}#${target==='studio'?'schedule':target}`;
+const options=(items,selected)=>items.map(([v,t])=>`<option value="${safe(v)}" ${v===selected?'selected':''}>${safe(t)}</option>`).join('');
+const projectPicker=()=>`<select aria-label="项目筛选" id="project">${options([['','全部项目'],...projects().map(x=>[x,x])],project)}</select>`;
+const empty=t=>`<div class="dash-empty">${t}</div>`;
+const head=(title,extra='')=>`<div class="between dash-head"><h2>${title}</h2>${extra}</div>`;
+const dot=x=>`<i class="color-dot" style="--run:${x.color}"></i>`;
+function toast(message){
+  $('toast').textContent=message;
+  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('toast').textContent='',3500);
+}
+function navigation(){
+  const tabs=[['today','今日','grid'],['calendar','日历','cal'],['new','新建','plus'],['runs','实验','flask'],['me','我的','user']];
+  $('head').innerHTML=`<div class="wrap"><button class="brand" data-lab="home"><img width="34" height="34" src="/apple-touch-icon.png" alt="">发酵手记</button>
+    <nav class="nav" aria-label="工作台">${tabs.map(([k,t,i])=>{
+      const attrs=`class="tab ${page()===k?'active':''} tab-${k}" ${page()===k?'aria-current="page"':''}`;
+      return k==='new'||k==='me'?`<button ${attrs} ${k==='me'?'data-lab="home"':'data-do="new"'}>${icon(i)}${t}</button>`:
+        `<a ${attrs} href="/#${k}">${icon(i)}${t}</a>`
+    }).join('')}</nav>
+    <div class="tools"><button class="btn tc-launch" data-tc="manage" aria-label="全部计时器">${icon('clock')}<span>计时器</span></button>
+    <button class="dash-profile" data-lab="home" aria-label="账号设置">${icon('user')}<span>${safe(labAccount.username)}</span></button></div></div>`;
+}
+function allItems(list){
+  return list.flatMap(x=>x.items.map(i=>({...i,run:x}))).sort((a,b)=>a.start-b.start);
+}
+function entry(i){
+  const x=i.run,late=i.start<now()&&!i.done, timer=i.group==='倒计时';
+  const datePart=date(i.start)===date(now())?'':date(i.start).slice(5).replace('-','/')+' ';
+  const target=i.group==='步骤'?'studio':'guide';
+  const url=timer?`data-tc="choose" data-key="${safe(i.key)}"`:`href="${link(x,target)}"`;
+  const tag=timer?'button':'a';
+  return `<div class="dash-task ${i.done?'is-done':''}" style="--run:${x.color}">
+    <time class="${late?'danger':''}"><small>${datePart}</small>${time(i.start)}</time>
+    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${late?' · 已逾期':''}</small></${tag}>
+    ${i.group==='步骤'?btn('mark',i.done?'撤销':'完成','','action',`data-id="${x.id}" data-key="${safe(i.key)}"`):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
+}
+function card(x){
+  const tasks=x.items?.filter(i=>i.group==='步骤')||[],total=tasks.length||11;
+  const done=tasks.length?tasks.filter(t=>t.done).length:x.position||0;
+  const next=x.items?.find(i=>!i.done);
+  const title=`<b>${safe(x.name)}</b>`;
+  return `<article class="run-card" style="--run:${x.color}">
+    <div class="between"><span class="run-project">${dot(x)}${safe(x.project)}</span><span class="fine">${states[x.deleted?'trash':x.state]}</span></div>
+    <div class="run-name">${x.deleted?title:`<a href="${link(x)}">${title}</a>`}${btn('manage','', 'more','btn only',`aria-label="管理 ${safe(x.name)}" data-id="${x.id}"`)}</div>
+    <div class="fine">${[x.record,x.assignee,x.tag].filter(Boolean).map(safe).join(' · ')||'未设置标签'}</div>
+    ${x.deleted?`<p class="sub">${date(x.deleted)} 移入回收站</p>${btn('restore','恢复实验','','action',`data-id="${x.id}"`)}`:`
+    <div class="run-progress"><progress value="${done}" max="${total}"></progress><small>${tasks.length?'流程':'批次'} ${done}/${total}</small></div>
+    <p class="run-next">${x.state!=='active'?'只读 · 可在管理菜单恢复':next?`${label(next.start)} ${time(next.start)}　${safe(next.title)}`:'暂无待办 · 打开实验设置排期'}</p>
+    <div class="run-foot"><a href="${link(x)}">${icon('flow')} 引导</a><a href="/editor.html?experiment=${x.id}">流程</a>
+    <a href="${link(x,'samples')}">样品 ${x.samples}</a><a href="${link(x,'log')}">日志 ${x.notes}</a></div>`}
+  </article>`
+}
+function cards(list){
+  return list.length?`<div class="run-grid">${list.map(card).join('')}</div>`:empty('暂无符合条件的实验')
+}
+function clocks(){
+  const rows=(window.labTimers||[]).filter(r=>!project||run(r.experiment)?.project===project);
+  return head('全局计时',`<button data-tc="new" data-experiment="${project?(active()[0]?.id||'select'):primaryExperiment}" class="action">＋ 新建计时</button>`)+
+    (rows.map(r=>`<button class="dash-clock" data-tc="choose" data-key="${r.id}"><span>${safe(r.label)}<small>${safe(r.experimentName)} · <span data-status="${r.id}">同步中</span></small></span><b data-display="${r.id}">--:--:--</b></button>`).join('')||empty('暂无计时'))
+}
+function today(){
+  const t=midnight(now()),list=active(),items=allItems(list),pending=items.filter(i=>!i.done);
+  const overdue=pending.filter(i=>i.start<t),due=pending.filter(i=>i.start>=t&&i.start<t+day);
+  const next=pending.find(i=>i.start>=t+day);
+  const logs=list.filter(x=>x.last).sort((a,b)=>b.last.at.localeCompare(a.last.at)).slice(0,4);
+  const counts=Array.from({length:7},(_,i)=>pending.filter(x=>midnight(x.start)===t+i*day).length);
+  const weekStrip=counts.map((n,i)=>`<button data-do="day" data-date="${t+i*day}" class="${i===0?'current-day':''}">
+    <span>${i?'周'+weekdays[week(t+i*day)]:'今天'}</span><b>${Number(date(t+i*day).slice(-2))}</b>
+    <small>${n?n+' 项':'—'}</small></button>`).join('');
+  return `<section class="dash-hero"><div><p>${date(t).replaceAll('-',' / ')}　星期${weekdays[week(t)]} · 北京时间</p>
+    <h1>今日工作台</h1><div class="dash-metrics">${[['进行中实验',list.length],['今日待办',due.length],['逾期未完成',pending.filter(i=>i.start<now()).length]].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('')}</div></div>
+    <div class="dash-week"><div class="between"><b>未来七天</b><a href="/#calendar">查看日历 ›</a></div><div>${weekStrip}</div></div></section>
+  <div class="between dash-actions">${projectPicker()}<div class="row">${btn('note','快速记录','book')}${btn('new','新建实验','plus','btn primary')}</div></div>
+  <div class="dash-columns"><div class="stack">
+   <section class="panel dash-box">${head('今日待办',`<span class="sub">${due.length} 项</span>`)}
+   ${due.map(entry).join('')||empty(next?'下一项在 '+label(next.start)+' '+time(next.start):'今日暂无待办')}
+   ${overdue.length?`<details id="overdue" ${expanded?'open':''}><summary>前几日未完成 · ${overdue.length} 项</summary>${overdue.slice().reverse().map(entry).join('')}</details>`:''}</section>
+   <section>${head('进行中的实验','<a class="action" href="/#runs">全部实验 ›</a>')}${cards(list.slice(0,6))}</section>
+  </div><aside class="stack">
+   <section class="panel dash-box" id="dash-clocks">${clocks()}</section>
+   <section class="panel dash-box">${head('最近记录')}${logs.map(x=>`<a class="dash-log" href="${link(x,'log')}"><small>${dot(x)}${safe(x.name)} · ${safe(x.last.at.slice(5).replace('T',' '))}</small><p>${safe(x.last.text)}</p></a>`).join('')||empty('保存实验日志后会显示在这里')}</section>
+   <button class="panel dash-subscribe" data-lab="cal">${icon('cal')} 订阅到系统日历 <span>›</span></button>
+  </aside></div>`;
+}
+function catalog(){
+  const matches=runs.filter(x=>(!project||x.project===project)&&
+    (filter==='trash'?x.deleted:!x.deleted&&(filter==='all'||x.state===filter))&&
+    [x.name,x.record,x.project,x.tag,x.assignee].some(v=>v?.toLowerCase().includes(query.toLowerCase())));
+  return `<div class="between page-title"><h1>我的实验</h1>${btn('new','新建实验','plus','btn primary')}</div>
+    <div class="row filters"><input type="search" id="query" placeholder="搜索名称、批次、标签或负责人" aria-label="搜索实验" value="${safe(query)}">
+    ${projectPicker()}<select id="state" aria-label="实验状态">${options([['all','全部状态'],...Object.entries(states)],filter)}</select></div>
+    <div id="run-list">${matches.length?Array.from(new Set(matches.map(x=>x.project))).map(p=>`<section class="dash-group">${head(safe(p),`<span class="sub">${matches.filter(x=>x.project===p).length} 个实验</span>`)}${cards(matches.filter(x=>x.project===p))}</section>`).join(''):empty('没有匹配的实验')}</div>`
+}
+function calendar(){
+  const list=active(),items=allItems(list.filter(x=>!calendarRun||calendarRun===x.id)).filter(i=>show==='all'||(show==='done')===i.done);
+  const first=Date.parse(date(cursor).slice(0,7)+'-01T00:00:00+08:00');
+  const monday=t=>t-((week(t)+6)%7)*day;
+  const start=mode==='week'?monday(cursor):mode==='month'?monday(first):cursor;
+  const days=mode==='day'?1:mode==='week'?7:42;
+  const visible=items.filter(i=>i.start>=start&&i.start<start+day*days);
+  const byDay=t=>visible.filter(i=>midnight(i.start)===t);
+  const grid=Array.from({length:days},(_,n)=>{
+    const t=start+day*n,events=byDay(t);
+    return `<button data-do="select" data-date="${t}" class="cal-cell ${cursor===t?'picked':''} ${date(t).slice(0,7)!==date(cursor).slice(0,7)&&mode==='month'?'outside':''}">
+      <b>${midnight(now())===t?'今':Number(date(t).slice(-2))}</b><span>${events.slice(0,3).map(i=>dot(i.run)).join('')}</span><small>${events.length?events.length+' 项':''}</small></button>`
+  }).join('');
+  const chosen=mode==='week'?visible:byDay(cursor);
+  const conflict=new Set();let longest;
+  for(const item of chosen){
+    if(item.done)continue;
+    if(longest&&item.start<Math.max(longest.end,longest.start+60000)){conflict.add(item);conflict.add(longest)}
+    if(!longest||item.end>=longest.end)longest=item;
+  }
+  return `<div class="between page-title"><h1>统一日历</h1><button class="btn" data-lab="cal">${icon('cal')}订阅 iCal</button></div>
+   <div class="row filters">${projectPicker()}<select id="cal-run" aria-label="选择实验">${options([['','全部实验'],...list.map(x=>[x.id,x.name])],calendarRun)}</select>
+   <select id="show" aria-label="任务状态">${options([['todo','待完成'],['done','已完成'],['all','全部任务']],show)}</select></div>
+   <section class="dash-box panel"><div class="between">
+   <div class="row cal-controls">${btn('prev','‹','','btn','aria-label="上一页"')}<b>${mode==='month'?date(cursor).slice(0,7):mode==='week'?label(start)+' – '+label(start+6*day):label(cursor)}</b>${btn('next','›','','btn','aria-label="下一页"')}</div>
+   <div class="row">${btn('today','今天','','action')}${['month','week','day'].map((m,i)=>btn(m,'月周日'[i],'',m===mode?'btn primary':'btn')).join('')}</div></div>
+   ${mode==='day'?'':`<div class="cal-grid">${[...'一二三四五六日'].map(x=>'<small>周'+x+'</small>').join('')}${grid}</div>`}
+   </section>
+   <section class="panel dash-box top">${head(mode==='week'?'本周安排':label(cursor)+' 安排',`<small class="sub">北京时间 · ${chosen.length} 项</small>`)}
+   ${conflict.size?`<p class="amber">${conflict.size} 项时间重叠，已标注</p>`:''}
+   ${chosen.map(i=>`<div class="${conflict.has(i)?'overlap':''}">${entry(i)}</div>`).join('')||empty('当前范围没有符合条件的任务')}</section>`
+}
+function render(){
+  if(!loaded)return;
+  if($('overdue'))expanded=$('overdue').open;
+  board.innerHTML=page()==='calendar'?calendar():page()==='runs'?catalog():today();
+}
+function showForm(title,content,submit,button='保存'){
+  dialog.innerHTML=`<form class="stack"><div class="between"><h2 id="run-title">${title}</h2>${btn('close','','x','btn only','aria-label="关闭"')}</div>
+    ${content}<p role="alert" id="run-error" class="bad"></p>
+    ${submit?`<div class="row end">${btn('close','取消')}<button class="btn primary" type="submit">${button}</button></div>`:''}</form>`;
+  dialog.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();if(!submit||busy)return;
+    const data=Object.fromEntries(new FormData(e.target));
+    await submit(data);
+  };
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+}
+function edit(x,copy=false){
+  const create=!x||copy;
+  const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
+  const library=runs.filter(r=>!r.deleted).flatMap(r=>r.library.map((title,i)=>[r.id+':'+i,r.name+' / '+title]));
+  const plan=date(now())+'T'+time(now());
+  const name=copy?(x.name.slice(0,55)+' · 副本'):x?.name||'';
+  showForm(copy?'复制实验':create?'新建实验':'编辑实验',
+    text('name','实验名称',name,60,'required placeholder="输入实验名称"')+
+    text('project','所属项目',x?.project||project||'默认项目',40,'required list="projects" placeholder="选择已有项目或输入新名称"')+
+    `<datalist id="projects">${projects().map(p=>`<option value="${safe(p)}"></option>`).join('')}</datalist>
+     <div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
+     <div class="row">实验颜色 ${colors.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="颜色 ${i+1}" ${c===(x?.color||colors[runs.length%colors.length])?'checked':''}><span></span></label>`).join('')}</div>
+     ${create?`<label class="field">计划时间<input type="datetime-local" name="plan" required value="${plan}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>`:''}
+     ${!x?`<label class="field">使用模板<select name="template">${options([['','新建批次'],...library],'')}</select></label>`:''}
+     ${copy?'<p class="sub">复制分组和流程，重新开始记录。原实验的日志、样品和计时器保留在原处。</p>':''}
+     ${create?'<p class="sub">时间按北京时间保存。复制或套用流程时以计划时间作为 T0，固定日期的步骤保留原日期。</p>':''}`,
+    data=>{
+      if(copy){data.source=x.id;data.sourceVersion=x.draftVersion}
+      if(data.template){
+        const [id,n]=data.template.split(':');
+        data.source=id;data.sourceVersion=run(id).libraryVersion;data.template=Number(n);
+      }else delete data.template;
+      return mutate({...data,action:create?'create':'edit',...create?{}:{id:x.id,version:x.version}},create?'实验已创建':'实验已更新',create);
+    },create?'创建实验':'保存')
+}
+function manage(x){
+  const button=(a,t)=>btn(a,t,'',a==='trash'?'btn danger':'btn',`data-id="${x.id}"`);
+  showForm(safe(x.name),x.deleted?button('restore','恢复实验'):`
+    <p class="sub">${safe(x.project)} · ${states[x.state]}</p>
+    <div class="dash-pair">${button('edit','编辑信息')}${button('copy','复制实验')}
+    ${x.state==='active'?button('paused','暂停实验'):button('active','恢复进行')}
+    ${['active','paused'].includes(x.state)?button('finished','结束实验'):''}
+    ${x.state==='archived'?'':button('archived','归档')}
+    ${button('trash','移入回收站')}</div>
+    <a href="${link(x)}" class="btn">打开实验</a>`);
+}
+function note(){
+  const list=active().filter(x=>x.record&&x.position!==11&&!x.guidePaused);
+  if(!list.length)return showForm('快速记录','<p>请先创建实验或打开初始实验完成批次设置。</p>'+btn('new','新建实验','plus','btn primary'));
+  showForm('快速记录',`<label class="field">写入实验<select name="id">${options(list.map(x=>[x.id,x.project+' / '+x.name]),'')}</select></label>
+    <label class="field">日志内容<textarea name="text" rows="5" required maxlength="2000" placeholder="记录观察或备注"></textarea></label>`,data=>{
+    const x=list.find(r=>r.id===data.id);
+    return mutate({...data,action:'note',version:x.version,docsVersion:x.docsVersion},'已写入实验日志')
+  },'写入日志');
+}
+const messages={
+  paused:['暂停实验','暂停运行中的计时器并暂时移出订阅日历。计划日期保持不变。'],
+  active:['恢复实验','恢复编辑与日程。随实验暂停的计时器会继续，手动暂停的计时器保持暂停。'],
+  finished:['结束实验','实验将转为只读并移出订阅日历，可随时恢复。请先结束计时器。'],
+  archived:['归档实验','归档后可查阅原有记录，日程将移出订阅。请先结束计时器。'],
+  trash:['移入回收站','记录会保留，可在实验列表选择回收站进行恢复。请先结束计时器。'],
+  restore:['恢复实验','实验及历史记录将回到移除前的状态。']
+};
+async function mutate(body,message,create=false){
+  if(busy)return;
+  busy=true;
+  const submit=dialog.querySelector('[type=submit]');if(submit)submit.disabled=true;
+  try{
+    const r=await labFetch('/api/experiments',{method:'POST',headers:{'X-Lab-Action':'experiments','Content-Type':'application/json'},body:JSON.stringify(body)});
+    const result=await r.json();
+    if(!r.ok){
+      if(r.status===409)await refresh(true);
+      throw Error(result.error||'未能保存实验');
+    }
+    dialog.close();
+    if(create||body.action==='restore'||body.action==='edit'){
+      project='';calendarRun='';query='';filter='all';location.hash='runs';
+    }
+    toast(message);
+    etag='';await refresh(true);window.dispatchEvent(new Event('experiment-updated'));
+  }catch(e){if(dialog.open)$('run-error').textContent=e.message;else toast(e.message)}
+  finally{busy=false;if(submit)submit.disabled=false}
+}
+function move(direction){
+  if(mode==='month'){
+    const d=new Date(cursor+bj);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+direction);cursor=d.getTime()-bj;
+  }else cursor+=day*direction*(mode==='week'?7:1);
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-do]');if(!b||busy)return;
+  const {do:a,id,key,date:stamp}=b.dataset,x=run(id);
+  if(a==='close')return dialog.close();
+  if(a==='retry')return refresh(true);
+  if(!loaded)return;
+  if(id&&!x){toast('该实验已变更，请刷新后再试');return}
+  if(a==='new')return edit();
+  if(a==='note')return note();
+  if(a==='manage')return manage(x);
+  if(a==='edit'||a==='copy')return edit(x,a==='copy');
+  if(Object.hasOwn(messages,a)){
+    const [title,text]=messages[a];
+    return showForm(title,`<b>${safe(x.name)}</b><p>${text}</p>`,()=>mutate({action:a,id,version:x.version},'实验状态已更新'),title);
+  }
+  if(a==='mark'){
+    const item=x.items?.find(i=>i.key===key);if(!item)return refresh(true);
+    return mutate({action:a,id,key,version:x.version,draftVersion:x.draftVersion,done:!item.done},item.done?'已撤销完成':'任务已完成');
+  }
+  if(a==='prev'||a==='next')move(a==='next'?1:-1);
+  if(a==='today')cursor=midnight(now());
+  if(a==='select'||stamp)cursor=Number(stamp);
+  if(['month','week','day'].includes(a))mode=a;
+  if(a==='select'&&mode==='week')mode='day';
+  if(a==='day'&&stamp){calendarRun='';show='todo';location.hash='calendar'}
+  render()
+});
+board.addEventListener('change',e=>{
+  const value=e.target.value;
+  switch(e.target.id){
+    case 'project':project=value;calendarRun='';break;
+    case 'state':filter=value;break;
+    case 'cal-run':calendarRun=value;break;
+    case 'show':show=value;break;
+    default:return;
+  }
+  render()
+});
+board.addEventListener('input',e=>{
+  if(e.target.id!=='query')return;
+  query=e.target.value;
+  const tmp=document.createElement('div');tmp.innerHTML=catalog();
+  $('run-list').replaceWith(tmp.querySelector('#run-list'))
+});
+let pending=false;
+async function refresh(force=false){
+  if(syncing){pending=pending||force;return}
+  if(!force&&(dialog.open||document.hidden||busy||document.activeElement?.matches('input,textarea,select')))return;
+  syncing=true;
+  const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),16000);
+  try{
+    const r=await labFetch('/api/experiments',{cache:'no-store',signal:ctrl.signal,headers:etag?{'If-None-Match':etag}:{}});
+    $('sync-error').hidden=true;
+    if(r.status===304){
+      if(page()==='today'&&document.activeElement===document.body)render();
+      return
+    }
+    const data=await r.json();
+    if(!r.ok)throw Error(data.error);
+    if(!loaded)cursor=midnight(data.now);
+    offset=data.now-Date.now();runs=data.runs;loaded=true;etag=r.headers.get('etag');
+    if(project&&!projects().includes(project))project='';
+    if(!active().some(x=>x.id===calendarRun))calendarRun='';
+    render()
+  }catch{
+    $('sync-error').hidden=false;
+    $('sync-error').innerHTML='工作台暂时无法同步，请检查网络。 '+btn('retry','重试','','action');
+    if(!loaded)board.innerHTML='';
+  }finally{clearTimeout(timeout);syncing=false;if(pending){pending=false;refresh(true)}}
+}
+addEventListener('hashchange',()=>{navigation();render();window.scrollTo(0,0)});
+addEventListener('focus',()=>refresh());
+addEventListener('timers-changed',()=>{if($('dash-clocks'))$('dash-clocks').innerHTML=clocks();refresh()});
+document.addEventListener('visibilitychange',()=>refresh());
+setInterval(()=>refresh(),15000);
+if(['guide','log','samples'].includes(location.hash.slice(1)))location.replace('/index.html'+location.search+location.hash);
+navigation();refresh(true);
+})();

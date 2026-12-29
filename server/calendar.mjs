@@ -11,23 +11,25 @@ export function createCalendar(db,origin){
     WHEN NEW.kind IN ('guide','draft')
     BEGIN
       UPDATE lab_calendar SET revision=revision+1, updated=cast(unixepoch('subsec')*1000 as integer)
-      WHERE owner=NEW.owner AND token IS NOT NULL AND ((NEW.kind='guide' AND includeGuide) OR (NEW.kind='draft' AND includeDraft));
+      WHERE owner=(SELECT account FROM lab_experiments WHERE id=NEW.owner) AND token IS NOT NULL AND ((NEW.kind='guide' AND includeGuide) OR (NEW.kind='draft' AND includeDraft));
     END;
   `);
   for(const op of ['INSERT','UPDATE','DELETE']){
     db.exec(`CREATE TRIGGER IF NOT EXISTS calendar_timer_${op} AFTER ${op} ON lab_timers
       BEGIN
        UPDATE lab_calendar SET revision=revision+1,updated=cast(unixepoch('subsec')*1000 as integer)
-       WHERE owner=${op==='DELETE'?'OLD':'NEW'}.owner AND token IS NOT NULL AND includeTimers;
+       WHERE owner=(SELECT account FROM lab_experiments WHERE id=${op==='DELETE'?'OLD':'NEW'}.owner) AND token IS NOT NULL AND includeTimers;
       END;`)
   }
   const read=owner=>db.prepare('SELECT * FROM lab_calendar WHERE owner=?').get(owner);
+  const list=owner=>db.prepare("SELECT id,name,project,state FROM lab_experiments WHERE account=? AND deleted IS NULL ORDER BY updated DESC").all(owner);
   let cached=null;
   function settings(owner){
     const s=read(owner);
     return reply({...present(s),enabled:!!s.token,version:s.generation,updated:s.updated,
       url:s.token?origin+'/cal/'+s.token+'.ics':'',
-      count:db.prepare('SELECT count(*) n FROM lab_timers WHERE owner=? AND paused IS NULL AND ended IS NULL AND duration>0').get(owner).n,
+      experiment:s.experiment,experiments:list(owner),
+      count:db.prepare('SELECT count(*) n FROM lab_timers WHERE owner IN (SELECT id FROM lab_experiments WHERE account=?) AND paused IS NULL AND ended IS NULL AND duration>0').get(owner).n,
       guide:!!readDoc(db,'guide',owner), draft:!!readDoc(db,'draft',owner)
     });
   }
@@ -38,16 +40,18 @@ export function createCalendar(db,origin){
     const s=read(owner);
     if(!v||!['enable','save','rotate','disable'].includes(v.action))return reply({error:'请核对订阅设置'},400);
     if(v.version!==s.generation || Boolean(s.token)===(v.action==='enable'))return reply({error:'订阅已在其他设备上更新，请重新打开设置。'},409);
-    let token=s.token,ns=s.namespace,options=present(s);
+    let token=s.token,ns=s.namespace,options=present(s),experiment=s.experiment;
     if(['enable','save'].includes(v.action)){
       if(!flags.every(k=>typeof v[k]==='boolean')||!(v.includeGuide||v.includeTimers||v.includeDraft))return reply({error:'请至少选择一个订阅来源'},400);
-      options=present(v)
+      options=present(v);
+      if(v.experiment!==undefined)experiment=v.experiment;
+      if(experiment!==null&&!list(owner).some(e=>e.id===experiment))return reply({error:'请重新选择订阅的实验'},400);
     }
     if(['enable','rotate'].includes(v.action)){token=random();ns=random()}
     if(v.action==='disable'){token=null;ns=null;options.showNames=false}
-    const changed=db.prepare(`UPDATE lab_calendar SET token=?,namespace=?,includeTimers=?,includeGuide=?,includeDraft=?,showNames=?,
+    const changed=db.prepare(`UPDATE lab_calendar SET token=?,namespace=?,experiment=?,includeTimers=?,includeGuide=?,includeDraft=?,showNames=?,
       generation=generation+1,revision=revision+1,updated=? WHERE owner=? AND generation=?`)
-      .run(token,ns,...flags.map(k=>Number(options[k])),Date.now(),owner,v.version);
+      .run(token,ns,experiment,...flags.map(k=>Number(options[k])),Date.now(),owner,v.version);
     if(!changed.changes)return reply({error:'订阅设置已变化，请重试。'},409);
     cached=null;
     return settings(owner)
@@ -67,14 +71,19 @@ export function createCalendar(db,origin){
     if(prev?.split(',').some(t=>t.trim().replace(/^W\//,'')===tag))return new Response(null,{status:304,headers:meta});
     if(cached?.tag!==tag){
       const input={...present(s),revision:s.revision,updated:s.updated,feedId:s.namespace,
-        timers:s.includeTimers?db.prepare('SELECT * FROM lab_timers WHERE owner=? AND duration>0 AND ended IS NULL AND paused IS NULL').all(owner):[],
-        guide:s.includeGuide?readDoc(db,'guide',owner):null,draft:s.includeDraft?readDoc(db,'draft',owner):null};
+        timers:[],experiments:list(owner).filter(e=>e.state==='active'&&(!s.experiment||s.experiment===e.id)).map(e=>({
+          id:e.id===owner?'':e.id,name:e.id===owner&&e.name==='初始实验'?'':e.name,
+          timers:s.includeTimers?db.prepare('SELECT * FROM lab_timers WHERE owner=? AND duration>0 AND ended IS NULL AND paused IS NULL').all(e.id):[],
+          guide:s.includeGuide?readDoc(db,'guide',e.id):null,draft:s.includeDraft?readDoc(db,'draft',e.id):null
+        }))};
       cached={tag,promise:buildFeed(input)}
     }
     const item=cached;
     try{
       const raw=await item.promise;
-      if(read(owner).token!==s.token)return missing();
+      const latest=read(owner);
+      if(latest.token!==s.token)return missing();
+      if(latest.revision!==s.revision)return new Response(null,{status:503,headers:{'Retry-After':'5'}});
       return new Response(raw,{headers:meta})
     }catch{
       if(cached===item)cached=null;

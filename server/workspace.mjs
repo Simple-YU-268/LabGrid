@@ -1,4 +1,4 @@
-import { acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
+import { isActive, acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 
 const keys = ["guide", "draft", "templates", "trial"];
 const maxBytes = 8 * 1024 * 1024;
@@ -124,7 +124,8 @@ function read(db, scope, q, owner) {
     mutations[key] = rows[0]?.mutation ?? null;
     if (rows.length && versions[key] !== since[i]) docs[key] = JSON.parse(joinParts(rows));
   }
-  return reply({scope, versions, docs, mutations});
+  const experiment=db.prepare('SELECT id,name,project,state FROM lab_experiments WHERE id=?').get(owner);
+  return reply({scope, versions, docs, mutations, experiment});
 }
 
 // Keep the existing multipart format and never split a UTF-16 surrogate pair.
@@ -206,7 +207,7 @@ export async function workspace(req, db, owner = legacyOwner) {
     if (!valid(key, value)) return fail('记录结构不完整，请核对后重试。');
     const json = JSON.stringify(value);
     if (Buffer.byteLength(json) > maxBytes) return tooLarge();
-    return transaction(db, true, () => save(db, scope, data, json, owner));
+    return transaction(db, true, () => isActive(db,owner)?save(db, scope, data, json, owner):fail('实验不可编辑，请在工作台恢复后再试。',423));
   } catch {
     return fail('同步暂时不可用，请稍后重试。', 503);
   }

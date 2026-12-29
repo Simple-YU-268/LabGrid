@@ -151,7 +151,8 @@ export function createPush(db, { origin, send = sendNotification }) {
   // newly enrolled device, or resend after an overdue timer is paused/resumed.
   const due = db.prepare(`SELECT d.*,t.id AS timer,
       t.started+t.duration+t.paused_total AS deadline
-    FROM lab_timers t JOIN push_devices d ON t.owner=d.owner
+    FROM lab_timers t JOIN lab_experiments e ON t.owner=e.id AND e.deleted IS NULL AND e.state='active'
+    JOIN push_devices d ON e.account=d.owner
     LEFT JOIN push_delivery p ON p.timer=t.id AND p.device=d.id
     WHERE t.ended IS NULL AND t.paused IS NULL AND t.duration>0
       AND deadline>=d.registered AND deadline BETWEEN ? AND ?

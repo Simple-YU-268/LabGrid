@@ -8,6 +8,7 @@ const id=()=>crypto.randomUUID(),actor=id(),by=i=>document.getElementById(i);
 const store={},risk=new Set(),versions=()=>keys.map(k=>store[k].version).join(',');
 const panel=document.createElement('dialog');panel.id='ws-panel';panel.setAttribute('aria-labelledby','ws-title');document.body.append(panel);
 const cloud='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19H5a4.5 4.5 0 0 1-.6-8.9 7.4 7.4 0 0 1 14.4-.9 5 5 0 0 1 .2 9.8h-2M8 14l2.7 2.8L16 11"/></svg>';
+let readOnly=false;
 let db,channel,scope='',hooks,loading=true,working=false,offline='',last=0,delayed=false,nextTimer,recheck=false,sessionChanged=false,shownHistory='',migrated=0,busyRecover=false;
 function local(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch{return null}}
 function valid(key,v){
@@ -92,7 +93,7 @@ function reconcile(k,remote,n,mutation,legacyImport=false){
  cache(k);return false
 }
 function write(name,v){
- const k=keyFrom(name),s=store[k];if(!s||sessionChanged||!valid(k,v))return false;
+ const k=keyFrom(name),s=store[k];if(!s||readOnly||sessionChanged||!valid(k,v))return false;
  if(same(s.value,v))return true;
  mark(k,v);plan(350);return true
 }
@@ -112,7 +113,23 @@ async function call(suffix='',payload=null,leaving=false){
    if(r.status===403||r.status===401||(scope&&data.scope&&data.scope!==scope)){
       sessionChanged=true;throw Error('登录状态有变化，请刷新后重新登录')
    }
+   if((r.status===423||r.status===404)&&scope){
+     readOnly=true;
+     document.body.classList.add('run-readonly');
+     by('run-bar').querySelector('small').textContent='状态已变更，请返回工作台';
+   }
    if(!r.ok&&r.status!==409){const e=Error(data.error||'暂时无法连接服务器');if(r.status===400||r.status===413||r.status===422)e.invalid=true;throw e}
+   if(data.experiment){
+     const x=data.experiment;
+     if(x.id!==experimentId)throw Error('实验标识不匹配，请检查反向代理是否转发 X-Lab-Experiment。');
+     const resume=readOnly&&x.state==='active';
+     readOnly=x.state!=='active';
+     const bar=by('run-bar');
+     bar.querySelector('strong').textContent=x.project+' / '+x.name;
+     bar.querySelector('small').textContent=readOnly?'只读 · 在工作台恢复后编辑':'';
+     document.body.classList.toggle('run-readonly',readOnly);
+     if(resume&&!waitForSave())location.reload();
+   }
    if(!data.scope)throw Error('未能确认账号，请重新登录');
    return {...data,conflict:r.status===409}
  }finally{clearTimeout(tid)}
@@ -156,14 +173,14 @@ async function sync(readBack=false,leaving=false){
  if(working){recheck=true;return}
  working=true;status();clearTimeout(nextTimer);
  try{
-   for(const k of keys)if(!store[k].hold)await push(k,leaving);
+   for(const k of keys)if(!readOnly&&!store[k].hold)await push(k,leaving);
    if(!leaving&&(readBack||delayed))await pull()
  }catch(e){offline=e.message||'网络未连接'}
  finally{
    working=false;status();
    if(panel.open&&!shownHistory&&!busyRecover)home();
    if(recheck){recheck=false;plan(350,true)}
-   else if(!leaving&&!offline&&waitForSave()&&!keys.some(k=>store[k].hold))plan(480);
+   else if(!readOnly&&!leaving&&!offline&&waitForSave()&&!keys.some(k=>store[k].hold))plan(480);
  }
 }
 function plan(ms,check=false){clearTimeout(nextTimer);nextTimer=setTimeout(()=>sync(check),ms)}
@@ -174,6 +191,7 @@ function state(){
  if(keys.some(k=>store[k]?.problem)||risk.size)return ['保存异常','err'];
  if(offline)return ['离线待同步','err'];
  if(delayed)return ['有新版本','wait'];
+ if(readOnly&&waitForSave())return ['等待恢复实验','err'];
  if(waitForSave())return ['同步中','wait'];
  return ['已同步','ok']
 }
@@ -209,7 +227,7 @@ function home(){
   <p class="ws-sub">${describe(k,s.value)}</p><div class="fine">${s.conflict?'等待选择':s.problem?safe(s.problem):s.dirty?'等待上传':s.version?'服务器版本 '+s.version:'暂无服务器版本'}</div>
   </div>`}).join('')}
   <p class="ws-sub">使用同一工作区的设备自动同步。每类数据保留最近 12 个版本，样品和批次一起保存。</p>
-  <div class="between ws-footer">${act('backup','导出当前副本','action')}<button type="button" class="action" data-lab="restore">导入原有数据</button>${act('close','完成','btn primary')}</div>`;
+  <div class="between ws-footer">${act('backup','导出当前副本','action')}${readOnly?'':'<button type="button" class="action" data-lab="restore">导入原有数据</button>'}${act('close','完成','btn primary')}</div>`;
  for(const b of panel.querySelectorAll('.ws-close'))b.setAttribute('aria-label','关闭服务器同步');
 }
 function compare(k){
@@ -281,10 +299,13 @@ document.addEventListener('click',async e=>{
 panel.addEventListener('close',()=>{shownHistory='';past=null;if(delayed)plan(200,true)});
 async function boot(opts){
  hooks=opts;
+ const bar=document.createElement('div');bar.id='run-bar';bar.className='wrap';
+ bar.innerHTML='<a href="/">‹ 工作台</a><strong></strong><small></small>';
+ document.querySelector('main').before(bar);
  try{
    const [data,database]=await Promise.all([call(),openQueue()]);db=database;scope=data.scope;
    if(navigator.locks)navigator.locks.request('lab-editor:'+actor,()=>new Promise(done=>window.addEventListener('pagehide',done,{once:true}))).catch(()=>{});
-   const jobs=await queued();
+   const jobs=readOnly?[]:await queued();
    for(const k of keys){
      store[k]={uid:prefix()+actor+':'+k,hold:false};
      const v=data.docs[k];if(data.versions[k]&&!valid(k,v))throw Error('无法读取'+names[k]+'，请保留原有副本。');
@@ -306,7 +327,7 @@ async function boot(opts){
      }
    }
    const migrate='lab-migrated:v1',prior=local(migrate);
-   if(labAccount.username==='owner'&&(!prior||prior===scope)){
+   if(!readOnly&&experimentId===primaryExperiment&&labAccount.username==='owner'&&(!prior||prior===scope)){
      local(migrate,scope);
      for(const k of keys){
        let v;try{v=JSON.parse(local(legacy[k]))}catch{}
@@ -329,7 +350,7 @@ async function boot(opts){
        await cache(k);if(!risk.has(k))local(label,'1')
      }
    }
-   for(const [k,v] of Object.entries(opts.defaults))if(!store[k].value){mark(k,v);store[k].seeded=true}
+   if(!readOnly)for(const [k,v] of Object.entries(opts.defaults))if(!store[k].value){mark(k,v);store[k].seeded=true}
    last=Date.now();loading=false;hooks.load();by('ws-loading')?.remove();
    const alert=document.createElement('button');alert.id='ws-alert';alert.type='button';alert.hidden=true;alert.dataset.ws='open';by('head').after(alert);
    try{channel=new BroadcastChannel('lab-workspace-v1');channel.onmessage=e=>{if(e.data.scope===scope&&!document.hidden)plan(170,true)}}catch{}
@@ -343,8 +364,18 @@ async function boot(opts){
    window.addEventListener('pagehide',()=>sync(false,true));
  }catch(e){
    const cover=by('ws-loading');
-   if(cover)cover.innerHTML=`<div><strong>未能读取服务器记录</strong><p>${safe(e.message||'请检查网络后重试。')}</p><p>为避免覆盖已有数据，暂未创建新批次。</p>${act('reload','重新连接','btn primary')}</div>`;
+   if(cover)cover.innerHTML=`<div><strong>未能读取服务器记录</strong><p>${safe(e.message||'请检查网络后重试。')}</p><p>为避免覆盖已有数据，暂未创建新批次。<a href="/">返回工作台</a></p>${act('reload','重新连接','btn primary')}</div>`;
  }
 }
-window.LabSync=Object.freeze({boot,read,write,control,snapshot:()=>({scope,versions:Object.fromEntries(keys.map(k=>[k,store[k].version])),ready:!loading&&!offline&&!sessionChanged&&!keys.some(k=>store[k].dirty||store[k].conflict||store[k].problem)})});
+// Archived pages retain navigation, version inspection and downloads.
+document.addEventListener('click',e=>{
+ if(!readOnly)return;
+ const target=e.target.closest('button,input,textarea,select,[draggable=true]');
+ if(!target||target.closest('#lab-settings,#tc-pop,#tc-dock')||target.matches('[data-lab],[data-tc]'))return;
+ const [action]=(target.dataset.a||target.dataset.ws||'').split(':');
+ if(['nav','export','json','csv','logcsv','close','open','backup','history','old','oldcopy','download','back','all','reload','dlJSON','dlICS','help','methods','home','version','sync','report','labels','ics','subscribe','hide','reload'].includes(action))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ by('run-bar').scrollIntoView({block:'center'});
+},true);
+window.LabSync=Object.freeze({boot,read,write,control,snapshot:()=>({scope,readOnly,versions:Object.fromEntries(keys.map(k=>[k,store[k].version])),ready:!loading&&!offline&&!sessionChanged&&!keys.some(k=>store[k].dirty||store[k].conflict||store[k].problem)})});
 })();

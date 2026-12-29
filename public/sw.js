@@ -1,6 +1,6 @@
 'use strict';
 // Only an anonymous offline notice and icons enter CacheStorage.
-const cacheName='lab-public-v5.2.0',fallback='/offline.html';
+const cacheName='lab-public-v5.3.0',fallback='/offline.html';
 const shell=[fallback,'/icon-192.png','/login.css','/apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName);await cache.addAll(shell);
@@ -13,7 +13,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
  const url=new URL(e.request.url);
  if(url.origin!==self.location.origin||e.request.method!=='GET')return;
- if(e.request.mode==='navigate'&&['/','/index.html','/editor','/editor.html'].includes(url.pathname)){
+ if(e.request.mode==='navigate'&&['/','/dashboard.html','/index.html','/editor','/editor.html'].includes(url.pathname)){
   e.respondWith(fetch(e.request).catch(()=>caches.match(fallback)));return
  }
  if(shell.includes(url.pathname))e.respondWith(fetch(e.request).catch(()=>caches.match(url.pathname)));
@@ -30,7 +30,7 @@ self.addEventListener('notificationclick',e=>{
    const all=await self.clients.matchAll({type:'window',includeUncontrolled:true});
    for(const tab of all){
     const url=new URL(tab.url);
-    if(url.origin===self.location.origin&&['/','/editor','/editor.html','/index.html'].includes(url.pathname)){
+    if(url.origin===self.location.origin&&['/','/dashboard.html','/editor','/editor.html','/index.html'].includes(url.pathname)){
       await tab.focus();tab.postMessage({type:'open-timers'});return
     }
    }

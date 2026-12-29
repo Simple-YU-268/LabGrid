@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import {experiments,findRun} from './experiments.mjs';
 import {accounts} from './accounts.mjs';
 import {createHmac,randomBytes} from 'node:crypto';
 import {openDatabase,reply,acceptsJson} from './db.mjs';
@@ -20,7 +21,7 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
   'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 
 const jsonError=(error,status=400)=>reply({error},status);
-const privatePages=new Set(['/','/index.html','/editor','/editor.html']);
+const privatePages=new Set(['/','/dashboard.html','/index.html','/editor','/editor.html']);
 const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/login.css','/login.js','/login.html','/offline.html']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
@@ -31,7 +32,7 @@ function asset(p,session) {
   const a=staticFiles.get(p);
   if(!a)return new Response('Not found',{status:404});
   // Both fields come from our restricted identifier alphabet, never a client-supplied display name.
-  const body=session&&a.type.startsWith('text/html')?a.data.toString().replace('<body>',`<body data-username="${session.username}" data-scope="${session.scope}">`):a.data;
+  const body=session&&a.type.startsWith('text/html')?a.data.toString().replace('<body>',`<body data-username="${session.username}" data-scope="${session.scope}" data-primary="${session.id}">`):a.data;
   return new Response(body,{headers:{'Content-Type':a.type,'Cache-Control':publicFiles.has(p)?'no-cache':'private,no-store'}})
 }
 function normalizeOrigin(value){
@@ -122,13 +123,20 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
      db.prepare('DELETE FROM lab_sessions WHERE digest=?').run(session.digest);
      return Response.json({ok:true},{headers:{'Set-Cookie':cookie('',0)}})
    }
-   if(p==='/api/workspace')return workspace(req,db,session.id);
-   if(p==='/api/timers')return timers(req,db,session.id);
+   if(p==='/api/experiments')return experiments(req,db,session);
+   if(['/api/workspace','/api/import','/api/timers'].includes(p)){
+     const id=req.headers.get('x-lab-experiment')??session.id;
+     if(p==='/api/timers'&&url.searchParams.get('all')==='1')return timers(req,db,id,session.id);
+     const run=findRun(db,session.id,id);
+     if(!run||run.deleted)return jsonError('该实验不存在或已移至回收站，请返回工作台。',404);
+     if(p==='/api/workspace')return workspace(req,db,id);
+     if(p==='/api/import'&&method==='POST')return importBackup(req,db,id);
+     if(p==='/api/timers')return timers(req,db,id);
+   }
    if(p==='/api/calendar')return cal.manage(req,session.id);
    if(p==='/api/push')return push.handle(req,session.id);
-   if(p==='/api/import'&&method==='POST')return importBackup(req,db,session.id);
    if(method==='POST')return jsonError('不存在此操作',404);
-   return asset(p==='/'?'/index.html':p==='/editor'?'/editor.html':p,session)
+   return asset(p==='/'?'/dashboard.html':p==='/editor'?'/editor.html':p,session)
  }
  const server=createServer({maxHeaderSize:16384,requestTimeout:30000,headersTimeout:15000},async (input,out)=>{
    try{

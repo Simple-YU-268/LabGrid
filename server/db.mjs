@@ -67,6 +67,7 @@ export function openDatabase(filename) {
     `);
     db.prepare('INSERT OR IGNORE INTO lab_workspace_meta(owner,scope) VALUES(?,lower(hex(randomblob(32))))').run(owner);
     installAccounts(db);
+    installExperiments(db);
     return db;
   } catch (err) {
     db.close();
@@ -105,10 +106,10 @@ const exists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE name=? A
 
 // Snapshot the *existing* v5 database before any schema changes. Fail closed.
 function prepareUpgrade(db,filename){
-  if(!exists(db,'lab_workspace_meta')||exists(db,'lab_users')||filename===':memory:')return;
+  if(!exists(db,'lab_workspace_meta')||exists(db,'lab_experiments')||filename===':memory:')return;
   const folder=join(dirname(filename),'backups');
   mkdirSync(folder,{recursive:true,mode:0o700});
-  const path=join(folder,'pre-users-'+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
+  const path=join(folder,(exists(db,'lab_users')?'pre-experiments-':'pre-users-')+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
   db.prepare('VACUUM INTO ?').run(path);
   chmodSync(path,0o600);
   const check=new DatabaseSync(path,{readOnly:true});
@@ -152,3 +153,38 @@ function installAccounts(db){
     db.exec("INSERT OR IGNORE INTO lab_calendar(owner) VALUES('owner')");
   });
 }
+
+// Document and timer owner keys are workspace IDs. Preserve every legacy key
+// and scope as the first experiment, including members created before 5.3.
+function installExperiments(db){
+  if(exists(db,'lab_experiments'))return;
+  transaction(db,true,()=>{
+    if(exists(db,'lab_experiments'))return;
+    db.exec(`CREATE TABLE lab_experiments(
+      id TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL REFERENCES lab_users(id),
+      project TEXT NOT NULL DEFAULT '默认项目', name TEXT NOT NULL DEFAULT '初始实验',
+      color TEXT NOT NULL DEFAULT '#097563', tag TEXT NOT NULL DEFAULT '', assignee TEXT NOT NULL DEFAULT '',
+      state TEXT NOT NULL DEFAULT 'active' CHECK(state IN ('active','paused','finished','archived')),
+      deleted INTEGER, version INTEGER NOT NULL DEFAULT 1,
+      updated INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec')*1000 AS INTEGER))
+    );
+    CREATE INDEX experiments_account ON lab_experiments(account,deleted,state);
+    INSERT INTO lab_experiments(id,account) SELECT id,id FROM lab_users;
+    CREATE TRIGGER initial_experiment AFTER INSERT ON lab_users BEGIN
+      INSERT INTO lab_experiments(id,account) VALUES(NEW.id,NEW.id);
+    END;
+    CREATE TABLE lab_task_marks(
+      experiment TEXT REFERENCES lab_experiments(id), task TEXT NOT NULL, completed INTEGER NOT NULL,
+      PRIMARY KEY(experiment,task)
+    );
+    CREATE TABLE lab_held_timers(timer TEXT PRIMARY KEY REFERENCES lab_timers(id) ON DELETE CASCADE);
+    ALTER TABLE lab_calendar ADD COLUMN experiment TEXT;
+    UPDATE lab_calendar SET experiment=owner WHERE token IS NOT NULL;
+    DROP TRIGGER IF EXISTS calendar_documents;
+    DROP TRIGGER IF EXISTS calendar_timer_INSERT;
+    DROP TRIGGER IF EXISTS calendar_timer_UPDATE;
+    DROP TRIGGER IF EXISTS calendar_timer_DELETE;`);
+  });
+}
+
+export const isActive=(db,id)=>!!db.prepare("SELECT 1 FROM lab_experiments WHERE id=? AND deleted IS NULL AND state='active'").get(id);

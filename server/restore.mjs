@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
+import { isActive, acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 import { keys, maxBytes, valid, insertRevision } from './workspace.mjs';
 
 const bad = (error, status = 400) => reply({error}, status);
@@ -36,6 +36,7 @@ export async function importBackup(req, db, owner = legacyOwner) {
 
   try {
     return transaction(db, true, () => {
+      if(!isActive(db,owner))return bad('请先恢复实验',423);
       const {scope} = db.prepare('SELECT scope FROM lab_workspace_meta WHERE owner=?').get(owner);
       if (scope !== body.scope) return bad('当前数据库已切换，请重新打开页面。', 403);
       // Check only the versions actually being replaced. A stale version

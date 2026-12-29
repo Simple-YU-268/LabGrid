@@ -214,7 +214,7 @@ function onAction(a){
  const [cmd,q]=a.split(':'),i=Number(q);
  switch(cmd){
  case 'close':return modalGuard.close();
- case 'nav':M.close();if(q==='studio'||q==='custom'){location.href='editor.html'+(q==='custom'?'#schedule':'');return}view=q;filter=0;draw(true);return;
+ case 'nav':M.close();if(q==='studio'||q==='custom'){location.href='editor.html'+experimentQuery+(q==='custom'?'#schedule':'');return}view=q;filter=0;draw(true);return;
  case 'rail':return modal('全部流程',rail());
  case 'step':return showStep(i);
  case 'subscribe':M.close();return LabReminders.open('cal');

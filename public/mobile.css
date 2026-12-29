@@ -139,3 +139,10 @@ body:has(#lab-settings[open]){overflow:hidden}
 .lab-credential{font:600 1.02rem/1.6 monospace;user-select:all;display:block;margin:12px 0}
 #lab-settings label.field{display:block;margin-bottom:14px}
 #lab-settings label.field input{width:100%;margin-top:5px}
+
+#run-bar{display:flex;align-items:center;gap:12px;padding-top:12px;font-size:.9rem}
+#run-bar a{color:var(--sea);font-weight:650;flex:none;text-decoration:none;padding:6px 0}
+#run-bar strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:500;color:var(--muted)}
+#run-bar small{color:var(--yellow);flex:none}
+.run-readonly main :is(input,textarea,select,[draggable=true]){pointer-events:none;opacity:.7}
+#tc-form select,#lab-experiment{width:100%;max-width:100%;text-overflow:ellipsis}

@@ -1,6 +1,7 @@
 'use strict';
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ plus:'M12 5v14M5 12h14',
  up:'M4 16v4h16v-4M12 15V3m-5 5 5-5 5 5',
  bell:'M4 17h16q-2-2-2-7a6 6 0 10-12 0q0 5-2 7M10 21h4',
  flask:'M9 3h6m-5 0v6L4 19q-.8 2 2 2h12q2.8 0 2-2L14 9V3M7 14q3-2 5 0t5 0M18 4v4m-2-2h4',
@@ -26,9 +27,9 @@ const mainViews=[
  ['calendar','发酵日历','日历','cal'],['samples','样品台账','台账','tube'],['log','实验日志','日志','book']
 ];
 function mainNavigation(active){
- const home=active==='studio'?'index.html':location.pathname+location.search;
+ const home=active==='studio'?'index.html'+experimentQuery:location.pathname+location.search;
  const links=mainViews.map(([id,label,short,glyph])=>{
-   const target=id==='studio'?'editor.html':home+'#'+id;
+   const target=id==='studio'?'editor.html'+experimentQuery:home+'#'+id;
    return `<a class="tab${active===id?' active':''}" href="${safe(target)}" aria-label="${label}" ${active===id?'aria-current="page"':''}>${icon(glyph)}<span class="full-name">${label}</span><span class="short-name">${short}</span></a>`;
  });
  return '<nav class="nav" aria-label="主导航">'+links.join('')+'</nav>';
@@ -77,6 +78,9 @@ const modalGuard=(()=>{
 
 // Bind every API call to the workspace that rendered this page, even after another tab logs in.
 const labAccount=Object.freeze({username:document.body.dataset.username,scope:document.body.dataset.scope});
+const primaryExperiment=document.body.dataset.primary;
+const experimentId=new URLSearchParams(location.search).get('experiment')??primaryExperiment;
+const experimentQuery='?experiment='+encodeURIComponent(experimentId);
 function notifyLoginChange(){
   try{localStorage.setItem('lab-auth-event',crypto.randomUUID())}catch{}
 }
@@ -95,6 +99,7 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function labFetch(path,options={}){
   const headers=new Headers(options.headers);
   headers.set('X-Lab-Scope',labAccount.scope);
+  if(/^\/api\/(workspace|import|timers)\b/.test(path))headers.set('X-Lab-Experiment',experimentId);
   const r=await fetch(path,{...options,headers});
   if(r.status===401||r.status===403&&r.headers.get('X-Lab-Session')==='changed')lockSession();
   return r;
