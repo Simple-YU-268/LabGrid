@@ -78,7 +78,7 @@ const modalGuard=(()=>{
 })();
 
 // Bind every API call to the workspace that rendered this page, even after another tab logs in.
-const labAccount=Object.freeze({username:document.body.dataset.username,scope:document.body.dataset.scope});
+const labAccount=Object.freeze({username:document.body.dataset.username,admin:document.body.dataset.admin==='true',scope:document.body.dataset.scope});
 const primaryExperiment=document.body.dataset.primary;
 const experimentId=new URLSearchParams(location.search).get('experiment')??primaryExperiment;
 const experimentQuery='?experiment='+encodeURIComponent(experimentId);

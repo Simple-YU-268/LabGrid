@@ -5,7 +5,7 @@ import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {field} from './field.mjs';
 import {archive,uploadCap} from './archive.mjs';
 import {experiments,findRun} from './experiments.mjs';
-import {accounts} from './accounts.mjs';
+import {accounts,defaultPassword,validPassword} from './accounts.mjs';
 import {createHmac,randomBytes} from 'node:crypto';
 import {openDatabase,reply,acceptsJson} from './db.mjs';
 import {createCalendar} from './calendar.mjs';
@@ -30,11 +30,12 @@ for(const f of readdirSync(resolve(root,'public'))){
   const type=mime[extname(f)];
   if(type)staticFiles.set('/'+f,{type,data:readFileSync(resolve(root,'public',f))});
 }
-function asset(p,session) {
+function asset(p,session,adminLogin) {
   const a=staticFiles.get(p);
   if(!a)return new Response('Not found',{status:404});
   // Both fields come from our restricted identifier alphabet, never a client-supplied display name.
-  const body=session&&a.type.startsWith('text/html')?a.data.toString().replace('<body>',`<body data-username="${session.username}" data-scope="${session.scope}" data-primary="${session.id}">`):a.data;
+  if(p==='/login.html')return new Response(a.data.toString().replaceAll('{{adminLogin}}',adminLogin),{headers:{'Content-Type':a.type,'Cache-Control':'no-store'}});
+  const body=session&&a.type.startsWith('text/html')?a.data.toString().replace('<body>',`<body data-username="${session.username}" data-admin="${session.id==='owner'}" data-scope="${session.scope}" data-primary="${session.id}">`):a.data;
   return new Response(body,{headers:{'Content-Type':a.type,'Cache-Control':!session&&publicFiles.has(p)?'no-cache':'private,no-store'}})
 }
 function normalizeOrigin(value){
@@ -43,32 +44,46 @@ function normalizeOrigin(value){
    (u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw Error('LAB_ORIGIN 需为独立 HTTPS 域名，本机测试可用 http://localhost:3000');
  return u.origin
 }
-export function createLab({filename,password,origin:configured,send,autoTick=true}){
+export function createLab({filename,password,adminVerifier,sessionKey,setupCode,origin:configured,send,autoTick=true}){
  const origin=normalizeOrigin(configured);
- if(!password||password.length<20||password.length>256||password.includes('CHANGE_ME'))throw Error('请先运行安装配置，设置随机 LAB_PASSWORD。');
- const db=openDatabase(filename);
- const cal=createCalendar(db,origin),push=createPush(db,{origin,send});
  const secure=origin.startsWith('https:');
+ const fresh=filename===':memory:'||!existsSync(filename);
+ if(!adminVerifier&&!password)password=defaultPassword;
+ const firstRun=password===defaultPassword;
+ if(adminVerifier){
+   if(password||!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(adminVerifier))throw Error('Invalid LAB_ADMIN_VERIFIER configuration');
+ }else if(!validPassword(password)||password.includes('CHANGE_ME'))throw Error('Invalid LAB_PASSWORD');
+ if(firstRun&&secure&&(!setupCode||setupCode.length<16))throw Error('请运行安装脚本生成 LAB_SETUP_CODE，已有数据库请保留原 LAB_PASSWORD。');
+ if(sessionKey&&!/^[a-f0-9]{64}$/.test(sessionKey))throw Error('Invalid LAB_SESSION_KEY');
+ if(adminVerifier&&!sessionKey)throw Error('Missing LAB_SESSION_KEY');
+ // Preserve existing long-key sessions. Never use a short bootstrap password as a signing key.
+ const keyMaterial=sessionKey?Buffer.from(sessionKey,'hex'):password.length>=20?password:randomBytes(32);
+ const adminLogin=adminVerifier||firstRun?'admin':'owner';
+ const db=openDatabase(filename);
+ let users;
+ try{users=accounts(db,{password,adminVerifier,adminLogin,fresh})}catch(err){db.close();throw err}
+ const cal=createCalendar(db,origin),push=createPush(db,{origin,send});
  const cookieName=secure?'__Host-lab':'lab';
  const life=30*86400;
  const cookie=(v,seconds)=>`${cookieName}=${v}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${seconds}${secure?'; Secure':''}`;
- const stamp=token=>createHmac('sha256',password).update(token).digest('hex');
- const users=accounts(db,password);
+ const stamp=token=>createHmac('sha256',keyMaterial).update(token).digest('hex');
  const attempts=new Map();
  function logged(req){
    const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];
    if(!token||!/^[A-Za-z0-9_-]{43}$/.test(token))return null;
    const hash=stamp(token);
-   return db.prepare(`SELECT s.digest,u.id,u.username,u.revision,m.scope FROM lab_sessions s
+   const user=db.prepare(`SELECT s.digest,u.id,u.username,u.revision,m.scope FROM lab_sessions s
      JOIN lab_users u ON u.id=s.owner JOIN lab_workspace_meta m ON m.owner=s.owner
-     WHERE s.digest=? AND s.expires>? AND u.enabled=1`).get(hash,Date.now())
+     WHERE s.digest=? AND s.expires>? AND u.enabled=1`).get(hash,Date.now());
+   if(user?.id==='owner')user.username=adminLogin;
+   return user;
  }
  async function handle(req,ip){
    const url=new URL(req.url),p=url.pathname,method=req.method;
    if(!['GET','HEAD','POST'].includes(method))return new Response(null,{status:405});
    if(p.startsWith('/cal/')&&method!=='POST')return cal.feed(p,req.headers);
    if(p==='/healthz'&&method==='GET')return reply({ok:db.prepare('SELECT 1 n').get().n===1});
-   if(method!=='POST'&&publicFiles.has(p))return asset(p);
+   if(method!=='POST'&&publicFiles.has(p))return asset(p,null,adminLogin);
    const upload=p==='/api/attachments'&&req.headers.get('x-lab-action')==='upload'&&
      req.headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data;');
    if(method==='POST'&&(req.headers.get('origin')!==origin||req.headers.get('sec-fetch-site')==='cross-site'||
@@ -90,7 +105,7 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
      const network=bucket(ip);
      if(network.count>=100)return jsonError('尝试次数过多，请十分钟后重试。',429);
      const entry=bucket(key);
-     if(entry.count>=10)return jsonError('尝试次数过多，请十分钟后重试。',429);
+     if(entry.count>=(name==='admin'&&adminLogin==='admin'?5:10))return jsonError('尝试次数过多，请十分钟后重试。',429);
      entry.count++;network.count++;
      const actor=await users.authenticate(obj);
      if(actor===users.busy){
@@ -99,6 +114,16 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
        return jsonError('登录请求较多，请稍后重试。',429);
      }
      if(!actor||!users.active(actor))return jsonError('用户名或访问密码不正确。',401);
+     if(actor.id==='owner'&&obj.password===defaultPassword){
+       if(!obj.newPassword){
+         entry.count--;network.count--;
+         return reply({mustChangePassword:true,requiresCode:secure});
+       }
+       if(secure&&(!setupCode||obj.setupCode!==setupCode))return jsonError('激活码不正确',403);
+       const result=await users.setPassword(actor,obj.newPassword);
+       if(result.ok){network.count--;attempts.delete(key)}
+       return result;
+     }
      network.count--;
      attempts.delete(key);
      const token=randomBytes(32).toString('base64url');
@@ -111,7 +136,7 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
    }
    const session=logged(req);
    if(!session){
-     if(privatePages.has(p)&&method!=='POST')return asset('/login.html');
+     if(privatePages.has(p)&&method!=='POST')return asset('/login.html',null,adminLogin);
      return jsonError('登录已过期，请重新登录。',401)
    }
    if(p.startsWith('/api/')&&req.headers.get('x-lab-scope')!==session.scope){
@@ -192,7 +217,8 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  if(existsSync(resolve(root,'.env')))process.loadEnvFile(resolve(root,'.env'));
  const port=Number(process.env.PORT||3000),host=process.env.HOST||'127.0.0.1';
  const origin=process.env.LAB_ORIGIN||'http://localhost:'+port;
- const lab=createLab({filename:resolve(process.env.DATA_DIR||resolve(root,'data'),'lab.sqlite'),password:process.env.LAB_PASSWORD,origin});
+ const lab=createLab({filename:resolve(process.env.DATA_DIR||resolve(root,'data'),'lab.sqlite'),password:process.env.LAB_PASSWORD,origin,
+   adminVerifier:process.env.LAB_ADMIN_VERIFIER,sessionKey:process.env.LAB_SESSION_KEY,setupCode:process.env.LAB_SETUP_CODE});
  lab.server.listen(port,host,()=>console.log('发酵手记已启动 '+origin));
  let closing=false;
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(!closing){closing=true;await lab.close()}})

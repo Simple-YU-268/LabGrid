@@ -17,13 +17,15 @@ function temp(t) {
 const run=(script,dir,args=[],input)=>spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/'+script+'.mjs',import.meta.url)),...args],
  {env:{...process.env,DATA_DIR:dir},cwd:dir,input,timeout:12000});
 
-test('setup creates a private password, respects proxy mode and refuses to overwrite',t=>{
+test('setup creates private session and activation keys, respects proxy mode and refuses to overwrite',t=>{
  const dir=temp(t),p=join(dir,'.env');
  assert.notEqual(run('setup',dir,['https://lab.example.org/path']).status,0);
  assert.ok(!existsSync(p));
  assert.equal(run('setup',dir,['lab.example.org','proxy']).status,0);
  const start=readFileSync(p,'utf8');
- assert.match(start,/^LAB_PASSWORD=[a-zA-Z0-9_-]{32}$/m);
+ assert.match(start,/^LAB_PASSWORD=password$/m);
+ assert.match(start,/^LAB_SESSION_KEY=[a-f0-9]{64}$/m);
+ assert.match(start,/^LAB_SETUP_CODE=[a-zA-Z0-9_-]{24}$/m);
  assert.match(start,/^COMPOSE_PROFILES=$/m);
  assert.match(start,/^LAB_ORIGIN=https:\/\/lab\.example\.org$/m);
  assert.notEqual(run('setup',dir,['lab.example.org']).status,0);

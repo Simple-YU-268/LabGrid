@@ -43,7 +43,7 @@ function overview(){
  ${row('push','bell','倒计时推送','关闭页面后，由私人服务器发送到期通知')}
  ${row('install','grid',standalone()?'网页 App 已安装':'添加到主屏幕','在 iPhone 上以独立窗口打开')}
  ${window.LabSync&&!document.body.classList.contains('run-readonly')?row('restore','up','导入原有数据','迁入当前实验，保留历史版本'):''}
- ${row('accounts','user',labAccount.username==='owner'?'成员管理':'修改密码','当前账号 · '+safe(labAccount.username))}
+ ${row('accounts','user',labAccount.admin?'成员管理':'修改密码','当前账号 · '+safe(labAccount.username))}
  <div class="lab-footer"><span>个人工作区</span>${a('logout','退出登录','action')}</div>`)
 }
 const check=(key,label,details,checked)=>`<label class="lab-option"><input type="checkbox" name="${key}" ${checked?'checked':''}><span><b>${label}</b><small>${details}</small></span></label>`;
@@ -117,18 +117,19 @@ async function open(key='home'){
    }else await loadPush(turn)
  }catch(e){if(turn===job)tell(e.message,true)}
 }
-function showAccounts(data){
- const back=a('home','返回概览','action');
- if(!data.admin){
+function showAccounts(data,change=false){
+ const back=change?a('accounts','返回成员管理','action'):a('home','返回概览','action');
+ if(!data.admin||change){
    shell(`<div class="lab-card">当前账号 · <b>${safe(data.username)}</b><p>修改成功后，所有设备都需要重新登录。</p></div>
    <label class="field">当前密码<input type="password" autocomplete="current-password" id="member-old" maxlength="256"></label>
-   <label class="field">新密码<input type="password" autocomplete="new-password" id="member-new" maxlength="256" placeholder="至少 12 个字符"></label>
+   <label class="field">新密码<input type="password" autocomplete="new-password" id="member-new" maxlength="256" minlength="6" placeholder="至少 6 个字符"></label>
    <label class="field">确认新密码<input type="password" autocomplete="new-password" id="member-repeat" maxlength="256"></label>
    <div class="between">${back}${a('member-password','修改并重新登录','btn primary')}</div>`);
    return
  }
  const command=(key,label,name)=>`<button type="button" class="action" data-lab="member-${key}" data-name="${safe(name)}">${label}</button>`;
- shell(`<div class="lab-card"><b>管理员 · owner</b><p>每名成员拥有独立的实验记录、样品、计时器和日历。原有记录保留在此账号。</p></div>
+ shell(`<div class="lab-card"><b>管理员 · ${safe(data.username)}</b><p>每名成员拥有独立的实验记录、样品、计时器和日历。原有记录保留在此账号。</p></div>
+   ${a('member-self','修改我的密码','btn lab-wide')}
    <label class="field">新成员用户名<input id="member-name" autocapitalize="none" spellcheck="false" autocomplete="off" maxlength="32" placeholder="2–32 位英文字母、数字、点、短横线或下划线"></label>
    ${a('member-create','创建账号并生成密码','btn primary lab-wide')}
    <p class="lab-hint">成员 · ${data.members.length} 人</p>
@@ -137,9 +138,12 @@ function showAccounts(data){
    <div class="lab-footer">${back}</div>`)
 }
 async function memberAction(action,b){
+ if(action==='self'){showAccounts(labAccount,true);return}
  if(action==='password'){
    if(window.LabSync&&!LabSync.snapshot().ready)throw Error('请先完成同步。');
    const password=q('#member-new').value;
+   if(!q('#member-old').value)throw Error('请输入当前密码。');
+   if(!password.trim()||[...password].length<6)throw Error('新密码至少需要 6 个字符。');
    if(password!==q('#member-repeat').value)throw Error('两次输入的密码不一致。');
    await api('accounts',{action,password,current:q('#member-old').value});
    notifyLoginChange();location.replace('/');return

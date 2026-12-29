@@ -346,7 +346,7 @@ async function boot(opts){
      }
    }
    const migrate='lab-migrated:v1',prior=local(migrate);
-   if(!readOnly&&experimentId===primaryExperiment&&labAccount.username==='owner'&&(!prior||prior===scope)){
+   if(!readOnly&&experimentId===primaryExperiment&&labAccount.admin&&(!prior||prior===scope)){
      local(migrate,scope);
      for(const k of keys){
        let v;try{v=JSON.parse(local(legacy[k]))}catch{}

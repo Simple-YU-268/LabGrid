@@ -48,5 +48,5 @@ if [ ! -f .env ]; then sh setup.sh "$domain" "$mode"; fi
 if [ "$mode" = proxy ]; then set -- "$@" -f compose.proxy.yaml; fi
 docker compose "$@" config --quiet
 docker compose "$@" up -d "$build" --wait --wait-timeout 150
-printf '应用已启动。\n站点 %s\n访问密码保存在当前目录 .env 的 LAB_PASSWORD 中。\n' "$origin"
+printf '应用已启动。\n站点 %s\n全新安装使用 admin / password，公网首次改密需 .env 中的 LAB_SETUP_CODE。已有账号使用原凭据。\n' "$origin"
 if [ "$mode" = proxy ] && [ "$domain" != localhost ]; then echo '请将 HTTPS 反向代理指向 127.0.0.1:3000。'; fi

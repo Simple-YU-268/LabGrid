@@ -1,10 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes,scryptSync} from 'node:crypto';
 import {rmSync,readdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fixture,password,timer,device,draft} from './lab-fixture.mjs';
+
+test('default admin must replace the initial password before receiving a session',async t=>{
+  const setupCode=randomBytes(20).toString('hex');
+  const f=fixture(t,{password:undefined,setupCode,sessionKey:randomBytes(32).toString('hex')});
+  const setup=(extra={})=>f.raw(null,'/api/session',{username:'admin',password:'password',...extra},'login');
+  assert.match(await (await f.raw(null,'/')).text(),/name="username" value="admin"/);
+  const challenge=await setup();
+  assert.equal(challenge.headers.get('set-cookie'),null);
+  assert.equal((await challenge.json()).mustChangePassword,true);
+  const newPassword=randomUUID();
+  assert.equal((await setup({newPassword})).status,403);
+  assert.equal((await setup({setupCode,newPassword:'password'})).status,400);
+  assert.equal((await setup({setupCode,newPassword})).status,200);
+  await f.lab.close();f.start();
+  await f.login('admin','password',401);
+  const admin=await f.login('admin',newPassword);
+  assert.equal((await f.api(admin,'accounts')).admin,true);
+});
+
+test('missing configuration cannot reset an existing owner to the public default',async t=>{
+  const f=fixture(t);
+  await f.lab.close();
+  delete f.options.password;
+  f.options.setupCode=randomUUID();
+  assert.throws(f.start,/LAB_PASSWORD/);
+});
+
+for(const role of ['owner','member','admin']){
+  test(role+' can change to six characters, revoking only its sessions across restart',async t=>{
+    const alias=role==='admin',salt=randomBytes(16);
+    const config=alias?{
+      password:undefined,sessionKey:randomBytes(32).toString('hex'),
+      adminVerifier:salt.toString('hex')+':'+scryptSync(password,salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024}).toString('hex')
+    }:{};
+    const f=fixture(t,config),{api,login}=f;
+    const admin=await login(alias?'admin':'owner');
+    const {generated}=await api(admin,'accounts',{action:'create',username:'member'});
+    const member=await login('member',generated);
+    const isMember=role==='member',current=isMember?generated:password;
+    const user=isMember?member:admin,other=isMember?admin:member;
+    const second=await login(role,current);
+    const change=(old,next,status)=>api(user,'accounts',{action:'password',current:old,password:next,username:'other'},status);
+    const next=randomBytes(3).toString('hex');
+    await change(current,next.slice(1),400);
+    await change('incorrect',next,400);
+    await change(current,next,200);
+    for(const session of [user,second])await api(session,'accounts',undefined,401);
+    await f.lab.close();f.start();
+    await login(role,current,401);
+    if(alias)await login('owner',password,401);
+    const fresh=await login(role,next);
+    assert.equal(fresh.scope,user.scope);
+    assert.equal((await api(fresh,'accounts')).admin,!isMember);
+    assert.equal((await api(other,'accounts')).admin,isMember);
+  });
+}
 
 test('separate accounts, old tabs, import, version history, calendars and push delivery',async t=>{
   const {api,login,enable,raw,lab,deliveries}=fixture(t);

@@ -14,11 +14,11 @@ const device=()=>({action:'subscribe',subscription:{
   endpoint:'https://web.push.apple.com/'+randomUUID(),expirationTime:null,
   keys:{p256dh:generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')}
 }});
-function fixture(t){
+function fixture(t,config={}){
   const dir=mkdtempSync(join(tmpdir(),'lab-members-'));
   const deliveries=[];
   const options={filename:join(dir,'lab.sqlite'),password,origin,autoTick:false,
-    send:async sub=>{deliveries.push(sub.endpoint)}};
+    send:async sub=>{deliveries.push(sub.endpoint)},...config};
   let lab=createLab(options);
   t.after(async()=>{if(lab.db.isOpen)await lab.close();rmSync(dir,{recursive:true,force:true})});
   const start=()=>{lab=createLab(options)};

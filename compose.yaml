@@ -6,7 +6,10 @@ services:
     init: true
     environment:
       LAB_ORIGIN: ${LAB_ORIGIN:?Please run setup first}
-      LAB_PASSWORD: ${LAB_PASSWORD:?Please run setup first}
+      LAB_PASSWORD: ${LAB_PASSWORD:-}
+      LAB_ADMIN_VERIFIER: ${LAB_ADMIN_VERIFIER:-}
+      LAB_SESSION_KEY: ${LAB_SESSION_KEY:-}
+      LAB_SETUP_CODE: ${LAB_SETUP_CODE:-}
     volumes:
       - labdata:/app/data
     read_only: true
