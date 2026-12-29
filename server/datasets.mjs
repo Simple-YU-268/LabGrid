@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
+import {readDoc} from './workspace.mjs';
 import '../public/data-model.js';
 
 const fail=(error,status=400)=>reply({error},status);
@@ -10,10 +11,31 @@ const stamp=t=>new Date(t+28800000).toISOString().slice(0,16);
 
 // Pivot the latest snapshot of each iteration. Retain zero, false, and the exact
 // task key and revision. Never mix fields with different units or types.
-function source(db,account,run){
+export function executionTable(db,account,run){
+ const experiment=run&&db.prepare('SELECT name FROM lab_experiments WHERE account=? AND id=? AND deleted IS NULL').get(account,run);
  const columns=['实验','步骤','记录时间','状态','异常','备注','版本','实验 ID','任务键'].map((name,i)=>
   ({name,type:i===2?'time':i===0||i===3||i===4?'category':'text',unit:''}));
  const indices=new Map(),rows=[],links=new Set(),names=new Set(columns.map(c=>c.name));
+ function project(fields,row,values){
+  const seen=new Map();
+  for(const f of fields||[]){
+   const id=JSON.stringify([f.label,f.unit||'',f.type,f.type==='table'?f.options:null]);
+   const n=(seen.get(id)||0)+1;seen.set(id,n);
+   const key=id+n;
+   if(!indices.has(key)){
+    // An unused form field must never prevent loading existing measurements.
+    if(!row&&(columns.length>=256||rows.length*(columns.length+1)>300000))return;
+    indices.set(key,columns.length);
+    const c={name:f.label,unit:f.unit||'',type:['number','time'].includes(f.type)?f.type:['choice','check'].includes(f.type)?'category':'text'};
+    let suffix=1;
+    while(names.has(LabData.label(c)))c.name=f.label+' · '+(++suffix);
+    names.add(LabData.label(c));columns.push(c)
+   }
+   if(!row)continue;
+   const v=Object.hasOwn(values,f.id)?values[f.id]:undefined;
+   row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
+  }
+ }
  const query=db.prepare(`SELECT e.*,r.name FROM lab_execution e JOIN lab_experiments r ON r.id=e.experiment
   WHERE r.account=? AND r.deleted IS NULL AND (?='' OR r.id=?) AND e.task<>''
   AND e.version=(SELECT max(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
@@ -21,36 +43,34 @@ function source(db,account,run){
  let size=0;
  for(const r of query.iterate(account,run,run)){
   const s=JSON.parse(r.snapshot);
-  if(!s.fields?.length)continue;
+  if(!experiment&&!s.fields?.length)continue;
   const row=[r.name,r.title,stamp(s.captured??r.stamp),({open:'草稿',done:'已完成',skip:'已跳过'})[r.status],
     r.flagged?'是':'否',s.note,'v'+r.version,r.experiment,r.task];
   links.add(r.experiment);
-  const seen=new Map();
-  for(const f of s.fields){
-   const id=JSON.stringify([f.label,f.unit||'',f.type,f.type==='table'?f.options:null]);
-   const n=(seen.get(id)||0)+1;seen.set(id,n);
-   const key=id+n;
-   if(!indices.has(key)){
-    indices.set(key,columns.length);
-    const c={name:f.label,unit:f.unit||'',type:['number','time'].includes(f.type)?f.type:['choice','check'].includes(f.type)?'category':'text'};
-    let suffix=1;
-    while(names.has(LabData.label(c)))c.name=f.label+' · '+(++suffix);
-    names.add(LabData.label(c));columns.push(c)
-   }
-   const v=Object.hasOwn(s.values,f.id)?s.values[f.id]:undefined;
-   row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
-  }
+  project(s.fields,row,s.values);
   rows.push(row);
   size+=Buffer.byteLength(JSON.stringify(row));
   if(columns.length>256||rows.length*columns.length>300000||size>8*1024*1024)
-   return fail('汇总过大，请按实验分别查看。',413)
+   return {error:'汇总过大，请按实验分别查看。'}
  }
- return reply({name:'执行记录汇总',description:'每个任务轮次仅显示最新版本，时间为北京时间。',source:true,
-  links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))})
+ // Fill in the form's unanswered fields after the historical projection.
+ // The first visit can already bind charts without inserting an empty row.
+ if(experiment){
+  links.add(run);
+  const draft=readDoc(db,'draft',run);
+  for(const node of draft?.nodes||[])project(node.recordFields)
+ }
+ return {source:true,...(experiment?{id:'run:'+run,runId:run}:{}),
+  name:experiment?experiment.name+' · 实验数据':'执行记录汇总',
+  description:'每轮保留最新记录，时间为北京时间。',
+  links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))}
 }
 
 function read(db,account,q){
- if(q.has('source'))return source(db,account,q.get('source'));
+ if(q.has('source')){
+  const table=executionTable(db,account,q.get('source'));
+  return table.error?fail(table.error,413):reply(table)
+ }
  if(q.has('metrics')){
   // Reuse numeric definitions without copying measurements.
   const metrics=db.prepare(`SELECT DISTINCT json_extract(c.value,'$.name') AS name,

@@ -121,7 +121,9 @@ function serialize(lines: string[]): string {
 
 export function agenda(guide:any,draft:any,timers:any[]=[],entries?:Map<string,any>):Item[]{
   const items:Item[]=[];
-  if(guide)batch(guide,items);
+  // Custom workflows keep the guide for groups, notes and sample records,
+  // but its example dates only enter the agenda when the guide is enabled.
+  if(guide && !guide.customOnly)batch(guide,items);
   if(draft)workflow(draft,items);
   if(entries)for(const i of items){
     if(i.group!=='步骤')continue;

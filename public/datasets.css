@@ -147,3 +147,10 @@
 .dc-chart:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .dc-readout{background:var(--soft);border-radius:12px;padding:11px 14px;overflow-wrap:anywhere;line-height:1.6}
 .dc-readout [data-point-info]{display:block;font-weight:550;font-size:.94rem}
+
+.dc-recommend,.dc-execute{display:flex;align-items:center;gap:8px}
+.dc-recommend{margin-block:-10px;flex-wrap:wrap}
+.dc-recommend button{margin-left:auto;min-height:44px}
+.dc-title .dc-execute{min-height:44px}
+.dc-schema{display:grid;gap:12px;border-radius:12px;padding:16px;background:var(--soft)}
+.dc-schema .tag{white-space:normal;overflow-wrap:anywhere}

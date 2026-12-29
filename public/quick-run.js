@@ -1,0 +1,311 @@
+'use strict';
+// Compose the list locally. Only the Start button creates an experiment and
+// its schedule, in a single request. Advanced graphs stay in the full editor.
+function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
+ const S=Schedule;
+ const $=s=>dialog.querySelector(s);
+ const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
+ const lead=[['0','开始时'],['15','提前 15 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['off','不提醒']];
+ const unit=[['1','分钟'],['60','小时'],['1440','天']];
+ const alertValue=v=>v==='off'?[]:[Number(v)];
+ const alerts=(v='0',inherit=false)=>options(inherit?[['default','跟随统一设置'],...lead]:lead,v);
+ const tool=(action,title,glyph,extra='')=>`<button type="button" class="qr-tool" data-quick="${action}" title="${title}" aria-label="${title}" ${extra}>${icon(glyph)}</button>`;
+ const number=(key,title,min,max,value)=>`<input data-prop="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" aria-label="${title}" value="${value}" required>`;
+ const measure=(key,title,min,value,u)=>`<label class="field">${title}<span class="qr-measure">${number(key,title,min,525600,value)}<select data-prop="${key}Unit" aria-label="${title}单位">${options(unit,u)}</select></span></label>`;
+ function step(name=''){
+  const row=document.createElement('article');
+  row.className='qr-row';
+  row.dataset.key=S.id();
+  row.innerHTML=`<div class="qr-line">
+    <button class="qr-grip" draggable="true" type="button" data-quick="expand" title="拖动排序或打开设置" aria-label="打开步骤设置"></button>
+    <input data-prop="name" type="text" maxlength="50" placeholder="输入步骤名称" autocomplete="off" value="${safe(name)}">
+    <button type="button" class="qr-summary" data-quick="expand" aria-expanded="false" aria-controls="qr-${row.dataset.key}"><span></span>${icon('edit')}</button>
+    ${tool('remove','移除步骤','x')}</div>
+   <div class="qr-props" id="qr-${row.dataset.key}" hidden>
+    <div class="dash-pair">
+      ${measure('offset','等待时间',0,0,'1')}${measure('len','持续时间',0,15,'1')}
+      <label class="field">执行次数${number('count','执行次数',1,99,1)}</label>
+      <label class="field">开始提醒<select data-prop="lead">${alerts('default',true)}</select></label>
+    </div>
+    <div class="qr-repeat" hidden>${measure('gap','每轮开始间隔',1,1,'1440')}</div>
+    <div class="qr-fields"></div>
+    <div class="between"><button class="action" type="button" data-quick="field">${icon('plus')} 添加记录字段</button>
+      <div class="row">${tool('up','上移步骤','up')}${tool('down','下移步骤','down')}${tool('duplicate','复制步骤','grid')}</div></div>
+    <button type="button" class="btn tint" data-quick="expand">收起设置</button>
+   </div>`;
+  return row
+ }
+ function addField(row){
+  const field=document.createElement('div');
+  field.className='qr-field';
+  field.dataset.key=S.id();
+  field.innerHTML=`<input data-prop="label" aria-label="字段名称" maxlength="40" placeholder="字段名称" required>
+    <select data-prop="type" aria-label="字段类型">${options([['number','数值'],['text','文本'],['check','勾选'],['time','时间'],['memo','长文本']],'number')}</select>
+    <input data-prop="unit" aria-label="字段单位" maxlength="16" placeholder="单位">
+    <label class="qr-check"><input type="checkbox" data-prop="required">必填</label>
+    ${tool('dropField','移除记录字段','x')}`;
+  row.querySelector('.qr-fields').append(field);
+  field.firstElementChild.focus()
+ }
+ const prop=(el,key)=>el.querySelector('[data-prop="'+key+'"]');
+ const val=(el,key)=>prop(el,key).value.trim();
+ const minutes=(el,key)=>Number(val(el,key))*Number(val(el,key+'Unit'));
+ function definition(row,previous,plan,defaults){
+  const reminder=val(row,'lead'),count=Number(val(row,'count'));
+  const fields=Array.from(row.querySelectorAll('.qr-field'),el=>{
+   const type=val(el,'type');
+   return {id:el.dataset.key,label:val(el,'label'),type,required:prop(el,'required').checked,
+    ...(type==='number'?{unit:val(el,'unit'),precision:null,min:null,max:null}:{})}
+  });
+  return {key:row.dataset.key,kind:fields.length?3:2,name:val(row,'name'),details:'',
+   mode:previous?'after':'relative',base:previous?.dataset.key||'',fixed:plan,
+   offset:minutes(row,'offset'),len:minutes(row,'len'),count,gap:count>1?minutes(row,'gap'):1440,
+   alerts:reminder==='default'?[...defaults]:alertValue(reminder),...(reminder==='default'?{}:{alertOverride:true}),recordFields:fields}
+ }
+ function expand(row,open){
+  row.querySelector('.qr-props').hidden=!open;
+  row.querySelector('.qr-summary').setAttribute('aria-expanded',String(open));
+  row.querySelector('.qr-grip').setAttribute('aria-expanded',String(open))
+ }
+ function freshName(x,runs){
+  const base=x.name.replace(/ · 第 \d+ 次$/,'').slice(0,46).toWellFormed().trim();
+  const names=new Set(runs.map(r=>r.name));
+  let i=2;
+  while(names.has(base+' · 第 '+i+' 次'))i++;
+  return base+' · 第 '+i+' 次'
+ }
+ function meta(x,project,count){
+  const color=x?.color||colors[count%colors.length];
+  const palette=colors.includes(color)?colors:[...colors,color];
+  return `${text('project','所属项目',x?.project||project||'默认项目',40,'required list="projects"')}
+   <datalist id="projects">${projects().map(p=>`<option value="${safe(p)}"></option>`).join('')}</datalist>
+   <div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
+   <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span>${palette.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['松绿','蓝色','琥珀','紫红','草绿','砖红'][i]||'原实验颜色'}" ${c===color?'checked':''}><span></span></label>`).join('')}</div>`
+ }
+ const title=name=>text('name','实验名称',name,60,'required placeholder="输入实验名称" autocomplete="off"');
+ function edit(x){
+  showForm('编辑实验',title(x.name)+meta(x),data=>mutate({...data,action:'edit',id:x.id,version:x.version},'实验已更新'))
+ }
+ let snapshot,initial;
+ const dirty=()=>dialog.open&&!!$('#qr-list')&&snapshot()!==initial;
+ function canClose(){return !dirty()||confirm('放弃尚未创建的实验和步骤？')}
+ dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
+ addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=true}});
+ function create(runs,project,again){
+  const available=runs.filter(r=>!r.deleted);
+  const templates=available.flatMap(r=>r.library.map((title,i)=>({label:title+' · '+r.name,source:r.id,
+   sourceVersion:r.libraryVersion,template:i,info:r.libraryInfo?.[i]})));
+  const recent=available.filter(r=>r.stepCount||r.record);
+  const picker=`<select id="qr-source" aria-label="复用实验或模板">
+   <option value="">手动添加 / 复用流程</option>
+   ${recent.length?`<optgroup label="复用历史实验">${options(recent.map((r,i)=>['run'+i,r.name+' · '+r.project]),'')}</optgroup>`:''}
+   ${templates.length?`<optgroup label="已保存的模板">${options(templates.map((r,i)=>['tpl'+i,r.label]),'')}</optgroup>`:''}
+   <option value="guide">仅使用内置批次引导</option></select>`;
+  showForm(again?'再做一次':'新建实验',`
+    ${title(again?freshName(again,runs):'')}
+    ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3>${picker}</div>`}
+    <div class="qr-source-info" hidden></div>
+    <div id="qr-manual">
+     <div id="qr-list"></div>
+     <div class="between" id="qr-removed" hidden><small role="status">已移除步骤</small><button type="button" class="action" data-quick="undo">撤销移除</button></div>
+     <div class="between qr-add"><button class="action" type="button" data-quick="add">${icon('plus')} 添加步骤</button><small class="sub">回车新增，可粘贴多行</small></div>
+    </div>
+    <div class="qr-time">
+     <label class="field">开始时间 · 北京时间<input type="datetime-local" name="plan" required value="${wall(now())}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>
+     <label class="field">统一提醒<select id="qr-remind">${alerts()}</select></label>
+    </div>
+    <div id="qr-estimate" role="status"></div>
+    <details class="run-extras"><summary>更多设置<span>项目、负责人、标签、颜色</span></summary><div class="stack">${meta(again,project,runs.length)}
+     <label class="qr-check"><input type="checkbox" id="qr-guide">同时启用内置批次日程</label></div></details>`,
+    submit,'开始实验');
+  const form=$('form'),list=$('#qr-list'),source=$('#qr-source'),manual=$('#qr-manual'),plan=$('[name=plan]');
+  const info=$('.qr-source-info'),button=$('[type=submit]'),message=$('#run-error'),estimate=$('#qr-estimate');
+  const heading=$('[name=name]'),guide=$('#qr-guide'),remind=$('#qr-remind');
+  const rows=()=>Array.from(list.children);
+  let original,template,dragged,removed,lastAutoName=heading.value;
+  const undo=$('#qr-removed');
+  const untouched=row=>!val(row,'name')&&!row.querySelector('.qr-field')&&
+   Array.from(row.querySelectorAll('[data-prop]')).every(el=>el.tagName==='SELECT'?el.selectedOptions[0]?.defaultSelected:el.value===el.defaultValue);
+  // Enter can leave an empty line after the last step. Ignore only unconfigured trailing lines.
+  function steps(){
+   const all=rows();
+   while(all.length&&untouched(all.at(-1)))all.pop();
+   return all
+  }
+  form.noValidate=true;
+  list.append(step());
+  function preview(){
+   const all=rows(),used=steps();
+   if(manual.hidden){estimate.hidden=true;return}
+   let start=S.fixed(plan.value)?S.minute(plan.value):NaN,rounds=0,overlap=false;
+   all.forEach((row,i)=>{
+    const hasName=!!val(row,'name');
+    const count=Number(val(row,'count')),len=minutes(row,'len'),gap=minutes(row,'gap');
+    const summary=row.querySelector('.qr-summary span');
+    row.querySelector('.qr-grip').textContent=i+1;
+    prop(row,'name').setAttribute('aria-label','步骤 '+(i+1)+' 名称');
+    prop(row,'offset').closest('label').firstChild.textContent=i?'上一步结束后等待':'实验开始后等待';
+    row.querySelector('[data-quick=up]').disabled=i===0;
+    row.querySelector('[data-quick=down]').disabled=i===all.length-1;
+    row.querySelector('.qr-repeat').hidden=count<=1;
+    prop(row,'gap').disabled=count<=1;
+    const fields=row.querySelectorAll('.qr-field').length;
+    row.querySelector('[data-quick=field]').disabled=fields>=20;
+    start+=minutes(row,'offset');
+    const ok=Number.isFinite(start)&&start>0&&start<70000000;
+    const time=ok?S.time(start):'';
+    const clock=time?time.slice(time.slice(0,10)===plan.value.slice(0,10)?11:5).replace('T',' '):'待设置';
+    summary.textContent=clock+' · '+len+' 分钟'+(count>1?' × '+count:'')+(fields?' · '+fields+' 字段':'');
+    if(hasName)rounds+=count;
+    if(count>1&&len>gap)overlap=true;
+    if(i<used.length)start+=len+(count>1?(count-1)*gap:0)
+   });
+   const empty=!used.length;
+   button.textContent=empty?'创建空白流程':'开始实验';
+   estimate.hidden=false;
+   const validEnd=Number.isFinite(start)&&start>0&&start<70000000;
+   estimate.textContent=(empty?'步骤可稍后添加':rounds+' 项日程'+(validEnd?' · 预计结束 '+S.time(start).slice(5).replace('T',' '):''))+
+    (guide.checked?' · 含批次引导':'')+(overlap?' · 轮次有重叠':'');
+   estimate.classList.toggle('amber',overlap||rounds>500)
+  }
+  function choose(){
+   const key=source?.value||'';
+   original=again||(key.startsWith('run')?recent[Number(key.slice(3))]:null);
+   template=key.startsWith('tpl')?templates[Number(key.slice(3))]:null;
+   const guideOnly=key==='guide',reuse=!!(original||template||guideOnly);
+   if(!again&&(heading.value===lastAutoName||!heading.value)){
+    heading.value=lastAutoName=original?freshName(original,runs):''
+   }
+   const detail=original||template?.info;
+   manual.hidden=reuse;info.hidden=!reuse;
+   guide.closest('label').hidden=!!original||guideOnly;
+   remind.closest('label').hidden=reuse;
+   $('.qr-time').classList.toggle('single',reuse);
+   info.innerHTML=guideOnly?'<b>批次引导</b><p>从文档核对开始，默认次日启动批次。</p>':
+    `<b>${safe(original?.name||template?.label)}</b>
+     <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段 · ':''}${original?'沿用分组、流程、提醒和图表设置。原记录保留在原实验。':'套用模板，清空判定结果。'}</p>
+     ${detail?.fixedCount?`<label class="qr-check"><input type="checkbox" id="qr-shift" checked>随新起点平移 ${detail.fixedCount} 个固定时刻</label>`:''}
+     ${original&&!original.customOnly?'<small>保留原有批次引导日程。</small>':''}`;
+   button.textContent='开始实验';preview()
+  }
+  function fail(reason,el){
+   message.textContent=reason;
+   const row=el?.closest('.qr-row');
+   if(row)expand(row,true);
+   if(el?.closest('details'))el.closest('details').open=true;
+   el?.focus();message.scrollIntoView({block:'nearest'})
+  }
+  function add(after,names=['']){
+   if(list.children.length+names.length>80)return fail('每份流程最多 80 步。');
+   const added=names.map(step);
+   after.after(...added);preview();prop(added.at(-1),'name').focus()
+  }
+  function move(row,target){
+   if(!target||target===row)return;
+   // As in the list editor, preserve the start time and gaps between positions.
+   const offsets=rows().map(r=>[val(r,'offset'),val(r,'offsetUnit')]);
+   if(rows().indexOf(row)<rows().indexOf(target))target.after(row);else target.before(row);
+   rows().forEach((r,i)=>{prop(r,'offset').value=offsets[i][0];prop(r,'offsetUnit').value=offsets[i][1]});
+   preview();row.querySelector('.qr-grip').focus()
+  }
+  form.addEventListener('click',e=>{
+   const el=e.target.closest('[data-quick]');if(!el)return;
+   const row=el.closest('.qr-row');
+   switch(el.dataset.quick){
+    case 'expand':expand(row,row.querySelector('.qr-props').hidden);break;
+    case 'add':return add(list.lastElementChild);
+    case 'field':addField(row);break;
+    case 'dropField':el.closest('.qr-field').remove();break;
+    case 'remove':{
+     const next=row.nextElementSibling||row.previousElementSibling;
+     if(!untouched(row)){
+      removed={row,index:rows().indexOf(row)};undo.hidden=false
+     }
+     if(next)row.remove();else row.replaceWith(step());
+     prop(next||list.firstElementChild,'name').focus();break
+    }
+    case 'undo':{
+     if(!removed)break;
+     if(list.children.length===1&&untouched(list.firstElementChild))list.replaceChildren();
+     if(list.children.length>=80)return fail('每份流程最多 80 步。');
+     list.insertBefore(removed.row,list.children[removed.index]||null);
+     prop(removed.row,'name').focus();removed=null;undo.hidden=true;break
+    }
+    case 'up':return move(row,row.previousElementSibling);
+    case 'down':return move(row,row.nextElementSibling);
+    case 'duplicate':{
+     if(list.children.length>=80)return fail('每份流程最多 80 步。');
+     const copy=step();
+     for(const _ of row.querySelectorAll('.qr-field'))addField(copy);
+     const inputs=row.querySelectorAll('[data-prop]');
+     copy.querySelectorAll('[data-prop]').forEach((to,i)=>{
+      to.value=inputs[i].value;to.checked=inputs[i].checked;to.hidden=inputs[i].hidden
+     });
+     row.after(copy);prop(copy,'name').select();break
+    }
+   }
+   message.textContent='';preview()
+  });
+  list.addEventListener('keydown',e=>{
+   if(e.key!=='Enter'||e.isComposing||!e.target.matches('input'))return;
+   e.preventDefault();
+   if(e.target.dataset.prop==='name'&&e.target.value.trim())add(e.target.closest('.qr-row'))
+  });
+  list.addEventListener('paste',e=>{
+   if(e.target.dataset.prop!=='name')return;
+   const input=e.clipboardData?.getData('text/plain');
+   if(!input||!/[\n\r]/.test(input))return;
+   e.preventDefault();
+   const names=input.split(/[\r\n]+/).map(s=>s.trim()).filter(Boolean);
+   if(!names.length)return;
+   if(names.some(n=>n.length>50))return fail('请将每个步骤名称控制在 50 字以内。',e.target);
+   const row=e.target.closest('.qr-row');
+   if(list.children.length+names.length-1>80)return fail('每份流程最多 80 步。');
+   if(e.target.value.trim()&&!confirm('用粘贴的步骤替换当前名称，并插入后续步骤？'))return;
+   e.target.value=names.shift();
+   if(names.length)add(row,names);else preview()
+  });
+  list.addEventListener('dragstart',e=>{dragged=e.target.closest('.qr-grip')?.closest('.qr-row');if(dragged)e.dataTransfer.setData('text/plain',dragged.dataset.key)});
+  list.addEventListener('dragover',e=>{if(dragged&&e.target.closest('.qr-row'))e.preventDefault()});
+  list.addEventListener('drop',e=>{if(dragged){e.preventDefault();move(dragged,e.target.closest('.qr-row'));dragged=null}});
+  list.addEventListener('dragend',()=>{dragged=null});
+  form.addEventListener('input',e=>{
+   message.textContent='';
+   if(e.target.dataset.prop==='type')prop(e.target.closest('.qr-field'),'unit').hidden=e.target.value!=='number';
+   if(e.target!==source)preview()
+  });
+  source?.addEventListener('change',choose);
+  form.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target===heading){e.preventDefault();(manual.hidden?plan:prop(list.firstElementChild,'name')).focus()}});
+  async function submit(data){
+   const invalid=Array.from(form.querySelectorAll('input,select')).find(el=>!(manual.hidden&&manual.contains(el))&&!el.checkValidity());
+   if(invalid)return fail('请检查标记的必填项、时间或数字范围。',invalid);
+   if(!data.name.trim())return fail('请填写实验名称。',heading);
+   if(!data.project.trim())return fail('请填写所属项目。',$('[name=project]'));
+   const body={...data,action:'create'};
+   if(original){
+    Object.assign(body,{again:true,source:original.id,sourceVersion:original.draftVersion,sourceGuideVersion:original.docsVersion,shiftFixed:!!$('#qr-shift')?.checked})
+   }else if(template){
+    Object.assign(body,{source:template.source,sourceVersion:template.sourceVersion,template:template.template,
+     shiftFixed:!!$('#qr-shift')?.checked,customOnly:!guide.checked})
+   }else if(!manual.hidden){
+    const defaults=alertValue(remind.value),all=steps(),nodes=[];
+    for(const [i,row] of all.entries()){
+     const node=definition(row,all[i-1],data.plan,defaults);
+     if(!node.name)return fail('请填写第 '+(i+1)+' 步的名称，或移除空白步骤。',prop(row,'name'));
+     try{S.checkFields(node.recordFields)}catch(e){return fail(e.message,row.querySelector('[data-prop=label]'))}
+     nodes.push(node)
+    }
+    try{S.calc({title:'预览',id:'preview',revision:1,t0:data.plan,nodes,defaultAlerts:defaults})}catch(e){return fail(e.message)}
+    body.workflow={nodes,defaultAlerts:defaults};body.customOnly=!guide.checked
+   }
+   const count=original?.stepCount??template?.info?.stepCount??body.workflow?.nodes.length;
+   const customOnly=original?.customOnly??body.customOnly;
+   await mutate(body,'实验已创建',count?'execute':customOnly?'editor':'guide')
+  }
+  choose();
+  snapshot=()=>JSON.stringify(Array.from(form.querySelectorAll('input,select'),el=>el.type==='checkbox'||el.type==='radio'?el.checked:el.value));
+  initial=snapshot();
+  if(!again)heading.focus({preventScroll:true})
+ }
+ return {create,edit,canClose}
+}

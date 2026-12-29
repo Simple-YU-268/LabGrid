@@ -11,6 +11,8 @@ const dataCenter=(()=>{
  let root,runs=[],list=[],data,history=[],dirty=false,busy=false,trash=false,filter='',search='',view='list',rowIndex=0;
  let metrics=[],page,query,sort,asc,preview,matchColumn,matchValue,revision,savedMessage='';
  const readonly=()=>!!(data.source||data.deleted||revision);
+ // A live run table is immutable here. Its chart definitions are independent.
+ const chartReadonly=()=>readonly()&&!data.runId;
  const runName=id=>runs.find(r=>r.id===id)?.name||'已移除的实验';
  const runOptions=()=>options([['','全部实验'],...runs.filter(r=>!r.deleted).map(r=>[r.id,r.project+' / '+r.name])],filter);
  const workbench=createChartWorkbench({button,options,request:body=>api('',body,'charts')});
@@ -44,8 +46,22 @@ const dataCenter=(()=>{
   if(data.source){matchColumn=3;matchValue='已完成'}
   render()
  }
+ async function records(id,analyze=false){
+  const table=await api('?source='+encodeURIComponent(id));
+  if(id&&!table.runId){await library();throw Error('实验不可用，已返回数据中心。')}
+  filter=id;
+  const numbers=table.columns.flatMap((c,i)=>c.type==='number'?[i]:[]);
+  const plot=analyze&&table.rows.some(r=>r[3]==='已完成'&&numbers.some(i=>r[i]!==''));
+  open(table,false,plot?'plot':'table');
+  if(plot){await workbench.load(data);render()}
+ }
  async function library(){
   const result=await api();
+  if(route){
+   const url=new URL(location.href);url.searchParams.delete('run');
+   window.history.replaceState(window.history.state,'',url);
+   route='';filter=''
+  }
   list=result.list;dirty=false;workbench.reset();data=null;view='list';preview=null;
   render()
  }
@@ -80,8 +96,10 @@ const dataCenter=(()=>{
   return rows
  }
  const filtered=()=>!!query||matchColumn>=0||sort>=0;
- const filterTitle=()=>'表格筛选与导出'+(filtered()?' · 已应用':'');
+ const doneOnly=()=>data.runId&&matchColumn===3&&matchValue==='已完成'&&!query&&sort<0;
+ const filterTitle=()=>'表格筛选与导出'+(doneOnly()?' · 仅已完成':filtered()?' · 已应用':'');
  function filters(){
+  if(data.runId&&!data.rows.length)return '';
   const values=matchColumn<0?[]:[...new Set(data.rows.map(r=>r[matchColumn]))];
   if(matchColumn>=0&&!values.includes(matchValue))values.unshift(matchValue);
   const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找表格内容" aria-label="查找表格内容" value="${safe(query)}">
@@ -89,7 +107,7 @@ const dataCenter=(()=>{
     ${matchColumn<0?'':`<select id="dc-value" aria-label="筛选值">${options(values.map((v,i)=>[i,v||'空值']),values.indexOf(matchValue))}</select>`}
     ${button('clear','重置','ghost')}${button('export','导出 CSV','','down')}</div>`;
   if(view!=='plot')return tools;
-  return `<details class="dc-filter-panel" ${filtered()?'open':''}><summary id="dc-filter-title">${filterTitle()}</summary>${tools}</details>`
+  return `<details class="dc-filter-panel" ${filtered()&&!doneOnly()?'open':''}><summary id="dc-filter-title">${filterTitle()}</summary>${tools}</details>`
  }
  function cell(v,i,j){
   const c=data.columns[j],title='第 '+(i+1)+' 行 '+label(c);
@@ -99,21 +117,35 @@ const dataCenter=(()=>{
   const type=!valid(v,c.type)?'text':c.type==='date'?'date':c.type==='time'?'datetime-local':'text';
   return `<input type="${type}" value="${safe(v)}" ${attrs}>`
  }
+ function displayOrder(){
+  const ids=data.columns.map((_,i)=>i);
+  // Show the user's fields before the bookkeeping columns on narrow screens.
+  return data.runId?[...ids.slice(9),1,2,3,4,5,6,0,7,8]:ids
+ }
  function grid(indices){
+  const order=displayOrder();
+  if(data.runId&&!data.rows.length){
+   const fields=data.columns.slice(9);
+   return `<div class="dc-schema"><strong>${fields.length?'记录字段 · '+fields.length:'还没有记录'}</strong>
+    <div class="row">${fields.map(c=>`<span class="tag neutral">${safe(label(c))}</span>`).join('')}</div>
+    <p class="sub">填写后会在这里显示每轮的最新记录。</p></div>`
+  }
   const total=Math.max(1,Math.ceil(indices.length/pageSize));
   page=Math.min(page,total-1);
   const rows=indices.slice(page*pageSize,(page+1)*pageSize);
   return `<div class="between"><span class="sub">${indices.length} / ${data.rows.length} 行 · ${data.columns.length} 列</span>
     <div class="row">${readonly()?'':button('append','新增行','tint','plus')+button('import','粘贴 / 导入')}
     ${total>1?button('prev','上一页','','',page?'':'disabled')+(page+1)+' / '+total+button('next','下一页','','',page+1<total?'':'disabled'):''}</div></div>
-   <div class="dc-scroll dc-grid" tabindex="0" aria-label="数据表格"><table><thead><tr><th>行号</th>${data.columns.map((c,j)=>`<th scope="col"><button data-dc="sort" data-index="${j}">${safe(label(c))} ${sort===j?asc?'↑':'↓':'↕'}<small>${types[c.type]}</small></button></th>`).join('')}</tr></thead>
-   <tbody>${rows.map(i=>`<tr><th scope="row">${button('row',(i+1)+' ›','ghost','','data-index="'+i+'" aria-label="查看第 '+(i+1)+' 行"')}</th>${data.rows[i].map((v,j)=>`<td>${cell(v,i,j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-   ${!rows.length?'<p class="dash-empty">没有符合条件的行。</p>':''}
+   <div class="dc-scroll dc-grid" tabindex="0" aria-label="数据表格"><table><thead><tr><th>行号</th>${order.map(j=>`<th scope="col"><button data-dc="sort" data-index="${j}">${safe(label(data.columns[j]))} ${sort===j?asc?'↑':'↓':'↕'}<small>${types[data.columns[j].type]}</small></button></th>`).join('')}</tr></thead>
+   <tbody>${rows.map(i=>`<tr><th scope="row">${button('row',(i+1)+' ›','ghost','','data-index="'+i+'" aria-label="查看第 '+(i+1)+' 行"')}</th>${order.map(j=>`<td>${cell(data.rows[i][j],i,j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+   ${!rows.length?'<p class="dash-empty">'+(doneOnly()?'目前只显示已完成记录。重置筛选可查看草稿和已跳过的记录。':'没有符合条件的行。')+'</p>':''}
    <p class="sub">点行号逐行查看${readonly()?'':'或编辑'}。点列标题排序，筛选与排序仅影响视图和导出。</p>`
  }
  function content(){
   const indices=subset();
-  return view==='plot'?workbench.render(data,indices.map(i=>data.rows[i]),list,dirty,readonly()):grid(indices)
+  if(view!=='plot')return grid(indices);
+  const sources=runs.filter(x=>!x.deleted).map(x=>({id:'run:'+x.id,name:x.name+' · 实验数据'}));
+  return workbench.render(data,indices.map(i=>data.rows[i]),[...list,...sources],dirty,chartReadonly())
  }
  function settings(){
   return `<div class="fields"><label class="field">名称<input id="dc-name" value="${safe(data.name)}" maxlength="100"></label>
@@ -131,21 +163,26 @@ const dataCenter=(()=>{
  }
  function editor(){
   const ro=readonly();
-  const tabs=[['table','数据表'],['plot','可视化分析'],...(!ro?[['settings','列与关联']]:[]),...(data.id?[['history','历史版本']]:[])];
-  const status=data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
+  const tabs=[['table','数据表'],['plot','可视化分析'],...(!ro?[['settings','列与关联']]:[]),...(data.id&&!data.source?[['history','历史版本']]:[])];
+  const status=data.runId?'自动记录表':data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
+  const run=runs.find(x=>x.id===data.runId&&!x.deleted);
+  const active=run?.state==='active';
+  const hasNumbers=data.columns.some(c=>c.type==='number');
+  const info=data.runId&&!data.rows.length?(hasNumbers?'填写第一条数值记录后，这里会自动推荐图表。':'提交执行记录后会自动成表。在流程中添加数值字段还可生成图表。'):data.description;
   return `<div class="between">${button('back','‹ 数据中心','ghost')}<div class="row"><span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
    ${!ro?button('save','保存数据集',view==='plot'?'':'primary','save',view==='plot'&&data.id&&!dirty?'disabled':''):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):button('reload','刷新汇总')}
-   ${button('copy',data.source?'另存筛选结果':'另存副本')}
+   ${data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本')}
    ${data.id&&!ro?button('trash','回收','ghost danger','trash'):''}</div></div>
-   <div class="dc-title"><small>${status} · ${safe(data.links.map(runName).join('、')||'未关联实验')}</small>
-    <h1>${safe(data.name||'未命名数据集')}</h1><p class="sub">${safe(data.description)}</p></div>
+   <div class="dc-title"><small>${status} · ${data.runId?data.rows.length+' 条记录':safe(data.links.map(runName).join('、')||'未关联实验')}</small>
+    <h1>${safe(data.name||'未命名数据集')}</h1><div class="between"><p class="sub">${safe(info)}</p>
+    ${active?`<a class="action dc-execute" href="/?run=${encodeURIComponent(run.id)}#execute">${icon('edit')} 去记录</a>`:''}</div></div>
    ${revision?button('latest','返回当前版本'):''}
    <section class="panel dc-box"><div class="row dc-tabs">${tabs.map(([cmd,t])=>button(cmd,t,cmd===view?'tint':'ghost','','aria-pressed="'+(cmd===view)+'"')).join('')}</div>
    ${view==='settings'?settings():view==='history'?versions():view==='row'?single():filters()+'<div id="dc-content" class="stack">'+content()+'</div>'}</section>`
  }
  function single(){
   return `<div class="between"><h2>第 ${rowIndex+1} 行</h2>${readonly()?'':button('delete','删除行','ghost danger','trash')}</div>
-   <div class="fields">${data.rows[rowIndex].map((v,j)=>`<label class="field">${safe(label(data.columns[j]))}${cell(v,rowIndex,j)}</label>`).join('')}</div>
+   <div class="fields">${displayOrder().map(j=>`<label class="field">${safe(label(data.columns[j]))}${cell(data.rows[rowIndex][j],rowIndex,j)}</label>`).join('')}</div>
    <div class="row end">${button('table','返回表格','tint')}${readonly()?'':button('append','再录一行')}</div>`
  }
  function versions(){
@@ -213,8 +250,11 @@ const dataCenter=(()=>{
   if($('chart-alert'))$('chart-alert').textContent='';
   switch(cmd){
    case 'back':if(canLeave())await library();return;
-   case 'reload':if(!data)return library(); // fall through for execution summaries
-   case 'source':return open(await api('?source='+encodeURIComponent(filter)));
+   case 'reload':
+    if(!data)return library();
+    if(canLeave())return records(data.runId||'',view==='plot');
+    return;
+   case 'source':return records(filter,!!filter);
    case 'new':return open({name:'',description:'',links:filter?[filter]:[],columns:[col('样品','sample'),col('组别','category'),col('时间','number','h'),col('读数','number')],rows:[]},true,'settings');
    case 'trashTab':trash=!!Number(b.dataset.trash);break;
    case 'open':return open(await api('?id='+id));
@@ -222,7 +262,7 @@ const dataCenter=(()=>{
     open(await api('?id='+id),false,'plot');
     await workbench.load(data);break;
    case 'chartSave':case 'chartCopy':case 'chartDelete':case 'chartRefresh':
-    await workbench.action(cmd,data,dirty,readonly());
+    await workbench.action(cmd,data,dirty,chartReadonly());
     redrawChart(cmd==='chartRefresh'||cmd==='chartDelete'?'#dc-chart-list':'[data-dc=chartSave]');return;
    case 'latest':if(canLeave())return open(await api('?id='+data.id));return;
    case 'save':case 'trash':case 'restore':case 'revert':return write(cmd);
@@ -407,15 +447,24 @@ const dataCenter=(()=>{
    data.rows=rows;mark();render()
   }catch(err){warn(err.message)}
  }
- function mount(board,items){
+ let route='';
+ function mount(board,items,runId=''){
   runs=items;
-  if(root?.isConnected)return;
+  runId=runId||'';
+  if(root?.isConnected&&route===runId)return;
+  const direct=runId&&runs.some(r=>r.id===runId&&!r.deleted);
+  const changed=route!==runId;
+  route=runId;
   if(filter&&!runs.some(r=>!r.deleted&&r.id===filter))filter='';
   root=document.createElement('section');root.id='data-center';board.replaceChildren(root);
   root.addEventListener('paste',paste);root.addEventListener('input',input);root.addEventListener('change',change);
   root.addEventListener('keydown',dataChart.inspect);
   root.addEventListener('click',dataChart.inspect);
   root.addEventListener('click',e=>{
+   if(e.target.closest('[data-chart-recommend]')){
+    workbench.recommend(data,subset().map(i=>data.rows[i]));
+    redrawChart('[data-chart-recommend]');return
+   }
    const tool=e.target.closest('[data-kind],[data-chart-undo],[data-chart-redo],[data-group-batch]');
    if(tool){
     if(tool.hasAttribute('data-group-batch')){
@@ -439,7 +488,13 @@ const dataCenter=(()=>{
    const b=e.target.closest('[data-dc]');if(b)perform(()=>action(b))
   });
   if(view==='import')view=data?'table':'list';
-  if(view==='list'){render();perform(library)}
+  if((direct||changed)&&!busy&&!dirty&&!workbench.pending()){
+   root.innerHTML='<p id="dc-error" role="alert" class="bad"></p><p class="sub" role="status">正在读取实验数据…</p>';
+   perform(async()=>{
+    try{if(direct)await records(runId,true);else await library()}
+    catch(e){render();throw e}
+   })
+  }else if(view==='list'){render();perform(library)}
   else render()
  }
  addEventListener('beforeunload',e=>{

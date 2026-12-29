@@ -4,6 +4,7 @@ const FlowUI=(()=>{
  let dialog=null,zoom=1;
  const label=v=>v==='yes'?'是':v==='no'?'否':'待判定';
  const names={pending:'待判定',skipped:'不执行',active:'已排期'};
+ const decision=s=>'判断 · '+label(S.outcome(s.flow.condition));
  const relation=s=>s.flow?.path?'分支 · '+label(s.flow.path):s.mode==='parallel'?'并行':s.flow?.wait?'汇合 · '+S.parents(s).length+' 项':s.mode==='after'?'跟随':s.mode==='fixed'?'固定时间':'相对 T0';
  const rule=c=>c.label+(c.op==='manual'?'':' '+S.ops[c.op]+' '+c.threshold);
  function ancestors(doc,key){
@@ -50,7 +51,7 @@ const FlowUI=(()=>{
       `M${a} ${b} V${b+15} H${a<=m?16:w-16} V${y-22} H${m} V${v}`;
     edges+=`<path d="${path}" stroke="${color}" marker-end="url(#flow-end)" ${state!=='active'?'stroke-dasharray="5 4"':''}/>`
    }
-   const status=c?'判断 · '+label(S.outcome(c)):relation(s);
+   const status=c?decision(s):relation(s);
    const detail=c?rule(c):S.parents(s).map(k=>findB(k).s.name).join('、')||S.types[s.kind];
    cards+=`<button class="flow-node ${state} ${sel===key?'selected':''} ${c?'decision':''}" style="left:${x}px;top:${y}px" data-key="${key}" data-a="open:${key}" aria-pressed="${sel===key}" draggable="true" title="${safe(s.name+' · '+detail)}">
     <span><em>${status}</em><small>${state==='active'?fmt(begin):names[state]}</small></span>
@@ -124,7 +125,7 @@ const FlowUI=(()=>{
   if((trial?sim.doc:d)!==doc)throw Error('流程已在其他页面更新，请重新打开。');
   const next=clone(doc),node=next.nodes.find(n=>n.key===key);
   let focus=key;
-  const build=(id,name,mode,base,len,flow)=>({key:id,name,mode,base,len,flow,kind:1,details:'',fixed:next.t0,offset:0,count:1,gap:1440,alerts:[0]});
+  const build=(id,name,mode,base,len,flow)=>({key:id,name,mode,base,len,flow,kind:1,details:'',fixed:next.t0,offset:0,count:1,gap:1440,alerts:trial?[0]:StepList.defaults(next)});
   const reroute=target=>{
    if(!$('flow-bridge')?.checked)return;
    for(const n of next.nodes){
@@ -142,7 +143,7 @@ const FlowUI=(()=>{
     reroute(ids[2]);
     next.nodes.push(build(ids[0],val('flow-yes'),'after',key,15,{path:'yes'}),
       build(ids[1],val('flow-no'),'after',key,15,{path:'no'}),
-      {...build(ids[2],'分支汇合','after',ids[0],0,{wait:[ids[1]]}),alerts:[]});
+      {...build(ids[2],'分支汇合','after',ids[0],0,{wait:[ids[1]]}),alerts:[],alertOverride:true});
    }
   }else if(kind==='resolve'){
    const c=node.flow.condition,v=val('flow-result');
@@ -163,7 +164,7 @@ const FlowUI=(()=>{
    const parallel=kind==='parallel';
    const task=build(ids[0],val('flow-name'),parallel?'parallel':'after',key,numeric('flow-length'),{});
    if(parallel&&$('flow-bridge').checked){
-    const join={...build(ids[1],'并行汇合','after',key,0,{wait:[ids[0]]}),alerts:[]};
+    const join={...build(ids[1],'并行汇合','after',key,0,{wait:[ids[0]]}),alerts:[],alertOverride:true};
     reroute(join.key);next.nodes.push(join)
    }else if(!parallel)reroute(task.key);
    next.nodes.push(task);focus=task.key
@@ -219,5 +220,5 @@ const FlowUI=(()=>{
  for(const event of ['input','change'])document.addEventListener(event,e=>{
    if(e.target.closest('.flow-form'))preview()
  });
- return {graph,panel,candidates,command,relation,rule,names}
+ return {decision,graph,panel,candidates,command,relation,rule,names}
 })();

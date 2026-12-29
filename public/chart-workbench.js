@@ -48,10 +48,39 @@ function createChartWorkbench({button,options,request}){
   }
   checkpoint()
  }
- function defaults({columns,source}){
-  const y=columns.findLastIndex(c=>c.type==='number');
-  const x=source?2:columns.findIndex((c,i)=>i!==y&&['time','date','number'].includes(c.type));
-  return {kind:'line',x,y,group:source?0:-1,aggregate:'raw',error:'none'}
+ // Recommend a time series, a relationship between two measurements, or
+ // a category comparison. Only use pairs present in the current view.
+ function defaults({columns,source,runId},rows){
+  const time=c=>c.type==='date'||c.type==='time'||c.type==='number'&&/时间|时长|^(time|hour|day|minute)s?$/i.test(c.name);
+  const indices=columns.map((_,i)=>i);
+  const numeric=indices.filter(i=>columns[i].type==='number');
+  const populated=numeric.filter(i=>rows.some(r=>r[i]!==''));
+  const values=populated.length?populated:numeric;
+  const y=values.findLast(i=>!time(columns[i]))??values.at(-1)??-1;
+  const pairs=y<0?[]:rows.filter(r=>r[y]!=='');
+  const complete=i=>pairs.every(r=>r[i]!=='');
+  const groupable=i=>{
+   const n=new Set(pairs.map(r=>r[i])).size;
+   return n>1&&n<=8
+  };
+  const field=i=>!source||i>=9;
+  const categories=indices.filter(i=>field(i)&&i!==y&&
+   (columns[i].type==='category'||columns[i].type==='text'&&/组别|分组|^(group|condition)$/i.test(columns[i].name))&&groupable(i));
+  const group=source&&!runId&&groupable(0)?0:categories[0]??-1;
+  let x=indices.findIndex(i=>field(i)&&i!==y&&time(columns[i])&&complete(i));
+  let kind='line',aggregate='raw';
+  if(x<0&&group>=0){kind='bar';aggregate='mean'}
+  else if(x<0){
+   x=values.find(i=>i!==y&&complete(i))??-1;
+   if(x>=0)kind='scatter';
+   else if(source&&new Set(pairs.map(r=>r[2])).size>1)x=2;
+   else if(pairs.length<2)kind='bar'
+  }
+  return {kind,x,y,group,aggregate,error:'none'}
+ }
+ function recommend(data,rows){
+  const before=snapshot();
+  config=defaults(data,rows);missing={};record(before)
  }
  // During table edits a removed column must never silently select its neighbour.
  function drop(index,column){
@@ -81,8 +110,15 @@ function createChartWorkbench({button,options,request}){
  async function load(data,refresh=false){
   if(charts&&!refresh)return;
   if(refresh&&selected&&pending()&&!confirm('重新读取会放弃未保存的图表设置，继续吗？'))return;
+  const initial=!charts;
   const result=await request();
   charts=result.charts;
+  if(initial&&data.runId){
+   const local=charts.filter(c=>c.datasetId===data.id);
+   const compatible=local.find(c=>axes.every(k=>!c.config[k]||data.columns.some(col=>match(col,c.config[k]))));
+   // Imported configurations keep unresolved axes visible until explicitly mapped.
+   if(local.length)select(compatible||local[0],data)
+  }
   if(refresh&&selected){
    const current=charts.find(c=>c.id===selected.id);
    select(current,data);
@@ -190,7 +226,7 @@ function createChartWorkbench({button,options,request}){
     ${options(items,config[key])}</select></label>`;
   const own=owns(data)&&!readonly;
   const disabled=dirty||!data.id||readonly||!numbers.length||Object.keys(missing).length?'disabled':'';
-  const hint=data.source?'先另存筛选结果并保存数据集，即可保存图表。':readonly?'只读预览。请在当前版本中保存图表。':
+  const hint=data.runId?'图表跟随本实验的执行记录更新。筛选和排序仅影响当前视图。':data.source?'先另存筛选结果并保存数据集，即可保存图表。':readonly?'只读预览。请在当前版本中保存图表。':
    dirty||!data.id?'请先保存数据集，再保存图表。':'对比分组随图表保存。表格筛选和排序仅影响当前视图。';
   return `<div class="dc-inspector" id="dc-chart-controls" tabindex="-1">
    <div class="dc-axis">
@@ -221,7 +257,7 @@ function createChartWorkbench({button,options,request}){
  }
  function render(data,rows,datasets,dirty,readonly){
   editable=!readonly;
-  if(!config){config=defaults(data);checkpoint()}
+  if(!config){config=defaults(data,rows);checkpoint()}
   else if(config.y===-1){
    // A newly added numeric column must not clear a previously removed X or group.
    const y=data.columns.findLastIndex(c=>c.type==='number');
@@ -237,9 +273,13 @@ function createChartWorkbench({button,options,request}){
   const invalid=Object.values(missing);
   let plot='';
   if(invalid.length)plot=`<p class="notice warn" role="alert">找不到列名、类型和单位都匹配的列（${safe(invalid.join('、'))}）。请重新选择标记的字段。</p>`;
-  else if(config.y<0)plot='<p class="dash-empty">需要至少一列数值。请在「列与关联」中设置。</p>';
+  else if(config.y<0)plot='<p class="dash-empty">'+(data.source?'在流程中添加数值字段并填写记录，即可分析。':'需要至少一列数值。请在「列与关联」中设置。')+'</p>';
+  else if(data.runId&&!rows.length)plot='<p class="dash-empty">'+(data.rows.length?'没有符合筛选条件的记录。请重置筛选后再试。':'还没有执行记录。可先保存图表设置，记录后重新打开即可查看。')+'</p>';
   else if(comparisonView.count||!comparisonView.notice)plot=dataChart.render(data.columns,rows,config);
-  return head+`<div class="dc-workbench">${controls}
+  const suggestion=!invalid.length&&config.y>=0?`<div class="dc-recommend">
+    ${!selected&&snapshot()===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
+    <button type="button" class="action" data-chart-recommend>自动选图</button></div>`:'';
+  return head+suggestion+`<div class="dc-workbench">${controls}
    <section class="stack dc-output" aria-label="图表预览与统计">
     <div class="between"><h3 id="dc-chart-title" tabindex="-1">${safe(name.trim()||suggested(data))}</h3><span class="tag neutral">${comparisonView.count} / ${data.rows.length} 行</span></div>
     ${comparisonView.notice}${plot}
@@ -286,5 +326,5 @@ function createChartWorkbench({button,options,request}){
   select(result,data)
  }
  reset();
- return {reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step}
+ return {reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend}
 }

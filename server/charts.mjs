@@ -1,18 +1,39 @@
 import {randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
-import '../public/data-model.js';
+import {executionTable} from './datasets.mjs';
 
 const fail=(error,status=400)=>reply({error},status);
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=80&&!id.includes('\0');
 
+// Live charts belong to an experiment's virtual table. Its measurements
+// are always projected from that experiment's own execution snapshots.
+const activeRun=(db,account,id)=>db.prepare('SELECT 1 FROM lab_experiments WHERE account=? AND id=? AND deleted IS NULL').get(account,id);
+const latestDataset=`SELECT d.id,d.links FROM lab_datasets d
+ WHERE d.account=? AND d.deleted IS NULL
+ AND d.version=(SELECT MAX(version) FROM lab_datasets WHERE account=d.account AND id=d.id)`;
+
+// Called in the same transaction as experiment creation. Copy only the chart
+// definitions, including their explicit comparisons. Never copy tables or rows.
+export function copyRunCharts(db,account,sourceId,targetId){
+ if(sourceId===targetId||!activeRun(db,account,sourceId)||!activeRun(db,account,targetId))throw Error('实验不可用');
+ const owned='run:'+sourceId;
+ const charts=db.prepare(`SELECT c.name,c.config FROM lab_charts c
+   WHERE c.account=? AND (c.dataset=? OR c.dataset IN (
+     SELECT id FROM (${latestDataset}) WHERE EXISTS (SELECT 1 FROM json_each(links) WHERE value=?)
+   )) ORDER BY c.dataset=?,c.stamp,c.rowid`).all(account,owned,account,sourceId,owned);
+ const insert=db.prepare(`INSERT INTO lab_charts(account,id,dataset,name,version,stamp,config)
+   VALUES(?,?,?,?,1,?,?)`);
+ const stamp=Date.now();
+ for(const c of charts)insert.run(account,randomUUID(),'run:'+targetId,c.name,stamp,c.config);
+ return charts.length
+}
+
 function list(db,account){
- // Only an active latest revision makes a chart visible. Restoring a dataset
- // brings its saved views back, even when a column will need remapping.
+ // Trash hides charts but never purges them. Restoring the parent resurfaces them.
  const rows=db.prepare(`SELECT c.id,c.dataset AS datasetId,c.name,c.version,c.stamp,c.config
-   FROM lab_charts c WHERE c.account=? AND (
-     SELECT d.deleted IS NULL FROM lab_datasets d WHERE d.account=c.account AND d.id=c.dataset
-     ORDER BY d.version DESC LIMIT 1
-   ) ORDER BY c.stamp DESC,c.id`).all(account);
+   FROM lab_charts c WHERE c.account=? AND (c.dataset IN (SELECT id FROM (${latestDataset}))
+   OR c.dataset IN (SELECT 'run:'||id FROM lab_experiments WHERE account=? AND deleted IS NULL))
+   ORDER BY c.stamp DESC,c.rowid DESC`).all(account,account,account);
  return reply({charts:rows.map(r=>({...r,config:JSON.parse(r.config)}))})
 }
 
@@ -33,9 +54,21 @@ function write(db,account,body){
  if(!['create','save','delete'].includes(action)||!validId(datasetId)||(!creating&&!validId(body.id)))
   return fail('请选择有效的数据集和图表。');
  const id=creating?randomUUID():body.id;
- const dataset=db.prepare(`SELECT deleted,json_extract(payload,'$.columns') AS columns FROM lab_datasets
-   WHERE account=? AND id=? ORDER BY version DESC LIMIT 1`).get(account,datasetId);
- if(!dataset||dataset.deleted!==null)return fail('数据集不存在或已移入回收站。',404);
+ const run=datasetId.startsWith('run:')?datasetId.slice(4):'';
+ let columns;
+ if(run){
+  if(!activeRun(db,account,run))return fail('实验不存在或已移入回收站。',404);
+  if(action!=='delete'){
+   const table=executionTable(db,account,run);
+   if(table.error)return fail(table.error,413);
+   columns=table.columns
+  }
+ }else{
+  const dataset=db.prepare(`SELECT deleted,json_extract(payload,'$.columns') AS columns FROM lab_datasets
+    WHERE account=? AND id=? ORDER BY version DESC LIMIT 1`).get(account,datasetId);
+  if(!dataset||dataset.deleted!==null)return fail('数据集不存在或已移入回收站。',404);
+  columns=JSON.parse(dataset.columns)
+ }
  const where='WHERE account=? AND id=? AND dataset=?';
  const key=[account,id,datasetId];
  const previous=creating?null:db.prepare('SELECT version FROM lab_charts '+where).get(...key);
@@ -47,7 +80,7 @@ function write(db,account,body){
  }
  const name=typeof body.name==='string'?body.name.trim():'';
  if(!name||name.length>100||/[\r\n\t\0]/.test(name))return fail('请填写有效的图表名称（最多 100 字）。');
- const config=normalize(body.config,JSON.parse(dataset.columns));
+ const config=normalize(body.config,columns);
  if(!config)return fail('请检查图表配置，确认列名、类型和单位与已保存的数据集一致。');
  const {groupValues}=body.config;
  if(groupValues!==undefined){

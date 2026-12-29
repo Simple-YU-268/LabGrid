@@ -22,6 +22,7 @@ const Schedule=(()=>{
  const clone=o=>JSON.parse(JSON.stringify(o));
  function requireThat(ok,message){if(!ok)throw Error(message)}
  const whole=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ const validAlerts=a=>Array.isArray(a)&&a.length<=8&&a.every(m=>whole(m,0,43200))&&new Set(a).size===a.length;
  const validKey=k=>typeof k==='string'&&/^[A-Za-z0-9_-]{1,44}$/.test(k);
  // Conditional routes are declarative data. Never execute user expressions.
  const ops={manual:'手动选择',gt:'>',gte:'≥',eq:'=',lte:'≤',lt:'<'};
@@ -78,13 +79,15 @@ const Schedule=(()=>{
  // Both the editor and the server use these same graph and timing rules.
  function calc(doc,{calendar=false,conflicts=true}={}){
   requireThat(doc&&validKey(doc.id)&&whole(doc.revision,1,2000000000)&&Array.isArray(doc.nodes)&&doc.nodes.length<=80&&fixed(doc.t0)&&typeof doc.title==='string'&&doc.title.trim()&&doc.title.length<=50,'模板格式或 T0 无效。');
+  requireThat(doc.defaultAlerts===undefined||validAlerts(doc.defaultAlerts),'默认提醒最多 8 个，不能重复，最多提前 30 天。');
   let map=new Map(),done=new Map(),visiting=new Set(),list=[],t0=minute(doc.t0),n=0;
   for(const s of doc.nodes){
    requireThat(s&&validKey(s.key)&&!map.has(s.key)&&whole(s.kind,0,5)&&typeof s.name==='string'&&s.name.trim()&&(calendar||s.name.length<=50)&&typeof s.details==='string'&&s.details.length<=1800,'请核对步骤编号、类型、名称和说明。');
    requireThat(['relative','after','parallel','fixed'].includes(s.mode)&&validKey(s.base||'none')&&typeof s.base==='string'&&fixed(s.fixed)&&whole(s.offset,-525600,525600)&&whole(s.len,0,525600)&&whole(s.count,1,99)&&whole(s.gap,1,525600),'单项时长与间隔最多 365 天，每步可重复 1 至 99 次。');
    checkLogic(s);checkFields(s.recordFields);
    requireThat(!['after','parallel'].includes(s.mode)||s.offset>=0,'跟随步骤的等待时间不能小于零。');
-   requireThat(Array.isArray(s.alerts)&&s.alerts.length<=8&&s.alerts.every(m=>whole(m,0,43200))&&new Set(s.alerts).size===s.alerts.length,'每步最多 8 个提醒，最多提前 30 天。');
+   requireThat(validAlerts(s.alerts),'每步最多 8 个提醒，最多提前 30 天。');
+   requireThat(s.alertOverride===undefined||typeof s.alertOverride==='boolean','请检查步骤的自定义提醒设置。');
    n+=s.count;map.set(s.key,s)
   }
   requireThat(n<=500,'展开后的日程最多 500 项，请减少重复次数。');

@@ -393,7 +393,7 @@ document.addEventListener('click',e=>{
  const target=e.target.closest('button,input,textarea,select,[draggable=true]');
  if(!target||target.closest('#lab-settings,#tc-pop,#tc-dock')||target.matches('[data-lab],[data-tc]'))return;
  const [action]=(target.dataset.a||target.dataset.ws||'').split(':');
- if(['nav','export','json','csv','logcsv','close','open','backup','history','old','oldcopy','download','back','all','reload','dlJSON','dlICS','help','methods','home','version','sync','report','labels','ics','subscribe','hide','reload'].includes(action))return;
+ if(['design','agenda','list','normal','larger','smaller','events','alarms','see','nav','export','json','csv','logcsv','close','open','backup','history','old','oldcopy','download','back','all','reload','dlJSON','dlICS','help','methods','home','version','sync','report','labels','ics','subscribe','hide','reload'].includes(action))return;
  e.preventDefault();e.stopImmediatePropagation();
  by('run-bar').scrollIntoView({block:'center'});
 },true);

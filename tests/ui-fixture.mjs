@@ -6,7 +6,7 @@ export function fixturePage(){
  const setup=`<script>
  const run={id:'demo',name:'示例批次 · 一组较长的实验名称用于检查换行与焦点',project:'样例项目',record:'A-01',
    items:[{step:'a',group:'步骤',start:Date.now(),key:'a',title:'核对记录',fieldCount:1}],
-   state:'active',color:'#006653',samples:3,notes:2,library:[]};
+   state:'active',color:'#097563',samples:3,notes:2,library:[],draftVersion:1,docsVersion:1,stepCount:1,fieldCount:1,fixedCount:0,customOnly:true};
  let dataset;
  const savedCharts=new Map();
  // Same column names, different measurement unit. Require an explicit remap.
@@ -46,7 +46,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','datasets.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','datasets.js','schedule.js','quick-run.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -73,22 +73,42 @@ export async function exercise(w,layout=false){
  await wait(()=>$('.dash-week'));
  check(all('.dash-nav a').length===5&&!$('.dash-nav button'),'navigation destinations');
  check(all('.dash-week button[aria-label]').length===7,'week labels');
- const newFlow=$('.dash-actions [data-do="newFlow"]');
- check(!!newFlow,'new workflow on dashboard');
+ const start=$('.dash-actions [data-do="new"]');
+ check(start&&!$('[data-do="newFlow"]'),'single experiment entry');
  if(layout){
-  const rect=newFlow.getBoundingClientRect();
-  check(rect.height>=44&&rect.bottom<w.innerHeight&&rect.right<=w.innerWidth,'workflow shortcut must be reachable on first screen');
+  const rect=start.getBoundingClientRect();
+  check(rect.height>=44&&rect.bottom<w.innerHeight&&rect.right<=w.innerWidth,'experiment shortcut must be reachable on first screen');
  }
  fit();
- click('[data-do="new"]');
- check($('#run-form [value="blank"]').checked&&$('#run-form [name="template"]').disabled,'start blank without templates');
- click('#run-form [value="template"]');
- check($('#run-form [type="submit"]').disabled&&!$('#run-form [data-template-hint]').hidden,'empty library');
- click('#run-form [value="blank"]');
- check(!$('#run-form [type="submit"]').disabled,'blank flow available');
- click('#run-form summary');
+ click('.dash-actions [data-do="new"]');
+ check(all('#qr-list .qr-row').length===1&&!$('#qr-manual').hidden,'start with a simple step');
+ check($('#qr-source [value=run0]')&&!$('#qr-source [value=tpl0]'),'offer existing experiments without empty templates');
+ const stepPaste=new w.Event('paste',{bubbles:true,cancelable:true});
+ Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '检查\n记录'}});
+ $('.qr-row [data-prop=name]').dispatchEvent(stepPaste);
+ check(all('.qr-row').length===2&&$('#qr-estimate').textContent.includes('2 项日程'),'paste steps into schedule');
+ click('.qr-summary');click('.qr-row [data-quick=field]');
+ check(!$('.qr-props').hidden&&$('.qr-field [data-prop=type]').value==='number','add numeric field');
+ click('.qr-row [data-quick=down]');
+ check($('.qr-row [data-prop=name]').value==='记录'&&$('.qr-row:nth-child(2) .qr-field'),'reorder with field');
+ click('.qr-row:nth-child(2) [data-quick=remove]');
+ check(all('.qr-row').length===1&&!$('#qr-removed').hidden,'undo is offered for removed step');
+ click('[data-quick=undo]');
+ check($('.qr-row:nth-child(2) .qr-field'),'restore step with fields');
+ const estimate=$('#qr-estimate').textContent;
+ click('[data-quick=add]');
+ check(all('.qr-row').length===3&&$('#qr-estimate').textContent===estimate,'empty trailing line adds no time');
+ click('#run-form .run-extras summary');
  check(all('.swatch input[aria-label]').length===6,'labels');
  if(layout)check($('.swatch').getBoundingClientRect().width>=44,'small swatch');
+ const beforeClose=w.confirm;
+ try{
+  w.confirm=()=>false;click('#run-form [data-do="close"]');
+  check($('#run-form').open,'protect unsaved list');
+  w.confirm=()=>true;click('#run-form [data-do="close"]')
+ }finally{w.confirm=beforeClose}
+ click('.run-shortcuts [data-do="copy"]');
+ check($('#qr-manual').hidden&&$('#run-form [name=name]').value.endsWith('第 2 次')&&$('.qr-source-info').textContent.includes('1 个记录字段'),'repeat with prefilled details');
  click('#run-form [data-do="close"]');
  click('.dash-week button');
  await wait(()=>$('.cal-mode'));

@@ -1,0 +1,43 @@
+/* Keep the common timing controls together, above optional fields and links. */
+.studio .timebar{flex-wrap:wrap;gap:4px 16px;padding-block:5px}
+.studio .timebar button{min-height:44px}
+.studio .timebar .tag{margin-block:6px}
+#inspector .properties,.step-options{grid-template-columns:minmax(0,1fr)}
+#inspector .properties :is(input:not([type=checkbox]),select){min-height:44px;min-width:0;max-width:100%}
+#step-start{width:100%;box-sizing:border-box}
+.step-basics{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:14px}
+.step-basics .toggle{display:flex;align-items:center;min-height:46px;cursor:pointer}
+.step-basics input[type=checkbox],#modal :is(.lead-options,.flex) input[type=checkbox]{width:20px;height:20px;flex:none}
+#step-more{border-top:1px solid var(--line);min-width:0}
+#step-more summary{min-height:44px;cursor:pointer;color:var(--sea);font-weight:600;padding:12px 0 4px;line-height:1.6}
+#step-more summary small{margin-left:6px;color:var(--muted);font-size:.82rem;font-weight:400}
+.step-options{display:grid;gap:14px;padding:10px 0}
+.step-options>*{min-width:0}
+#modal .lead-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#modal .lead-options label{cursor:pointer;min-height:44px;background:var(--soft);border-radius:10px;padding:8px 10px}
+#modal .lead-options label:has(input:checked){background:var(--wash);color:var(--sea)}
+.step-card{display:flex;align-items:stretch;min-width:0;gap:6px}
+.step-card .step{flex:1;min-width:0}
+.step-card .grow{min-width:0;overflow-wrap:anywhere}
+.step-card .desc{white-space:normal}
+.step-arrows{display:flex;flex-direction:column;justify-content:center}
+.step-arrows button.ic{height:44px;width:44px}
+.step-arrows .down svg{transform:rotate(180deg)}
+#view .step[draggable=true] .grip{cursor:grab}
+@media(max-width:980px){
+ .step-card .remNum{display:none}
+}
+@media(max-width:520px){
+ .step-card .step{padding:10px;gap:8px}
+ .step-card .kind{display:none}
+ .step-basics{gap:8px}
+ .step-basics .toggle{font-size:.89rem;gap:6px}
+ .studio .timebar{gap:0 8px}
+ #inspector .properties .measure select{width:70px;padding-left:7px}
+}
+@media(max-width:355px){
+ #inspector .properties .two{grid-template-columns:minmax(0,1fr)}
+ .step-card{gap:0}
+ .workspace-title{gap:8px;padding-block:10px}
+ #inspector .properties{gap:10px}
+}

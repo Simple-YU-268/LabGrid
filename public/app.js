@@ -56,8 +56,8 @@ const peeks=['确认记录人、分组与样品编号。','登记文档编号并
 function guide(){
  if(s.paused)return title('记录已暂停','批次时间和已排定的登记时点保持不变。')+pair('当前记录人',safe(s.owner))+pair('接手后继续',task())+pair('计划时间',fmt(next(),true))+pair('本轮未登记',hour()?list(hour()).filter(x=>x.status==='empty').map(x=>x.w).join('、')||'无':'—')+pair('待核对',held().map(x=>x.id).join('、')||'无')+pair('交接备注',safe(s.handover||'无'))+foot('在其他设备登录同一账号后可以接手。',main('pause','恢复或接手','play'));
  if(!s.pos){let n=prep.filter((_,i)=>checked('p',i)).length;
- return title('批次设置',`${s.n} 个分组 · 每组 ${s.rep} 份样品 / 轮 · 共 ${list().length} 份计划样品`,btn('setup','修改设置','edit'))+
- `<div class="duo"><div><div class="between"><h3>准备清单　<span class="green">${n} / 5</span></h3>${act('allPrep',n===5?'取消全选':'全部核对','tick')}</div>${checklist('p',prep)}</div><div>${plate()}<div class="between top8">${act('labels','导出样品标签','down')}${act('nav:calendar','预览日历','cal')}</div></div></div>`+foot(n===5?'准备完毕，下一步核对文档。':`还有 ${5-n} 项待核对`,main('advance','核对文档','play',n<5))}
+ return (s.customOnly?note('当前只安排自定义步骤。可单独修改分组或记录日志，启用批次引导后才会增加内置日程。'):'')+title('批次设置',`${s.n} 个分组 · 每组 ${s.rep} 份样品 / 轮 · 共 ${list().length} 份计划样品`,btn('setup','修改设置','edit'))+
+ `<div class="duo"><div><div class="between"><h3>准备清单　<span class="green">${n} / 5</span></h3>${act('allPrep',n===5?'取消全选':'全部核对','tick')}</div>${checklist('p',prep)}</div><div>${plate()}<div class="between top8">${act('labels','导出样品标签','down')}${act('nav:calendar','预览日历','cal')}</div></div></div>`+foot(n===5?'准备完毕，下一步核对文档。':`还有 ${5-n} 项待核对`,main('advance',s.customOnly?'启用批次引导':'核对文档','play',n<5))}
  if(s.pos===1)return title('文档核对',s.seed?'已登记文档，可继续核对批次起点。':'登记参考文件的编号与版本，便于日后查阅。',tag('参考文件'))+
  `<div class="duo"><div class="stack">${s.seed?`<div class="soft"><div class="sub">计划启动时间</div><div class="metric">${fmt(planZero(),true)}</div><div class="fine">核对时间　${fmt(s.seed)}</div></div>${field('参考值（选填）','seedOD',s.seedOD,'number','min="0" step="any" inputmode="decimal"')}`:dt('文档核对时间','seedTime',s.seedDraft||s.plan)+field('参考文件编号','strain',s.strain||'DOC-001','text','maxlength="50"')+field('文档版本（选填）','medLot',s.medLot,'text','maxlength="36"')}</div><div class="soft"><h3>批次信息</h3>${pair('批次编号',safe(s.id))+pair('记录人',safe(s.owner))+pair('登记计划','共 5 轮，每轮 '+wells().length+' 份')+act('methods','查看记录指南','book')}</div></div>`+
  foot(s.seed?'可在下一步单独记录实际启动时间。':'示例排期默认在核对文档的次日启动。',main(s.seed?'seedEnd':'seed',s.seed?'确认文档，进入批次启动':'登记文档','clock'));
@@ -132,7 +132,7 @@ function archive(){
 }
 function calendar(){
  const plan=calendarEvents();
- return title('发酵日历','当前批次 · 已保存的日程',`<div class="row"><button type="button" data-lab="cal" class="btn primary">${icon('cal')}订阅 iCal</button>${btn('nav:custom','预览编辑器草稿','grid')+btn('ics','导出批次日历','cal')}</div>`)+
+ return title('发酵日历',s.customOnly?'批次引导预览 · 尚未启用内置日程':'当前批次 · 已保存的日程',`<div class="row"><button type="button" data-lab="cal" class="btn primary">${icon('cal')}订阅 iCal</button>${btn('nav:custom','预览编辑器草稿','grid')+btn('ics','导出批次日历','cal')}</div>`)+
  `<div class="between bottom"><div class="sub">${s.zero?'实际':'预计'} T0　${fmt(zero(),true)}</div>${locked()?'':act('booking',s.hplc?'修改 复核预约':'添加 复核预约','edit')}</div>`+conflict()+
  plan.map(([time,name,d,p])=>`<div class="event ${p===s.pos?'current':''}"><div class="stamp">${fmt(time)}<span class="fine" style="display:block">${['周日','周一','周二','周三','周四','周五','周六'][new Date(time+':00Z').getUTCDay()]}</span></div><div><b>${name}</b><p class="sub">${d}</p></div>${p===s.pos?btn('nav:guide','继续记录','','btn tint'):tag(p===9&&s.hplc?'固定预约':p<s.pos?'已登记':'计划','neutral')}</div>`).join('')+foot('日历订阅随排期更新，导出文件只保留当前版本。',btn('nav:guide','返回引导','flow'))
 }
@@ -223,7 +223,7 @@ function onAction(a){
  case 'methods':return methods();
  case 'more':return modal('批次工具',menu([['subscribe','订阅 iCal','实验排期与倒计时到期提醒','cal'],['install','添加到主屏幕','iPhone 网页 App 与系统通知','grid'],['methods','记录指南','查看登记、数据复核和归档说明','book'],...(s.pos===0&&!s.paused?[['setup','批次设置','记录人、起始时间与分组','edit']]:[]),...(s.pos!==11?[['pause',s.paused?'恢复记录':'暂停与交接','在另一台设备继续本次演练','pause']]:[]),['restart','重新演练','重置当前批次前需再次确认','redo']]));
  case 'restart':return modal('重新开始演练？',note('将重置所有设备上的当前批次，包括已录入的样品和日志。建议先导出完整记录。',true)+btn('json','先导出完整记录','down','btn top'),'reset','清空并重演');
- case 'reset':s=blank();view='guide';filter=0;return commit('','','start');
+ case 'reset':s=s.customOnly?{...blank(),customOnly:true}:blank();view='guide';filter=0;return commit('','','start');
  case 'setup':return setup();
  case 'saveSetup':{
   if(!/^[a-zA-Z0-9_-]{1,24}$/.test(val('runId'))||!val('owner')||!valid('plan'))return fail('请填写批次、记录人及时间。批次可用英文字母、数字、短横线和下划线。');
@@ -233,7 +233,12 @@ function onAction(a){
   Object.assign(s,{id:val('runId'),owner:val('owner'),plan:val('plan'),n,rep,groups:g});
   return commit('批次设置 · '+s.id+' · '+groups().join(' / ')+' · 每组 '+rep+' 份样品 / 轮',s.plan)}
  case 'allPrep':{let v=!all('p',prep);prep.forEach((_,i)=>s.checks['p'+i]=v);return commit(v?'确认全部五项准备工作':'撤销准备清单勾选')}
- case 'advance':if(s.pos===0&&all('p',prep))advance('完成批次设置 · 锁定分组与样品编号');return;
+ case 'advance':
+  if(s.pos===0&&all('p',prep)){
+   if(s.customOnly&&!confirm('启用内置批次引导并添加批次日程？自定义流程将继续保留。'))return;
+   delete s.customOnly;advance('完成批次设置 · 锁定分组与样品编号')
+  }
+  return;
  case 'seed':
   if(!valid('seedTime')||!val('strain'))return fail('请填写文档编号并核对时间。');
   s.seed=val('seedTime');s.strain=val('strain');s.medLot=val('medLot');

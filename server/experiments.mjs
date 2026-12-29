@@ -4,6 +4,7 @@ import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {acceptsJson, reply, transaction} from './db.mjs';
 import {readDoc, insertRevision, valid, maxBytes} from './workspace.mjs';
 import {agenda} from './ical-feed.ts';
+import {copyRunCharts} from './charts.mjs';
 
 const fail=(error,status=400)=>reply({error},status);
 const wall=()=>new Date(Date.now()+28800000).toISOString().slice(0,16);
@@ -12,6 +13,11 @@ const clean=(value,n)=>typeof value==='string'&&value.trim().length<=n?value.tri
 export const findRun=(db,account,id)=>db.prepare('SELECT * FROM lab_experiments WHERE id=? AND account=?').get(id,account);
 const writable=e=>e&&!e.deleted&&e.state==='active';
 
+function workflowInfo(draft){
+  const nodes=draft?.nodes||[];
+  return {stepCount:nodes.length,fixedCount:nodes.filter(n=>n.mode==='fixed').length,
+    fieldCount:nodes.reduce((sum,n)=>sum+(n.recordFields?.length||0),0),t0:draft?.t0};
+}
 
 export function summary(db,e){
   const {account,...row}=e;
@@ -31,6 +37,7 @@ export function summary(db,e){
   })).sort((a,b)=>a.start-b.start);
   const last=guide?.log.at(-1);
   return {...row,items,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
+    customOnly:guide?.customOnly===true,plan:guide?.plan,...workflowInfo(draft),libraryInfo:library.map(workflowInfo),
     notes:guide?.log.length||0,samples:Object.keys(guide?.samples||{}).length,
     last:last?{text:last.text.slice(0,120),at:last.recorded}:null,
     pending:items.filter(i=>i.needsDecision).length,draft:draft?.title,library:library.map(x=>x.title),
@@ -64,14 +71,43 @@ function write(db,id,key,value,version=0){
     insertRevision(db,{key,version,mutation:randomUUID()},json,id);
 }
 
+// Quick creation takes definitions only. The server owns the identity, title,
+// revision and start time. The shared scheduler validates fields and dependencies.
+const only=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
+const createKeys=['action','name','project','tag','assignee','color','plan','customOnly'];
+const nodeKeys=['key','kind','name','details','mode','base','offset','fixed','len','count','gap','alerts','alertOverride','recordFields','flow'];
+function quickDraft(workflow,title){
+  if(!only(workflow,['nodes','defaultAlerts'])||!Array.isArray(workflow.nodes)||workflow.nodes.length>80)return null;
+  const {nodes,defaultAlerts=[15]}=workflow;
+  for(const n of nodes){
+    if(!only(n,nodeKeys))return null;
+    const c=n.flow?.condition;
+    if(c!==undefined&&(!only(c,['label','op','threshold','value'])||c.op==='manual'&&c.threshold!=null))return null;
+    if(n.alerts===undefined)n.alerts=defaultAlerts;
+  }
+  return {title,nodes,defaultAlerts};
+}
+
 function create(db,actor,body){
   const meta=details(body);
   if(!meta)return fail('请核对实验名、项目名和颜色。');
   const id=randomUUID(),plan=body.plan??wall();
+  if(!Schedule.fixed(plan))return fail('请核对计划时间');
+  for(const flag of ['customOnly','again','shiftFixed']){
+    if(body[flag]!==undefined&&typeof body[flag]!=='boolean')return fail('请核对实验创建选项。');
+  }
+  if(body.again&&(!only(body,[...createKeys,'again','source','sourceVersion','sourceGuideVersion','shiftFixed'])||
+      !body.source||!Number.isSafeInteger(body.sourceVersion)||body.sourceVersion<0))
+    return fail('请选择要再做一次的实验，并提供来源版本。');
+  const title=meta.name.slice(0,50).replace(/[\uD800-\uDBFF]$/,'').trim();
   let original,draft;
-  if(body.blankDraft===true){
+  if(body.workflow!==undefined){
+    if(!only(body,[...createKeys,'workflow']))return fail('快速创建只能提交新的流程定义。');
+    draft=quickDraft(body.workflow,title);
+    if(!draft)return fail('请提供有效的步骤清单，最多 80 步。');
+  }else if(body.blankDraft===true){
     if(body.source!==undefined||body.template!==undefined)return fail('请选择一种创建方式');
-    draft={title:meta.name.slice(0,50).replace(/[\uD800-\uDBFF]$/,'').trim(),nodes:[]};
+    draft={title,nodes:[]};
   }
   if(body.source!==undefined){
     const src=typeof body.source==='string'&&findRun(db,actor.id,body.source);
@@ -84,8 +120,14 @@ function create(db,actor,body){
       draft=Number.isSafeInteger(index)&&readDoc(db,'templates',src.id)?.[index];
       if(!draft)return fail('模板不可用');
     }else{
+      if(body.sourceGuideVersion!==undefined&&body.sourceGuideVersion!==current(db,src.id,'guide'))
+        return fail('来源批次已更新，请刷新后重试',409);
       original=readDoc(db,'guide',src.id);
       draft=readDoc(db,'draft',src.id);
+    }
+    if(draft&&body.shiftFixed){
+      const delta=Schedule.minute(plan)-Schedule.minute(draft.t0);
+      for(const n of draft.nodes)if(n.mode==='fixed')n.fixed=Schedule.time(Schedule.minute(n.fixed)+delta);
     }
   }
   // Copy only layout and workflow definitions. Logs, samples, timers and
@@ -94,15 +136,18 @@ function create(db,actor,body){
     plan,groups:original?.groups||['分组 A','分组 B','分组 C','分组 D'],n:original?.n||2,rep:original?.rep||2,
     pos:0,samples:{},checks:{},log:[],notes:'',order:'',paused:false,dates:{},
     seed:'',zero:'',end:'',hplc:'',place:'',mat:'',memo:'',file:''};
-  if(typeof plan!=='string'||!valid('guide',guide)||plan<'2020'||plan>='2101')return fail('请核对计划时间');
+  if(body.again?original?.customOnly:body.customOnly)guide.customOnly=true;
+  if(!valid('guide',guide))return fail('请核对计划时间');
   if(draft){
-    draft=Schedule.resetDecisions({...draft,id:randomUUID(),revision:1,t0:plan});
-    if(!valid('draft',draft))return fail('流程日期超出可用范围，请检查时间');
+    draft={...draft,id:randomUUID(),revision:1,t0:plan};
+    try{Schedule.calc(draft,{conflicts:false})}catch(e){return fail(e.message)}
+    Schedule.resetDecisions(draft);
   }
   db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));
   db.prepare('INSERT INTO lab_experiments(id,account,name,project,color,tag,assignee) VALUES(?,?,?,?,?,?,?)')
     .run(id,actor.id,meta.name,meta.project,meta.color,meta.tag,meta.assignee);
   if(!write(db,id,'guide',guide)||draft&&!write(db,id,'draft',draft))throw Error('creation failed');
+  if(body.again)copyRunCharts(db,actor.id,body.source,id);
   return reply({ok:true,id});
 }
 

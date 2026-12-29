@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {fixture,timer} from './lab-fixture.mjs';
+
+const plan='2027-03-20T08:00';
+const step=(key,props={})=>({key,name:key,kind:2,details:'',mode:'relative',base:'',fixed:plan,
+  offset:0,len:15,count:1,gap:60,...props});
+const field={id:'length',type:'number',label:'长度',unit:'mm',min:null,max:null,precision:2,required:true};
+const save=(key,value,version=1)=>({key,value,version,mutation:randomUUID()});
+async function setup(t){
+  const f=fixture(t),user=await f.login();
+  const create=(params,status)=>f.api(user,'experiments',{action:'create',name:'核对记录',plan,...params},status);
+  const runs=async()=>(await f.api(user,'experiments')).runs;
+  const run=async id=>(await runs()).find(x=>x.id===id);
+  const workspace=async(id,body,status)=>f.api({...user,run:id},'workspace',body,status);
+  return {f,user,create,runs,run,workspace}
+}
+
+test('a checklist creates its actual tasks and reminders only, with the guide available on demand',async t=>{
+  const {f,user,create,run,workspace}=await setup(t);
+  const workflow={defaultAlerts:[10],nodes:[
+    step('first',{count:2,recordFields:[field]}),
+    step('next',{mode:'after',base:'first',alerts:[],alertOverride:true})]};
+  const {id}=await create({workflow,customOnly:true});
+  const {docs:{draft,guide}}=await workspace(id);
+  assert.equal(draft.title,'核对记录');
+  assert.equal(draft.t0,plan);
+  assert.equal(draft.revision,1);
+  assert.deepEqual(draft.nodes.map(n=>n.alerts),[[10],[]]);
+  assert.equal(draft.nodes[1].alertOverride,true);
+  const x=await run(id);
+  assert.equal(x.customOnly,true);
+  assert.equal(x.stepCount,2);
+  assert.equal(x.fieldCount,1);
+  assert.deepEqual(x.items.map(i=>i.step),['first','first','next']);
+  assert.equal(x.items[2].start,Date.parse('2027-03-20T09:15+08:00'));
+  const prefs=await f.api(user,'calendar');
+  const feed=await f.api(user,'calendar',{...prefs,action:'enable',includeDraft:true,includeGuide:true,experiment:id});
+  const read=async()=>await (await f.raw(null,feed.url)).text();
+  const events=await read();
+  assert.equal(events.match(/BEGIN:VEVENT/g).length,3);
+  assert.equal(events.match(/TRIGGER:-PT10M/g).length,2);
+  await workspace(id,save('guide',{...guide,customOnly:false,pos:1}));
+  assert.equal((await run(id)).items.length,11);
+  assert.equal((await read()).match(/BEGIN:VEVENT/g).length,11);
+  const empty=await create({customOnly:true,workflow:{nodes:[],defaultAlerts:[]}});
+  assert.deepEqual((await run(empty.id)).items,[]);
+  const legacy=await create({blankDraft:true});
+  assert.equal((await run(legacy.id)).items.length,8);
+});
+
+test('invalid checklist definitions and conflicting creation modes leave no partial run',async t=>{
+  const {create,runs,workspace}=await setup(t);
+  const {id}=await create({customOnly:true,workflow:{nodes:[step('a')]}});
+  const original=await runs(),{docs:{draft,guide}}=await workspace(id);
+  for(const workflow of [
+    null,{}, {nodes:[null]}, {nodes:[step('a'),step('a')]}, {nodes:[step('a',{mode:'after',base:'a'})]},
+    {nodes:[step('x',{recordFields:[{...field,value:'5'}]})]}, {nodes:[],results:{x:'完成'}},
+    {nodes:[step('a',{done:true})]}, {nodes:[step('a',{alertOverride:'yes'})]},
+    {nodes:[step('x',{alerts:[]})],defaultAlerts:[5,5]}, {nodes:[],defaultAlerts:[43201]},
+    {nodes:[step('a',{flow:{condition:{label:'Q',op:'manual',value:'yes',answer:'extra'}}})]}
+  ])await create({workflow},400);
+  for(const extra of [{source:id},{template:0},{blankDraft:true},{customOnly:'yes'},{samples:{}}])
+    await create({workflow:{nodes:[]},...extra},400);
+  await workspace(id,save('draft',{...draft,defaultAlerts:[-1]}),400);
+  await workspace(id,save('guide',{...guide,customOnly:1}),400);
+  assert.deepEqual(await runs(),original);
+});
+
+test('run again copies layout, fields and time rules but leaves all progress on the original',async t=>{
+  const {f,user,create,workspace,run}=await setup(t);
+  const workflow={defaultAlerts:[5],nodes:[
+    step('start',{recordFields:[field],flow:{condition:{label:'Q',op:'manual',value:'yes'}}}),
+    step('review',{mode:'after',base:'start',flow:{path:'yes'}}),
+    step('fixed',{mode:'fixed',fixed:'2027-03-21T14:30',alerts:[0],alertOverride:true})
+  ]};
+  const {id}=await create({workflow,customOnly:true});
+  const {docs:{draft,guide}}=await workspace(id);
+  assert.equal(draft.nodes[0].flow.condition.value,null);
+  await workspace(id,save('templates',[draft],0));
+  assert.deepEqual((await run(id)).libraryInfo,[{stepCount:3,fixedCount:1,fieldCount:1,t0:plan}]);
+  const groups=['left','right'];
+  await workspace(id,save('guide',{...guide,groups,n:2,rep:3,pos:0,
+    samples:{'24-A1':{status:'taken'}},log:[{who:'owner',recorded:plan,text:'private'}]}));
+  draft.nodes[0].flow.condition.value='yes';
+  await workspace(id,save('draft',draft));
+  await f.api({...user,run:id},'timers',timer());
+  const x=await run(id);
+  await f.api(user,'experiments',{action:'record',id,key:x.items.find(i=>i.step==='start').key,draftVersion:x.draftVersion,
+    version:x.version,status:'done',values:{length:'2.50'},flagged:true,note:'private'});
+  const old=await workspace(id),before=await run(id);
+  const repeat={again:true,source:id,sourceVersion:before.draftVersion,sourceGuideVersion:before.docsVersion,
+    name:'再做一次',plan:'2027-04-10T09:00'};
+  const next=await create({...repeat,shiftFixed:true});
+  const {docs}=await workspace(next.id);
+  assert.deepEqual(docs.guide.groups,groups);
+  assert.equal(docs.guide.rep,3);
+  assert.equal(docs.guide.customOnly,true);
+  assert.deepEqual(docs.guide.samples,{});
+  assert.deepEqual(docs.guide.log,[]);
+  assert.notEqual(docs.guide.id,guide.id);
+  assert.notEqual(docs.draft.id,draft.id);
+  assert.equal(docs.draft.t0,repeat.plan);
+  assert.equal(docs.draft.nodes[2].fixed,'2027-04-11T15:30');
+  assert.deepEqual(docs.draft.defaultAlerts,[5]);
+  assert.deepEqual(docs.draft.nodes[0].recordFields,[field]);
+  assert.equal(docs.draft.nodes[0].flow.condition.value,null);
+  assert.equal(docs.templates,undefined);
+  const after=await run(next.id);
+  assert.equal(after.pending,1);
+  assert.equal(after.clockCount,0);
+  assert.deepEqual(after.items.map(i=>i.step),['start','fixed']);
+  assert(after.items.every(i=>!i.done&&!i.flagged&&!i.revision));
+  assert.deepEqual((await f.api(user,'experiments?records='+next.id)).history,[]);
+  const unshifted=await create(repeat);
+  assert.equal((await workspace(unshifted.id)).docs.draft.nodes[2].fixed,'2027-03-21T14:30');
+  const template=await create({source:id,sourceVersion:1,template:0,plan:repeat.plan,shiftFixed:true,customOnly:true});
+  assert.equal((await workspace(template.id)).docs.draft.nodes[2].fixed,'2027-04-11T15:30');
+  await f.lab.close();f.start();
+  assert.deepEqual(await workspace(id),old);
+  assert.deepEqual(await run(id),before);
+  assert.deepEqual((await workspace(next.id)).docs,docs);
+});
+
+test('repeat checks source account, versions and date bounds before writing anything',async t=>{
+  const {f,user,create,runs}=await setup(t);
+  const {id}=await create({workflow:{nodes:[step('pin',{mode:'fixed',fixed:'2027-03-24T15:00'})]}});
+  const params={again:true,source:id,sourceVersion:1};
+  const before=await runs();
+  await create({...params,sourceVersion:undefined},400);
+  await create({...params,sourceVersion:0},409);
+  await create({...params,sourceGuideVersion:0},409);
+  await create({...params,template:0},400);
+  await create({...params,shiftFixed:true,plan:'2100-12-31T18:00'},400);
+  const {generated}=await f.api(user,'accounts',{action:'create',username:'second'});
+  const other=await f.login('second',generated);
+  await f.api(other,'experiments',{action:'create',name:'foreign',...params},404);
+  assert.deepEqual(await runs(),before);
+  await f.api(user,'experiments',{action:'trash',id,version:1});
+  await create(params,404);
+  const legacy=await create({});
+  const repeat=await create({again:true,source:legacy.id,sourceVersion:0});
+  assert.equal((await runs()).find(x=>x.id===repeat.id).items.length,8);
+});

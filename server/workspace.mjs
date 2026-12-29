@@ -28,6 +28,7 @@ function valid(key, v) {
   if (key === "trial") return workflow(v.doc) && Number.isSafeInteger(v.at) && Math.abs(v.at)<=144000000000 &&
     Array.isArray(v.seen) && v.seen.every(str) && obj(v.results) &&
     Object.values(v.results).every(x => x === "完成" || x === "跳过");
+  if (v.customOnly !== undefined && typeof v.customOnly !== 'boolean') return false;
   if (v.ver !== 1 || !token(v.id) || !str(v.owner) || !stamp(v.plan) || !int(v.pos, 0, 11) ||
       !int(v.n, 2, 4) || !int(v.rep, 1, 6) || !Array.isArray(v.groups) ||
       v.groups.length < v.n || !v.groups.every(str) || !obj(v.samples) || !obj(v.dates) ||
