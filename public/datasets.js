@@ -15,7 +15,10 @@ const dataCenter=(()=>{
  const runOptions=()=>options([['','全部实验'],...runs.filter(r=>!r.deleted).map(r=>[r.id,r.project+' / '+r.name])],filter);
  const workbench=createChartWorkbench({button,options,request:body=>api('',body,'charts')});
  const canLeave=()=>!dirty&&!workbench.pending()||confirm('放弃尚未保存的数据集或图表修改？');
- const warn=t=>{$('error').textContent=t;$('error').scrollIntoView?.({block:'nearest'})};
+ const warn=t=>{
+  const el=$('chart-alert')||$('error');
+  el.textContent=t;el.scrollIntoView?.({block:'nearest'})
+ };
  async function api(query='',body,resource='datasets'){
   const r=await labFetch('/api/'+resource+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':resource},body:JSON.stringify(body)}:{cache:'no-store'});
   const result=await r.json().catch(()=>({}));
@@ -76,13 +79,17 @@ const dataCenter=(()=>{
   });
   return rows
  }
+ const filtered=()=>!!query||matchColumn>=0||sort>=0;
+ const filterTitle=()=>'表格筛选与导出'+(filtered()?' · 已应用':'');
  function filters(){
   const values=matchColumn<0?[]:[...new Set(data.rows.map(r=>r[matchColumn]))];
   if(matchColumn>=0&&!values.includes(matchValue))values.unshift(matchValue);
-  return `<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找表格内容" aria-label="查找表格内容" value="${safe(query)}">
+  const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找表格内容" aria-label="查找表格内容" value="${safe(query)}">
     <select id="dc-match" aria-label="筛选列">${options([[-1,'全部行'],...data.columns.map((c,i)=>[i,label(c)])],matchColumn)}</select>
     ${matchColumn<0?'':`<select id="dc-value" aria-label="筛选值">${options(values.map((v,i)=>[i,v||'空值']),values.indexOf(matchValue))}</select>`}
-    ${button('clear','重置','ghost')}${button('export','导出 CSV','','down')}</div>`
+    ${button('clear','重置','ghost')}${button('export','导出 CSV','','down')}</div>`;
+  if(view!=='plot')return tools;
+  return `<details class="dc-filter-panel" ${filtered()?'open':''}><summary id="dc-filter-title">${filterTitle()}</summary>${tools}</details>`
  }
  function cell(v,i,j){
   const c=data.columns[j],title='第 '+(i+1)+' 行 '+label(c);
@@ -127,7 +134,7 @@ const dataCenter=(()=>{
   const tabs=[['table','数据表'],['plot','可视化分析'],...(!ro?[['settings','列与关联']]:[]),...(data.id?[['history','历史版本']]:[])];
   const status=data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
   return `<div class="between">${button('back','‹ 数据中心','ghost')}<div class="row"><span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
-   ${!ro?button('save','保存数据集','primary','save'):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):button('reload','刷新汇总')}
+   ${!ro?button('save','保存数据集',view==='plot'?'':'primary','save',view==='plot'&&data.id&&!dirty?'disabled':''):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):button('reload','刷新汇总')}
    ${button('copy',data.source?'另存筛选结果':'另存副本')}
    ${data.id&&!ro?button('trash','回收','ghost danger','trash'):''}</div></div>
    <div class="dc-title"><small>${status} · ${safe(data.links.map(runName).join('、')||'未关联实验')}</small>
@@ -203,6 +210,7 @@ const dataCenter=(()=>{
  async function action(b){
   const {dc:cmd,id,index}=b.dataset,i=Number(index);
   $('error').textContent='';
+  if($('chart-alert'))$('chart-alert').textContent='';
   switch(cmd){
    case 'back':if(canLeave())await library();return;
    case 'reload':if(!data)return library(); // fall through for execution summaries
@@ -214,7 +222,8 @@ const dataCenter=(()=>{
     open(await api('?id='+id),false,'plot');
     await workbench.load(data);break;
    case 'chartSave':case 'chartCopy':case 'chartDelete':case 'chartRefresh':
-    await workbench.action(cmd,data,dirty,readonly());break;
+    await workbench.action(cmd,data,dirty,readonly());
+    redrawChart(cmd==='chartRefresh'||cmd==='chartDelete'?'#dc-chart-list':'[data-dc=chartSave]');return;
    case 'latest':if(canLeave())return open(await api('?id='+data.id));return;
    case 'save':case 'trash':case 'restore':case 'revert':return write(cmd);
    case 'copy':{
@@ -281,7 +290,7 @@ const dataCenter=(()=>{
     data.rows.push(...preview.rows);mark();reset();preview=null;view='table';break
   }
   render();
-  if((cmd==='plot'||cmd==='analyze')&&window.innerWidth<=680)
+  if((cmd==='plot'||cmd==='analyze')&&window.innerWidth<=960)
    root.querySelector('.dc-chart-head')?.scrollIntoView({block:'start'});
   if(cmd==='append'||cmd==='column')setTimeout(()=>{
    const el=cmd==='append'?root.querySelector(`[data-r="${rowIndex}"]`):root.querySelector('[data-field="name"]:last-of-type[data-index="'+(data.columns.length-1)+'"]');
@@ -292,7 +301,11 @@ const dataCenter=(()=>{
   const t=e.target,{r,c,index,field,link}=t.dataset;
   if(view==='import'){preview=null;$('preview').innerHTML='';return}
   if(t===$('search')){search=t.value;$('list').innerHTML=catalog();return}
-  if(t===$('query')){query=t.value;page=0;$('content').innerHTML=content();return}
+  if(t===$('query')){
+   query=t.value;page=0;
+   if($('filter-title'))$('filter-title').textContent=filterTitle();
+   $('content').innerHTML=content();return
+  }
   if(t===$('chart-name')){workbench.rename(t.value,data);return}
   if(!data||readonly())return;
   if(r!==undefined){
@@ -306,11 +319,20 @@ const dataCenter=(()=>{
   else return;
   mark()
  }
- function updateGroups(){
+ function redrawChart(selector){
+  // A preview can appear or disappear above the phone controls. Keep the
+  // edited field in place when changing a group or resolving a missing axis.
+  const field=root.querySelector(selector);
+  const anchor=window.innerWidth<=960&&field?.closest('.dc-inspector')?field.getBoundingClientRect().top:null;
   $('error').textContent='';
   $('content').innerHTML=content();
-  const picker=$('group-pick');
-  (picker.disabled?$('group-all'):picker)?.focus({preventScroll:true})
+  const next=root.querySelector(selector+':not(:disabled)')||
+    (selector==='#dc-group-pick'&&$('group-all'))||
+    root.querySelector('.dc-chart-toolbar button:not([data-kind]):enabled')||$('chart-list');
+  if(anchor!==null&&anchor>=0&&anchor<window.innerHeight)
+   window.scrollBy({top:next.getBoundingClientRect().top-anchor,behavior:'instant'});
+  const focus=()=>next?.focus({preventScroll:true});
+  if(busy)setTimeout(focus,0);else focus()
  }
  function change(e){
   const t=e.target;
@@ -323,16 +345,13 @@ const dataCenter=(()=>{
   });
   if(t===$('filter')){filter=t.value;$('list').innerHTML=catalog();return}
   if(t===$('group-pick')&&t.value!==''){
-   workbench.pick(Number(t.value));updateGroups();return
+   workbench.pick(Number(t.value));redrawChart('#dc-group-pick');return
   }
   if(t.dataset.plot||t===$('chart-list')){
-   $('error').textContent='';
    const key=t.dataset.plot;
    if(key)workbench.change(key,t.value);
    else workbench.choose(t.value,data);
-   $('content').innerHTML=content();
-   const control=key?root.querySelector(`[data-plot="${key}"]`):$('chart-list');
-   control?.focus({preventScroll:true});return
+   redrawChart(key?`[data-plot="${key}"]`:'#dc-chart-list');return
   }
   if(t===$('match')){
    matchColumn=Number(t.value);matchValue=data.rows[0]?.[matchColumn]??''
@@ -397,9 +416,20 @@ const dataCenter=(()=>{
   root.addEventListener('keydown',dataChart.inspect);
   root.addEventListener('click',dataChart.inspect);
   root.addEventListener('click',e=>{
+   const tool=e.target.closest('[data-kind],[data-chart-undo],[data-chart-redo],[data-group-batch]');
+   if(tool){
+    if(tool.hasAttribute('data-group-batch')){
+     workbench.batch(data,()=>redrawChart('[data-group-batch]'));return
+    }
+    if(tool.dataset.kind){
+     workbench.change('kind',tool.dataset.kind);redrawChart('[data-kind][aria-pressed=true]');return
+    }
+    const redo=tool.hasAttribute('data-chart-redo');
+    workbench.step(redo);redrawChart(redo?'[data-chart-redo]':'[data-chart-undo]');return
+   }
    const unpick=e.target.closest('[data-unpick],#dc-group-all');
    if(unpick){
-    workbench.unpick(unpick.id==='dc-group-all'?null:Number(unpick.dataset.unpick));updateGroups();return
+    workbench.unpick(unpick.id==='dc-group-all'?null:Number(unpick.dataset.unpick));redrawChart('#dc-group-pick');return
    }
    const jump=e.target.closest('[data-jump]');
    if(jump){

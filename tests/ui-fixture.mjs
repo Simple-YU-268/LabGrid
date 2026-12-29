@@ -46,7 +46,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','chart-workbench.js','datasets.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','datasets.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -108,7 +108,8 @@ export async function exercise(w,layout=false){
  await wait(ready);fit();
  const settled=async()=>{
   await wait(()=>!$('#data-center').hasAttribute('aria-busy'));
-  check(!$('#dc-error').textContent,$('#dc-error').textContent)
+  check(!$('#dc-error').textContent,$('#dc-error').textContent);
+  check(!$('#dc-chart-alert')?.textContent,$('#dc-chart-alert')?.textContent)
  };
  const act=async name=>{click('[data-dc="'+name+'"]');await settled()};
  const select=async(s,value)=>{
@@ -136,9 +137,18 @@ export async function exercise(w,layout=false){
  check(all('.dc-chart circle').length===2&&$('.dc-chart polyline'),'line plot');
  fit();
  for(const [kind,mark] of [['bar','rect'],['scatter','circle']]){
-  await select('[data-plot="kind"]',kind);
+  click('[data-kind='+kind+']');
   check(all('.dc-chart '+mark).length===2&&!$('.dc-chart polyline'),kind)
  }
+ const originalConfirm=w.confirm;
+ let rejected=false;
+ try{
+  w.confirm=()=>{rejected=true;return false};
+  await select('#dc-chart-list','remote');
+  check(rejected&&!$('#dc-chart-list').value&&$('[data-kind=scatter][aria-pressed=true]'),'protect unnamed edits')
+ }finally{w.confirm=originalConfirm}
+ click('[data-chart-undo]');click('[data-chart-undo]');
+ check($('.dc-chart polyline')&&$('[data-chart-undo]').disabled,'back to initial chart');
  await act('table');
  await act('append');
  const paste=new w.Event('paste',{bubbles:true,cancelable:true});
@@ -150,8 +160,13 @@ export async function exercise(w,layout=false){
  check($('[data-r="0"][data-c="2"]').value==='0.20','saved data');
  await act('plot');
  const plot=(key,value)=>select('[data-plot="'+key+'"]',value);
- await plot('kind','bar');await plot('x','1');await plot('y','2');await plot('group','0');
- await plot('aggregate','mean');await plot('error','sd');
+ click('[data-kind=bar]');await plot('x','1');await plot('y','2');await plot('group','0');
+ await plot('error','sd');
+ check($('[data-plot=aggregate]').value==='mean','error selects mean');
+ click('[data-chart-undo]');
+ check($('[data-plot=aggregate]').value==='raw'&&$('[data-plot=error]').value==='none','undo both linked changes');
+ click('[data-chart-redo]');
+ check($('[data-kind=bar]').getAttribute('aria-pressed')==='true','bar selected');
  const bars=()=>all('.dc-chart rect').length,errors=()=>all('.dc-chart path.dc-error-bar').length;
  check(bars()===4&&errors()===2&&$('.dc-comparison table'),'two groups, two times and two singletons');
  const pointInfo=()=>$('[data-point-info]').textContent;
@@ -164,7 +179,27 @@ export async function exercise(w,layout=false){
  check($('.dc-current').dataset.point==='4','last visible point');
  chartKey('Home');
  check($('.dc-current').dataset.point==='1','first visible point');
+ click('[data-chart-expand]');
+ check($('dialog.dc-viewer[open] .dc-chart'),'expanded chart');
+ click('[data-point-step="1"]');
+ check($('.dc-current').dataset.point==='2','next data point');
+ click('[data-chart-close]');
+ await wait(()=>!$('dialog.dc-viewer'));
+ check(doc.activeElement===$('[data-chart-expand]')&&$('.dc-current').dataset.point==='2','restore plot cursor and focus');
+ click('[data-group-batch]');
+ input('#dc-group-search','b');
+ check(all('[data-group-item]').length===1,'search group');
+ click('[data-group-item="1"]');
+ click('#dc-group-cancel');
+ check(bars()===4&&doc.activeElement===$('[data-group-batch]'),'cancel selection');
+ click('[data-group-batch]');
+ click('[data-group-item="1"]');click('[data-group-item="0"]');
+ click('#dc-group-apply');
+ check(pointInfo().includes('分组 B')&&all('.dc-picked').length===2,'batch comparison order');
+ click('[data-chart-undo]');
+ check(!$('.dc-picked')&&pointInfo().includes('分组 A'),'undo entire batch');
  await select('#dc-group-pick','1');
+ check($('[data-chart-redo]').disabled,'new edit clears redo');
  check(bars()===2&&errors()===1&&pointInfo().includes('分组 B'),'single comparison group');
  await select('#dc-group-pick','0');
  check(bars()===4&&pointInfo().includes('分组 B'),'comparison order');
@@ -172,14 +207,19 @@ export async function exercise(w,layout=false){
  check(bars()===2&&pointInfo().includes('分组 A'),'remove one group');
  click('#dc-group-all');
  check(bars()===4&&!$('.dc-picked'),'return to all groups');
+ click('.dc-filter-panel summary');
  input('#dc-query','A');
- check(bars()===2&&errors()===1,'filtered means and errors');
+ check(bars()===2&&errors()===1&&$('#dc-filter-title').textContent.includes('已应用'),'filtered means and errors');
+ input('#dc-query','');
+ check(!$('#dc-filter-title').textContent.includes('已应用')&&bars()===4,'clear typed filter');
+ input('#dc-query','A');
  await act('clear');
  check(bars()===4&&errors()===2&&$('[data-plot=error]').value==='sd','clear filters keeps chart');
  fit();
  const title='组间对比 <mm>';
  input('#dc-chart-name',title);
  await act('chartSave');
+ check($('[data-chart-undo]').disabled&&$('[data-chart-redo]').disabled,'save resets history');
  const id=$('#dc-chart-list').value,first=w.chartWrites[0],cfg=first.config;
  check(id&&first.action==='create'&&first.datasetId==='test'&&first.version===0,'chart creation');
  check(!('rows' in first)&&Object.keys(cfg).sort().join(',')==='aggregate,error,group,kind,x,y','configuration only');
@@ -191,7 +231,7 @@ export async function exercise(w,layout=false){
  const update=w.chartWrites[1];
  check(update.action==='save'&&update.id===id&&update.version===1&&update.config.error==='sem','chart update');
  input('#dc-chart-name','另一份图表');
- await plot('kind','scatter');await act('chartCopy');
+ click('[data-kind=scatter]');await act('chartCopy');
  const copy=$('#dc-chart-list').value;
  check(copy&&copy!==id&&w.chartWrites[2].action==='create'&&w.chartWrites[2].version===0,'copy saved chart');
  check(all('.dc-chart circle').length===4&&errors()===2,'scatter with error bars');
@@ -219,10 +259,18 @@ export async function exercise(w,layout=false){
  const localId=$('#dc-chart-list').value;
  await act('back');await act('analyze');await select('#dc-chart-list',localId);
  check(bars()===2&&errors()===1&&pointInfo().includes('分组 A'),'reopen saved comparison');
+ click('.dc-filter-panel summary');
  input('#dc-query','B');
  check(!$('.dc-chart')&&$('.dc-output').textContent.includes('没有选中分组'),'never fall back to unselected groups');
  await act('clear');
  check(bars()===2&&pointInfo().includes('分组 A'),'table reset retains selected group');
+ await select('#dc-chart-list','');
+ const suggested=$('#dc-chart-name').placeholder;
+ check(suggested.includes('Value')&&$('#dc-chart-title').textContent===suggested,'automatic preview name');
+ await act('chartSave');
+ check(w.chartWrites[5].name===suggested&&$('#dc-chart-name').value===suggested,'save suggested title');
+ await select('#dc-chart-list','');
+ check($('#dc-chart-name').placeholder!==suggested,'new suggestion avoids existing title');
  await act('table');
  check(w.datasetWrites===1&&$('[data-r="5"][data-c="2"]').value==='0.00','chart writes do not change measurements');
  w.location.hash='runs';

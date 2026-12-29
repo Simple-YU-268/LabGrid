@@ -110,8 +110,50 @@ const dataChart=(()=>{
   }
   return nearest
  }
+ // Pan just the chart. Using scrollIntoView on a tall bar can also move the
+ // page, taking the next/previous controls out from under the user's finger.
+ function reveal(mark){
+  const scroll=mark.closest('.dc-scroll'),box=scroll.getBoundingClientRect();
+  const {left,right}=mark.getBoundingClientRect();
+  if(left<box.left+10)scroll.scrollLeft+=left-box.left-10;
+  else if(right>box.right-10)scroll.scrollLeft+=right-box.right+10
+ }
+ const icon=path=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+ function expand(opener){
+  const plot=opener.closest('.dc-plot'),scroll=plot.querySelector('.dc-scroll');
+  const current=plot.querySelector('.dc-current'),offset=scroll.scrollLeft;
+  const position={left:window.scrollX,top:window.scrollY,behavior:'instant'};
+  const title=plot.closest('.dc-output').querySelector('#dc-chart-title')?.textContent||'图表预览';
+  const viewer=document.createElement('dialog');
+  viewer.className='dc-viewer';
+  viewer.setAttribute('aria-label',title);
+  viewer.innerHTML=`<div class="flex dc-viewer-head"><h2 class="grow">${safe(title)}</h2>
+   <button type="button" data-chart-close class="btn">${icon('M6 6l12 12M6 18L18 6')}关闭</button></div>`;
+  // Keep the existing SVG, cursor and delegated handlers together. A route
+  // change can remove the whole workbench before the close event is fired.
+  viewer.addEventListener('close',()=>{
+   if(!viewer.isConnected)return;
+   viewer.replaceWith(plot);
+   scroll.scrollLeft=offset;
+   const selected=plot.querySelector('.dc-current');
+   if(selected!==current)reveal(selected);
+   opener.focus({preventScroll:true});
+   window.scrollTo(position)
+  },{once:true});
+  plot.before(viewer);
+  viewer.append(plot);
+  viewer.showModal();
+  plot.querySelector('svg.dc-chart').focus({preventScroll:true});
+  reveal(current)
+ }
  function inspect(e){
-  const svg=e.target.closest?.('svg.dc-chart');
+  const button=e.target.closest?.('button');
+  if(e.type==='click'&&button){
+   if(button.matches('[data-chart-expand]'))return expand(button);
+   if(button.matches('[data-chart-close]'))return button.closest('dialog').close()
+  }
+  const step=button?.dataset.pointStep;
+  const svg=step?button.closest('.dc-plot').querySelector('svg.dc-chart'):e.target.closest?.('svg.dc-chart');
   if(!svg)return;
   const total=Number(svg.getAttribute('aria-valuemax')),current=Number(svg.getAttribute('aria-valuenow'));
   let mark;
@@ -128,7 +170,7 @@ const dataChart=(()=>{
    e.preventDefault();
    mark=svg.querySelector('[data-point="'+index+'"]')
   }else if(e.type==='click'){
-   mark=e.target.closest('[data-point]')||nearby(svg,e)
+   mark=step?svg.querySelector('[data-point="'+(current+Number(step))+'"]'):e.target.closest('[data-point]')||nearby(svg,e)
   }
   if(!mark)return;
   const i=mark.dataset.point;
@@ -137,9 +179,14 @@ const dataChart=(()=>{
   mark.classList.add('dc-current');
   svg.setAttribute('aria-valuenow',i);
   svg.setAttribute('aria-valuetext',text);
-  svg.closest('.dc-output').querySelector('[data-point-info]').textContent=text;
-  if(e.type==='keydown')mark.scrollIntoView({block:'nearest',inline:'nearest'});
-  else svg.focus({preventScroll:true})
+  const plot=svg.closest('.dc-plot');
+  plot.querySelector('[data-point-info]').textContent=text;
+  for(const control of plot.querySelectorAll('[data-point-step]')){
+   const next=Number(i)+Number(control.dataset.pointStep);
+   control.disabled=next<1||next>total
+  }
+  if(step||e.type==='keydown')reveal(mark);
+  if(!step||button.disabled)svg.focus({preventScroll:true})
  }
 
  function plot({summary,skipped,series,points,ticks,mean,bar,measure,grouped,type,overall},kind,xlabel,ylabel){
@@ -197,13 +244,20 @@ const dataChart=(()=>{
   const minWidth=compact?Math.max(280,bar?ticks.length*slots*16:0):Math.round(size*.78);
   const errorBars=`<g pointer-events="none" fill="none">${errors}</g>`;
   const method=mean?'均值'+(measure?' ± '+measure.toUpperCase():''):'原始值';
-  return `<div class="between"><b>${safe(ylabel)} · ${method}</b><span class="sub">${summary.n} 行 · ${count} · 忽略 ${skipped} 行</span></div>
+  const nav=points.length>1?`<div class="flex dc-point-nav">
+    <div class="sub grow">点选图中数据<span>或按左右键</span>查看读数</div>
+    <button type="button" class="btn only" data-point-step="-1" aria-label="上一项" title="上一项" disabled>${icon('M15 6l-6 6 6 6')}</button>
+    <button type="button" class="btn only" data-point-step="1" aria-label="下一项" title="下一项">${icon('M9 6l6 6-6 6')}</button>
+   </div>`:'';
+  return `<div class="dc-plot">
+   <div class="flex"><div class="between grow"><b>${safe(ylabel)} · ${method}</b><span class="sub">${summary.n} 行 · ${count} · 忽略 ${skipped} 行</span></div>
+    <button type="button" class="btn tint" data-chart-expand aria-haspopup="dialog" aria-label="放大查看图表">${icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')}放大</button></div>
    <div class="dc-scroll"><svg class="dc-chart${compact?' dc-compact':''}" style="min-width:${minWidth}px" viewBox="0 0 ${size} 310" role="slider" tabindex="0"
     aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1" aria-valuetext="${first}"
     aria-label="${safe(ylabel+' / '+xlabel+'，'+method+'，'+count)}">${grid}${lines}${bar?marks+errorBars:errorBars+marks}</svg></div>
    <div class="dc-caption">${safe(xlabel)}</div>${legend?`<div class="row dc-legend">${legend}</div>`:''}
-   <div class="dc-readout"><div class="sub">点选图中数据或按左右键查看读数</div>
-    <div data-point-info role="status" aria-atomic="true">${first}</div></div>`
+   <div class="dc-readout">${nav}
+    <div data-point-info role="status" aria-atomic="true">${first}</div></div></div>`
  }
 
  function table(title,headers,body){
@@ -238,7 +292,7 @@ const dataChart=(()=>{
   else if(data.mean)note+='同组、同一横轴值的行取均值。';
   if(data.mean||data.grouped)note+='SD 为样本标准差，SEM = SD / √n。';
   if(data.measure)note+='n 小于 2 时不绘制误差棒。';
-  return plot(data,kind,xlabel,ylabel)+`<p class="sub">${note}</p>`+cards+compare(data,xlabel,groupLabel)
+  return plot(data,kind,xlabel,ylabel)+`<div class="stack dc-chart-stats"><p class="sub">${note}</p>${cards}${compare(data,xlabel,groupLabel)}</div>`
  }
  return {render,analyze,inspect}
 })();

@@ -153,6 +153,24 @@ test('raw readout preserves text, zeroes and raw bar order without unsafe markup
  assert.equal(count(many,/data-point="/g),5000)
 });
 
+test('only the plot expands, and stepping is offered only for multiple marks',()=>{
+ const html=render(columns,rows,config);
+ const [chart,stats]=html.split('<div class="stack dc-chart-stats">');
+ assert.match(chart,/^<div class="dc-plot">/);
+ assert.match(chart,/data-chart-expand aria-haspopup="dialog"/);
+ assert.match(chart,/data-point-step="-1"[^>]* disabled>/);
+ assert.match(chart,/data-point-step="1"[^>]*>/);
+ assert.doesNotMatch(chart,/data-point-step="1"[^>]* disabled|dc-stats|<table/);
+ assert.match(stats,/统计仅含/);
+ assert.match(stats,/dc-stats/);
+ assert.match(stats,/分组对比/);
+ const one=render(columns,rows,{...config,x:-1,group:-1});
+ assert.match(one,/data-chart-expand/);
+ assert.match(one,/data-point-info[^>]*>1 \/ 1/);
+ assert.doesNotMatch(one,/data-point-step|按左右键/);
+ assert.doesNotMatch(render(columns,[],config),/data-chart-expand|data-point-step/)
+});
+
 test('selected groups retain slot order and colours when a target dataset lacks a group',()=>{
  const subset={...config,groupValues:['1','other','01']};
  const sample=[...rows,['2','other','7'],['1','excluded','999']];
