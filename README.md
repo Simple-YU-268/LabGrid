@@ -4,9 +4,9 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
-## 5.7.2 快速清单支持选择步骤类型
+## 5.7.3 快速清单按步骤名称自动分类
 
-新建实验时，只填步骤名称即可。没有记录字段时显示「自动 · 操作」，添加记录字段后变为「自动 · 登记」。点任一行的分类可改选准备、核对、操作、登记、复核或归档，也可以随时切回自动。[查看两步清单示例](docs/wiki/Getting-Started.md)
+在「新建实验」输入或粘贴多行步骤，清单会按名称实时匹配准备、核对、操作、登记、复核和归档。例如「核对记录」显示「自动 · 核对」，「归档记录」显示「自动 · 归档」。点分类即可手动改选，也能切回自动。[查看两步清单示例](docs/wiki/Getting-Started.md) · [了解匹配规则](docs/wiki/Workflows.md)
 
 ## 5.7.1 界面与使用指南
 
@@ -135,7 +135,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.7.2-amd64.tar
+docker load -i fermentation-notes-5.7.3-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

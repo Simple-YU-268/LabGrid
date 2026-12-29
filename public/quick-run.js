@@ -1,4 +1,36 @@
 'use strict';
+// Match only new checklist rows, never reclassify saved steps. The rule
+// indexes follow Schedule.types. English words must match whole tokens.
+const inferQuickKind=(()=>{
+ const rules=[
+  /准备|预备|备料|备样|配制|预处理|初始化|创建|新建|布置|预热|配置|\b(?:prep|prepare|preparation|set\s*up|initialize|create)\b/,
+  /核对|检查|核查|核验|核实|确认|校验|校对|查验|比对|清点|自检|点检|\b(?:check|verify|inspect|confirm|verification|inspection)\b/,
+  /操作|执行|启动|运行|处理|测量|测定|检测|取样|采样|称量|混合|清洗|转移|分析|\b(?:run|start|execute|process|measure|test|perform|operate)\b/,
+  /登记|记录|录入|填写|填报|填表|填入|补录|打卡|采集数据|数据采集|\b(?:record|register|log|enter|data\s+entry)\b/,
+  /复核|复查|复检|复审|复验|复算|复测|审核|审阅|审查|审批|复盘|(?:再次|二次|交叉|双人|重新)(?:核对|检查|确认)|\b(?:review|re-?check|double[ -]?check|audit|approve)\b/,
+  /归档|存档|封存|备份|收尾|结项|结题|整理归档|导出|保存|\b(?:archive|backup|back\s+up|export|save|close[ -]?out)\b/
+ ];
+ // One capture per kind. Tokenize once, so "双人核对" does not also
+ // match "核对", and "预处理" does not also match "处理".
+ const actions=new RegExp(rules.map(rule=>'('+rule.source+')').join('|'),'g');
+ const kindOf=hit=>hit.slice(1).findIndex(Boolean);
+ return (name,fieldCount=0)=>{
+  const text=name.normalize('NFKC').toLowerCase().replace(/_/g,' ')
+   .replace(/(\p{Script=Han})\s+(?=\p{Script=Han})/gu,'$1').replace(/[\s。.!！]+$/,'');
+  const hits=Array.from(text.matchAll(actions));
+  if(!hits.length)return fieldCount?3:2;
+  // Use the first action ("核对记录", "记录复核结果"), skipping time
+  // qualifiers such as "归档前" when a main action is available.
+  const main=hits.find(hit=>!/^(?:之?[前后]|完成后)/.test(text.slice(hit.index+hit[0].length)))||hits[0];
+  const last=hits.at(-1);
+  // In "测量记录" or "实验记录归档" the final verb describes the task.
+  if(main!==last&&last.index+last[0].length===text.length&&
+     (kindOf(main)===2||/^(?:记录|登记|record)$/.test(main[0]))&&
+     !/(?:并|再|及|与|和|后|然后|and|then)\s*$/.test(text.slice(0,last.index)))return kindOf(last);
+  return kindOf(main)
+ }
+})();
+
 // Compose the list locally. Only the Start button creates an experiment and
 // its schedule, in a single request. Advanced graphs stay in the full editor.
 function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
@@ -7,7 +39,6 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
  const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
  const lead=[['0','开始时'],['15','提前 15 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['off','不提醒']];
  const unit=[['1','分钟'],['60','小时'],['1440','天']];
- const autoKind=fields=>fields?3:2;
  const kindOptions=options([['auto','自动'],...S.types.map((label,i)=>[String(i),label])],'auto');
  const alertValue=v=>v==='off'?[]:[Number(v)];
  const alerts=(v='0',inherit=false)=>options(inherit?[['default','跟随统一设置'],...lead]:lead,v);
@@ -62,8 +93,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    return {id:el.dataset.key,label:val(el,'label'),type,required:prop(el,'required').checked,
     ...(type==='number'?{unit:val(el,'unit'),precision:null,min:null,max:null}:{})}
   });
-  const choice=val(row,'kind');
-  return {key:row.dataset.key,kind:choice==='auto'?autoKind(fields.length):Number(choice),name:val(row,'name'),details:'',
+  const choice=val(row,'kind'),name=val(row,'name');
+  return {key:row.dataset.key,kind:choice==='auto'?inferQuickKind(name,fields.length):Number(choice),name,details:'',
    mode:previous?'after':'relative',base:previous?.dataset.key||'',fixed:plan,
    offset:minutes(row,'offset'),len:minutes(row,'len'),count,gap:count>1?minutes(row,'gap'):1440,
    alerts:reminder==='default'?[...defaults]:alertValue(reminder),...(reminder==='default'?{}:{alertOverride:true}),recordFields:fields}
@@ -112,7 +143,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3>${picker}</div>`}
     <div class="qr-source-info" hidden></div>
     <div id="qr-manual">
-     <span id="qr-kind-hint" hidden>自动分类时，有记录字段的步骤归为登记，其余归为操作。手动选择后不随字段变化。</span>
+     <span id="qr-kind-hint" hidden>按步骤名称自动分类。未匹配时，有记录字段归为登记，否则归为操作。手动选择后保持不变，可选回自动。</span>
      <div id="qr-list"></div>
      <div class="between" id="qr-removed" hidden><small role="status">已移除步骤</small><button type="button" class="action" data-quick="undo">撤销移除</button></div>
      <div class="between qr-add"><button class="action" type="button" data-quick="add">${icon('plus')} 添加步骤</button><small class="sub">回车新增，可粘贴多行</small></div>
@@ -146,7 +177,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    if(manual.hidden){estimate.hidden=true;return}
    let start=S.fixed(plan.value)?S.minute(plan.value):NaN,rounds=0,overlap=false;
    all.forEach((row,i)=>{
-    const hasName=!!val(row,'name');
+    const name=val(row,'name');
     const count=Number(val(row,'count')),len=minutes(row,'len'),gap=minutes(row,'gap');
     const summary=row.querySelector('.qr-summary span');
     row.querySelector('.qr-grip').textContent=i+1;
@@ -157,7 +188,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     row.querySelector('.qr-repeat').hidden=count<=1;
     prop(row,'gap').disabled=count<=1;
     const fields=row.querySelectorAll('.qr-field').length;
-    const kind=prop(row,'kind'),autoLabel='自动 · '+S.types[autoKind(fields)];
+    const kind=prop(row,'kind'),autoLabel='自动 · '+S.types[inferQuickKind(name,fields)];
     kind.setAttribute('aria-label','步骤 '+(i+1)+' 类型');
     // Update the automatic option only. The current selection belongs to this row.
     if(kind.options[0].text!==autoLabel)kind.options[0].text=autoLabel;
@@ -167,7 +198,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     const time=ok?S.time(start):'';
     const clock=time?time.slice(time.slice(0,10)===plan.value.slice(0,10)?11:5).replace('T',' '):'待设置';
     summary.textContent=clock+' · '+len+' 分钟'+(count>1?' × '+count:'')+(fields?' · '+fields+' 字段':'');
-    if(hasName)rounds+=count;
+    if(name)rounds+=count;
     if(count>1&&len>gap)overlap=true;
     if(i<used.length)start+=len+(count>1?(count-1)*gap:0)
    });

@@ -1,7 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {Schedule} from '../server/schedule.mjs';
 import {fixture,timer} from './lab-fixture.mjs';
+
+const infer=runInNewContext(readFileSync(new URL('../public/quick-run.js',import.meta.url),'utf8')+'\ninferQuickKind');
+test('automatic types match the built-in workflow and all six labels, with or without fields',()=>{
+  const examples=[
+    ...Schedule.base().nodes,
+    ...Schedule.types.map((name,kind)=>({name,kind}))
+  ];
+  for(const {name,kind} of examples){
+    assert.equal(infer(name),kind,name);
+    assert.equal(infer(name,2),kind,name)
+  }
+});
+
+test('the main action wins over a mentioned record, qualifier or overlapping word',()=>{
+  const examples={
+    准备:['材料准备','预处理','准备记录表','01. ＳＥＴＵＰ'],
+    核对:['核对记录','检查准备情况','记录表核对','第 2 步 · 核 对 编号','Check labels'],
+    操作:['测量长度','执行任务','测量并记录','Run test'],
+    登记:['录入读数','操作记录','填写复核记录','2. 记录复核结果','DATA_ENTRY'],
+    复核:['复核记录','归档前复核','双人核对','二次检查','Double-check results','ReViEw data'],
+    归档:['实验记录归档','归档实验记录','复核后归档','备份数据','Export report']
+  };
+  for(const [label,names] of Object.entries(examples))for(const name of names){
+    for(const fields of [0,1])assert.equal(Schedule.types[infer(name,fields)],label,name)
+  }
+});
+
+test('unknown steps use the original field fallback and English substrings do not count',()=>{
+  for(const name of ['','第二轮','A 组 · 12 h','preview','checkbox','catalog','recording123']){
+    assert.equal(infer(name,0),2,name);
+    assert.equal(infer(name,1),3,name)
+  }
+});
 
 const plan='2027-03-20T08:00';
 const step=(key,props={})=>({key,name:key,kind:2,details:'',mode:'relative',base:'',fixed:plan,

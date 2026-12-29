@@ -91,15 +91,17 @@ export async function exercise(w,layout=false){
  check(all('#qr-list .qr-row').length===1&&!$('#qr-manual').hidden,'start with a simple step');
  check($('#qr-source [value=run0]')&&!$('#qr-source [value=tpl0]'),'offer existing experiments without empty templates');
  const stepPaste=new w.Event('paste',{bubbles:true,cancelable:true});
- Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '检查\n记录'}});
+ Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '核对记录\n记录读数'}});
  $('.qr-row [data-prop=name]').dispatchEvent(stepPaste);
  check(all('.qr-row').length===2&&$('#qr-estimate').textContent.includes('2 项日程'),'paste steps into schedule');
  const kindAt=i=>all('.qr-row [data-prop=kind]')[i];
- const setKind=(i,value)=>{
-  const el=kindAt(i);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}))
+ const editStep=(i,prop,value)=>{
+  const el=all('.qr-row [data-prop='+prop+']')[i];el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}))
  };
+ const setKind=(i,value)=>editStep(i,'kind',value);
  check(kindAt(0).value==='auto'&&kindAt(1).value==='auto','pasted steps start in automatic mode');
- check([...kindAt(0).options].map(o=>o.text).join(',')==='自动 · 操作,准备,核对,操作,登记,复核,归档','automatic and six manual step types');
+ check([...kindAt(0).options].map(o=>o.text).join(',')==='自动 · 核对,准备,核对,操作,登记,复核,归档','automatic and six manual step types');
+ check(kindAt(1).selectedOptions[0].text==='自动 · 登记','paste classifies each step independently');
  if(layout){
   for(const el of [kindAt(0),$('.qr-summary')]){
    const box=el.getBoundingClientRect();
@@ -109,18 +111,24 @@ export async function exercise(w,layout=false){
  }
  click('.qr-summary');click('.qr-row [data-quick=field]');
  check(!$('.qr-props').hidden&&$('.qr-field [data-prop=type]').value==='number','add numeric field');
- check(kindAt(0).selectedOptions[0].text==='自动 · 登记','adding a record field updates automatic classification');
+ check(kindAt(0).selectedOptions[0].text==='自动 · 核对','a name match takes precedence over fields');
+ editStep(0,'name','第一组');
+ check(kindAt(0).selectedOptions[0].text==='自动 · 登记','unknown name falls back to fields');
  setKind(0,'0');click('.qr-row [data-quick=dropField]');
  check(kindAt(0).value==='0'&&kindAt(0).options[0].text==='自动 · 操作','field removal keeps manual choice');
  click('.qr-row [data-quick=field]');
  check(kindAt(0).value==='0','field addition keeps manual choice');
+ editStep(0,'name','数据复核');
+ check(kindAt(0).value==='0'&&kindAt(0).options[0].text==='自动 · 复核','renaming keeps the manual type and refreshes the automatic option');
  setKind(0,'auto');
- check(kindAt(0).selectedOptions[0].text==='自动 · 登记','switch back to current automatic type');
+ check(kindAt(0).selectedOptions[0].text==='自动 · 复核','switch back to current automatic type');
+ editStep(0,'name','归档记录');
+ check(kindAt(0).selectedOptions[0].text==='自动 · 归档','automatic classification follows edits again');
  setKind(0,'0');click('.qr-row [data-quick=duplicate]');
  check(kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'duplicate with manual type and field');
  click('.qr-row:nth-child(2) [data-quick=remove]');
  click('.qr-row [data-quick=down]');
- check($('.qr-row [data-prop=name]').value==='记录'&&kindAt(0).value==='auto'&&kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'reorder with field and type');
+ check($('.qr-row [data-prop=name]').value==='记录读数'&&kindAt(0).value==='auto'&&kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'reorder with field and type');
  click('.qr-row:nth-child(2) [data-quick=remove]');
  check(all('.qr-row').length===1&&!$('#qr-removed').hidden,'undo is offered for removed step');
  click('[data-quick=undo]');
