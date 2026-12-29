@@ -18,6 +18,10 @@
 
 演示模板只展示批次管理。请把私人课题的模板和数据导入自己的实例。公开仓库和镜像中都不应存放个人工作区副本。
 
+## 5.5.5 界面与无障碍更新
+
+工作台显示七日待办量。底部导航用于切换今日、日历、执行和实验，账号设置、网页改密和订阅在右上角。各页面跟随系统浅色、深色和对比度偏好。保留 5.5.4 的管理员激活流程及原数据卷。[升级说明](docs/deployment.md#升级到-555) · [界面审计与测试范围](docs/interface-review.md)
+
 ## 5.5.4 账号更新
 
 管理员和普通成员均可在网页修改自己的密码，最少 6 个字符。全新安装的管理员首次登录必须修改初始密码。已有部署请保留原配置。[升级说明](docs/deployment.md#升级到-554)
@@ -89,7 +93,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.5.4-amd64.tar
+docker load -i fermentation-notes-5.5.5-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

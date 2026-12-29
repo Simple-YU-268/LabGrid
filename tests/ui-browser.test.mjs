@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,existsSync,rmSync,writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {fixturePage,exercise} from './ui-fixture.mjs';
+
+// Run with the hosted Linux runner's Chrome or a local Chrome. The fixture is
+// isolated from the network and from the developer's browser profile.
+const chrome=process.env.CHROME_BIN||['/usr/bin/google-chrome','/opt/google/chrome/chrome'].find(p=>existsSync(p));
+if(chrome){
+ for(const [width,dark] of [[390,true],[1280,false]]){
+  test(`dashboard navigation, reflow and keyboard focus (${width}, ${dark?'dark':'light'})`,t=>{
+   const dir=mkdtempSync(join(tmpdir(),'lab-ui-'));
+   t.after(()=>rmSync(dir,{recursive:true,force:true}));
+   const html=join(dir,'test.html');
+   const script=`<script>
+    (${exercise.toString()})(window,true).then(()=>{
+     const theme=getComputedStyle(document.documentElement).colorScheme;
+     document.documentElement.dataset.outcome='passed-'+theme;
+    }).catch(e=>{document.documentElement.dataset.outcome=e.message});
+    </script>`;
+   writeFileSync(html,fixturePage().replace('</body>',()=>script+'</body>'));
+   const result=spawnSync(chrome,[
+    '--headless','--disable-gpu','--no-first-run','--disable-background-networking',
+    '--user-data-dir='+join(dir,'profile'),'--window-size='+width+',940',
+    ...(dark?['--force-dark-mode']:[]),
+    '--virtual-time-budget=2000','--dump-dom',pathToFileURL(html).href
+   ],{encoding:'utf8',timeout:30000});
+   assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-500));
+   const outcome=result.stdout.match(/<html[^>]*data-outcome="([^"]+)"/)?.[1];
+   assert.equal(outcome,'passed-'+(dark?'dark':'light'))
+  })
+ }
+}

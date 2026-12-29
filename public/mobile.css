@@ -5,8 +5,8 @@ body:has(#lab-settings[open]){overflow:hidden}
 #lab-settings{width:min(510px,94vw);max-height:min(90dvh,880px);padding:0;scrollbar-width:thin;overscroll-behavior:contain}
 .lab-caption,.lab-footer,.lab-inline,.lab-app,.lab-option,.lab-nav,.lab-choose{display:flex;align-items:center;gap:12px}
 .lab-caption{justify-content:space-between;padding:19px 22px 12px}
-.lab-nav{gap:4px;border-bottom:1px solid #e3ece8;padding:0 20px;background:white;position:sticky;top:0;z-index:2}
-.lab-tab{font-size:.91rem;flex:1;white-space:nowrap;min-height:43px;border-bottom:2px solid transparent;color:var(--muted);font-weight:520}
+.lab-nav{gap:4px;border-bottom:1px solid var(--line);padding:0 20px;background:var(--surface);position:sticky;top:0;z-index:2}
+.lab-tab{font-size:.91rem;flex:1;white-space:nowrap;min-height:44px;border-bottom:2px solid transparent;color:var(--muted);font-weight:520}
 .lab-tab.on{color:var(--sea);border-color:currentColor;font-weight:650}
 .lab-body{padding:19px 22px 22px;line-height:1.6}
 .lab-body .tag{font-size:.82rem}
@@ -16,8 +16,8 @@ body:has(#lab-settings[open]){overflow:hidden}
 .lab-choose span{flex:1}
 #lab-settings small,.lab-card p,.lab-steps p,.lab-desc,.lab-hint,.lab-footer{display:block;color:var(--muted);font-size:.9rem;line-height:1.55;margin:4px 0 0}
 .lab-footer{display:flex;justify-content:space-between;margin-top:16px}
-.lab-card,.lab-hint,.lab-app{background:#eef7f2;border-radius:13px;padding:15px;margin:0 0 14px;overflow-wrap:anywhere}
-.lab-hint{margin:14px 0;font-size:.875rem;background:#f4f7f6}
+.lab-card,.lab-hint,.lab-app{background:var(--wash);border-radius:13px;padding:15px;margin:0 0 14px;overflow-wrap:anywhere}
+.lab-hint{margin:14px 0;font-size:.875rem;background:var(--soft)}
 .lab-desc{margin:9px 0 16px}
 .lab-card details{margin-top:12px}
 .lab-card summary,.lab-link{cursor:pointer;font-weight:550;font-size:.9rem;color:var(--sea)}
@@ -32,8 +32,8 @@ body:has(#lab-settings[open]){overflow:hidden}
 .lab-steps li{counter-increment:step;padding:7px 0 11px 39px;position:relative}
 .lab-steps li:before{content:counter(step);position:absolute;left:0;top:5px;display:grid;place-items:center;color:var(--sea);background:var(--wash);width:28px;height:28px;border-radius:50%;font-size:.89rem;font-weight:600}
 .lab-app img{border-radius:14px}
-#lab-notice:not(:empty){padding:10px 15px;margin:0 22px 20px;background:var(--wash);font-size:.9rem;color:#095c47;border-radius:10px;overflow-wrap:anywhere}
-#lab-notice.caution:not(:empty){background:#fff0dd;color:#963e10}
+#lab-notice:not(:empty){padding:10px 15px;margin:0 22px 20px;background:var(--wash);font-size:.9rem;color:var(--sea);border-radius:10px;overflow-wrap:anywhere}
+#lab-notice.caution:not(:empty){background:var(--sand);color:var(--yellow)}
 @media(display-mode:standalone){
  body{padding-bottom:calc(24px + env(safe-area-inset-bottom));padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
  #head{padding-top:env(safe-area-inset-top)}#tc-dock{top:env(safe-area-inset-top)}
@@ -44,7 +44,7 @@ body:has(#lab-settings[open]){overflow:hidden}
  #head .brand img{width:29px;height:29px}#head .brand{gap:6px}#head .brand svg{width:13px}
  .lab-caption,.lab-body{padding-inline:16px}.lab-nav{padding-inline:10px}
  .lab-choose{min-height:72px}.lab-option{gap:11px}
- input:not([type=checkbox]),textarea,select{font-size:16px}
+ input:not([type=checkbox]),textarea,select{font-size:max(1rem,16px)}
  #lab-settings .lab-inline .btn{font-size:.91rem}
 }
 @media(max-width:364px){#head .brand svg{display:none}#head .brand img{width:26px;height:26px}#head .brand{gap:4px;font-size:.95rem}.lab-tab{font-size:.86rem}}
@@ -63,7 +63,7 @@ body:has(#lab-settings[open]){overflow:hidden}
 #modal .modal-body{overflow:auto;overscroll-behavior:contain;padding:6px 24px 20px;overflow-wrap:anywhere}
 #modal .modal-actions{padding:14px 24px;border-top:1px solid var(--line)}
 #modal:has(.modal-actions) .modal-body{padding-bottom:12px}
-#modal .bad:not(:empty),#modal #issue:not(:empty){position:sticky;bottom:0;background:#fff5f2;color:var(--red);padding:8px}
+#modal .bad:not(:empty),#modal #issue:not(:empty){position:sticky;bottom:0;background:var(--error-wash);color:var(--red);padding:8px}
 .tc-active #modal .tc-mini{margin:0;border-radius:0}
 #discard-dialog{max-width:min(92vw,390px)}
 #discard-dialog h2{font-size:1.16rem}
@@ -80,7 +80,7 @@ body:has(#lab-settings[open]){overflow:hidden}
  #head .tools [data-a=export]{font-size:0}
  #head .tools :is(.btn,.ws-control) svg{width:21px;height:21px}
  #head .tools :is(.ws-control,.tc-launch) span{display:none}
- #head .nav{position:fixed;inset:auto 0 0;z-index:4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:white;border-top:1px solid var(--line);height:var(--nav-space);padding-bottom:env(safe-area-inset-bottom)}
+ #head .nav{position:fixed;inset:auto 0 0;z-index:4;display:grid;grid-template-columns:repeat(var(--tabs,5),minmax(0,1fr));gap:0;background:var(--surface);border-top:1px solid var(--line);height:var(--nav-space);padding-bottom:env(safe-area-inset-bottom)}
  #head .tab{min-width:0;padding:0;flex-direction:column;gap:3px;font-size:.8rem;line-height:1.2}
  #head .tab .full-name{display:none}
  #head .tab .short-name{display:block}
@@ -122,14 +122,9 @@ body:has(#lab-settings[open]){overflow:hidden}
  #modal .modal-actions{display:grid;grid-template-columns:1fr 1.6fr;padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
  #modal :is(input,textarea,select){font-size:1rem}
  #modal .modal-actions .btn{min-height:48px}
- #head .wrap{container-type:inline-size}
- @container (width < calc(224px + 4.2rem)){
-   #head .brand{font-size:0;gap:4px}
-   #head .brand svg{display:block;margin-left:0}
- }
 }
 .lab-locked body>*:not(#lab-session-lock){visibility:hidden!important}
-#lab-session-lock::backdrop{background:#edf4f2}
+#lab-session-lock::backdrop{background:var(--soft)}
 #lab-session-lock p{margin:1em 0}
 .lab-member{padding:14px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
 .lab-member b,.lab-credential{overflow-wrap:anywhere}

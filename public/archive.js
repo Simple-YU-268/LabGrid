@@ -87,7 +87,9 @@ async function load(message=''){
  if(busy)return;
  const ticket=++generation,tab=view();
  clear();tell(message);pop.close();root.textContent='正在读取…';
- document.querySelectorAll('.file-tabs a').forEach(a=>a.classList.toggle('picked',a.hash==='#'+tab));
+ document.querySelectorAll('.file-tabs a').forEach(a=>{
+  if(a.hash==='#'+tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
+ });
  choose.hidden=tab==='trash';
  try{
   if(tab==='trash'){

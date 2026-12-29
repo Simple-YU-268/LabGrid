@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#104b43">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101615">
+<meta name="theme-color" content="#f3f5f5">
 <link rel="manifest" href="/webapp.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/field.css">
 <title>离线记录 · 发酵手记</title>
+<link rel="stylesheet" href="/appearance.css">
 </head>
 <body>
 <header><div class="between"><a href="/#execute">‹ 执行工作台</a><span id="network"></span></div>
@@ -35,7 +37,7 @@
 <footer>时间均为北京时间。请保持页面在前台并解锁，直到待同步数为零。<p><button id="clear">移除此账号的本机副本</button></p></footer>
 </div>
 </main>
-<dialog id="modal"></dialog>
+<dialog id="modal" aria-labelledby="field-title"></dialog>
 <script src="/field-store.js"></script>
 <script src="/record-inputs.js"></script>
 <script src="/field.js"></script>

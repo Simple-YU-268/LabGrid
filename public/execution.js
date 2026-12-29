@@ -29,8 +29,8 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const pending=steps.filter(i=>!i.done),focus=pending[0];
   const items=steps.filter(i=>view==='all'||(view==='todo'?!i.done:view==='flag'?i.flagged:i.done));
   const guides=runs.filter(x=>x.record&&x.position!==11&&!x.guidePaused);
-  const controls=`<div class="between page-title"><h1>执行工作台</h1><a class="btn" href="/field.html">${icon('save')}离线记录</a>
-   ${navigator.wakeLock?btn('awake',awake()?'关闭常亮':'保持常亮','',awake()?'btn primary':'btn'):''}</div>
+  const controls=`<div class="between page-title"><h1>执行工作台</h1><div class="row"><a class="btn" href="/field.html">${icon('save')}离线记录</a>
+   ${navigator.wakeLock?btn('awake',awake()?'关闭常亮':'保持常亮','',awake()?'btn primary':'btn',`aria-pressed="${!!awake()}"`):''}</div></div>
    <div class="between filters"><select id="exec-run" aria-label="切换实验">${options([['','全部进行中实验'],...list.map(x=>[x.id,x.project+' / '+x.name])],selected)}</select>
     <div class="row">${selected?btn('records','历史版本','book','btn',`data-id="${selected}"`):''}<a class="action" href="/#calendar">统一时间轴 ›</a></div></div>`;
   if(!list.length)return controls+`<div class="panel dash-box">暂无进行中的实验。${btn('new','新建实验','plus','btn primary')}</div>`;

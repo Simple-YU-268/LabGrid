@@ -11,7 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#104b43">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101615">
+<meta name="theme-color" content="#f3f5f5">
 <title>今日工作台 · 发酵手记</title>
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="/instruments.css">
@@ -19,12 +20,13 @@
 <link rel="stylesheet" href="/mobile.css">
 <link rel="stylesheet" href="/dashboard.css">
 <link rel="stylesheet" href="/archive.css">
+<link rel="stylesheet" href="/appearance.css">
 </head>
 <body>
 <header id="head"></header>
-<main id="dashboard">
+<main id="dashboard" tabindex="-1">
  <p id="sync-error" role="alert" hidden></p>
- <div id="board" aria-live="polite"><p class="top">正在读取实验工作台…</p></div>
+ <div id="board"><p class="top" role="status">正在读取实验工作台…</p></div>
 </main>
 <dialog id="modal"></dialog>
 <dialog id="file-pop" aria-label="本轮附件"></dialog>

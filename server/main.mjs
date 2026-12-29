@@ -24,7 +24,7 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
 
 const jsonError=(error,status=400)=>reply({error},status);
 const privatePages=new Set(['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html']);
-const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js']);
+const publicFiles=new Set(['/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/appearance.css','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
   const type=mime[extname(f)];

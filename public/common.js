@@ -33,7 +33,7 @@ function mainNavigation(active){
    const target=id==='studio'?'editor.html'+experimentQuery:home+'#'+id;
    return `<a class="tab${active===id?' active':''}" href="${safe(target)}" aria-label="${label}" ${active===id?'aria-current="page"':''}>${icon(glyph)}<span class="full-name">${label}</span><span class="short-name">${short}</span></a>`;
  });
- return '<nav class="nav" aria-label="主导航">'+links.join('')+'</nav>';
+ return '<nav class="nav" aria-label="当前实验">'+links.join('')+'</nav>';
 }
 function setViewHash(hash){
  const url=new URL(location.href);

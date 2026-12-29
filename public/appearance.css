@@ -1,0 +1,181 @@
+/* Shared by the signed-in workspace and the two public shells. Paper always uses light colors. */
+:root{
+ color-scheme:light;
+ --bg:#f3f5f5;--surface:#ffffff;--soft:#edf1f1;--line:#d9e1df;--control-line:#778d87;
+ --ink:#152522;--muted:#506460;--sea:#006653;--on-accent:#ffffff;--wash:#def3eb;
+ --yellow:#824400;--sand:#fff0d7;--red:#aa3026;--error-wash:#fff1ee;
+ --focus:#095eb6;--grid-dot:#c1d3cf;--track:#e4eae9;--radius:18px;
+ font-family:system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+ font-variant-numeric:tabular-nums;
+}
+@media screen and (prefers-color-scheme:dark){
+ :root{
+  color-scheme:dark;
+  --bg:#101615;--surface:#1a2422;--soft:#222f2d;--line:#374744;--control-line:#788e88;
+  --ink:#eff6f4;--muted:#b3c6c0;--sea:#78e0bc;--on-accent:#073a2d;--wash:#153e34;
+  --yellow:#ffcd8e;--sand:#472f16;--red:#ffa89f;--error-wash:#4a2320;
+  --focus:#87caff;--grid-dot:#3b5450;--track:#344441;
+ }
+ .well{box-shadow:none}
+ .k5{--tone:var(--ink);--pale:var(--soft)}
+ .k0,.k3,.gA{--tone:#b7ddff;--pale:#1d405b;--edge:#6395ba}
+ .k2,.gB{--tone:#b9eddb;--pale:#164538;--edge:#4d9b82}
+ .k1,.gC{--tone:#ffe2a9;--pale:#50351b;--edge:#c89252}
+ .k4,.gD{--tone:#eddafa;--pale:#433053;--edge:#956caa}
+}
+@media (prefers-contrast:more){
+ :root{--muted:var(--ink);--line:var(--ink);--control-line:var(--ink)}
+ .btn,.panel,.tab.active,button[aria-pressed=true]{outline:1px solid currentColor}
+}
+@media (prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+@media (prefers-reduced-transparency:reduce){
+ dialog::backdrop{background:var(--bg)}
+ .hero:before{display:none}
+}
+dialog{color:var(--ink);background-color:var(--surface)}
+button,a,input,textarea,select,summary{touch-action:manipulation}
+input,textarea,select{color:var(--ink);accent-color:var(--sea)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,
+select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
+ outline:3px solid var(--focus);outline-offset:2px
+}
+:where(a,button,summary):active:not(:disabled){filter:brightness(.89)}
+:where(.hero,.exec-focus,.dash-hero,.tc-focus,#tc-dock,header:not(#head)){--focus:#ffdc94}
+:where(.btn,.panel,dialog,.run-card){background-clip:padding-box}
+.panel,dialog,.run-card{border-radius:var(--radius)}
+.btn{border-radius:12px;font-weight:570}
+.btn.primary{font-weight:620}
+.btn.only{border-radius:50%;padding:0;width:40px;height:40px;flex:none}
+:where(h1,h2,h3,button,summary,.field){overflow-wrap:anywhere}
+h1,h2,h3{text-wrap:balance}
+button svg,.btn svg{flex-shrink:0}
+@media screen{
+ #head{background:var(--surface)}
+ #head .nav{align-items:center}
+ #head .tab{border-radius:12px;padding:9px 12px;min-height:44px;gap:7px}
+ #head .tab.active{background:var(--wash);color:var(--sea);font-weight:680}
+ #head .tab.active:after{display:none}
+ #head .tab.active svg{stroke-width:2.25}
+ #head .brand{color:var(--ink);text-decoration:none}
+ #head .tab:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+ #head .tools .btn,.dash-profile{min-height:44px;border-radius:14px}
+ #head .wrap{gap:clamp(10px,2.1vw,32px)}
+ #head .nav{gap:4px}
+ #head .tools{gap:6px}
+ #head .tools button{max-width:100%}
+ #run-bar a,.file-tabs a,.exec-links a,.archive-links a,.run-foot a{display:inline-flex;align-items:center;min-height:44px}
+ #run-bar strong{white-space:normal;overflow-wrap:anywhere}
+ #run-bar a{white-space:nowrap}
+ .file-tabs a{justify-content:center}
+ #lab-settings .lab-nav{overflow-x:auto}
+ #lab-settings .lab-tab{padding-inline:5px}
+ .flow-head,.flow-foot,.flow-head>div,.toolrow,.edits,.insFoot{flex-wrap:wrap}
+ .flow-stage,.boardInner{overscroll-behavior:contain}
+ .flow-node:focus-visible,.step:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+ .field-row .flex{flex-wrap:wrap}
+ #archive .file-tabs a:focus-visible{outline-offset:-3px}
+ .lab-choose span,.run-name a,#head .brand{min-width:0}
+ .lab-choose span,.lab-caption h2{overflow-wrap:anywhere}
+ #ws-panel,.studio,main,#modal,.modal-body{min-width:0}
+}
+@media (hover:hover){
+ #head .tab:not(.active):hover,.run-foot a:hover,.archive-links a:hover,.exec-links a:hover{color:var(--sea);background:var(--soft)}
+ .task-title:hover strong,.dash-log:hover p,.action:hover{text-decoration:underline;text-underline-offset:3px}
+}
+@media screen and (min-width:711px) and (max-width:1180px){
+ #head .nav .tab{padding:7px;gap:4px}
+ #head .nav .tab .full-name{display:none}
+ #head .nav .tab .short-name{display:block}
+ #head .wrap{gap:9px;flex-wrap:wrap;padding-block:8px}
+ #head .nav{margin-inline:auto;flex-wrap:wrap}
+ #head .tools .tc-launch span,#head .tools .ws-control span{display:none}
+}
+@media screen and (min-width:711px){
+ #head .wrap,#head .nav{flex-wrap:wrap}
+ #head .nav{padding-block:6px}
+ #head .brand{flex:none}
+ #head .tools{flex-wrap:wrap;max-width:100%}
+ #head .tools .btn,#head .tools .ws-control{min-width:40px}
+}
+@media screen and (max-width:710px), (pointer:coarse){
+ .btn,.action,.tools .ic,.flow-head .ic,.flow-head .action,.toolrow .ic,.toolrow .switcher button,.insFoot button,
+ .field-row .ic,.flow-tools button,.file-picker label,.tc-toggle button,.tc-presets button,.cf-strip button,
+ .lab-member .action,.lab-tab,summary,.flex:has(>input[type=checkbox]){min-height:44px}
+ .btn.only,#head .tools .btn,.run-name .btn.only,.edits .ic,.flow-head .ic,.action,.field-row .ic{min-width:44px}
+ .btn:not(.only){white-space:normal}
+ .actions .btn,.edits .primary,.lab-member .action,.ws-control,.tools .btn,.insFoot .btn{min-height:44px}
+ .toolrow .edits,.flow-head>div{row-gap:6px}
+ .field input,.field select,.field textarea,#dashboard input,#dashboard select{font-size:max(1rem,16px)}
+ .file-tabs{flex-wrap:wrap}
+ .file-tabs a{flex:auto}
+}
+@media screen and (max-width:710px){
+ html{--nav-space:calc(36px + 1.55rem + env(safe-area-inset-bottom));scroll-padding-bottom:calc(var(--nav-space) + 10px)}
+ #head .wrap{gap:4px;flex-wrap:wrap}
+ #head .nav{
+  padding:4px max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  background:var(--surface);gap:2px;box-shadow:0 -3px 16px #05171108
+ }
+ #head .tab{gap:2px;padding:4px 0;border-radius:14px;min-height:44px;height:100%;line-height:1.1;font-size:.8125rem}
+ #head .nav .tab svg{width:22px;height:22px}
+ #head .tab .short-name{white-space:normal}
+ #head .tools .ws-control,#head .tools .ic{min-width:44px;min-height:44px}
+ #head .tools{max-width:100%;flex-wrap:wrap;gap:2px}
+ #head .tools .btn{flex:none}
+ #head .brand{flex-shrink:1}
+ #head .wrap .tools [data-a=export]{font-size:0}
+ #head .brand img{flex:none}
+ .flow-head,.flow-foot{gap:6px}
+ .flow-head>div{min-width:0}
+ .run-foot,.between,.dash-head{flex-wrap:wrap}
+ .run-foot a{min-width:44px;justify-content:center}
+ #run-form,#file-pop,#lab-settings,#ws-panel{
+  width:100%;max-width:100%;margin:auto auto 0;max-height:calc(94dvh - env(safe-area-inset-top));
+  border-radius:22px 22px 0 0;overscroll-behavior:contain
+ }
+ #run-form,#file-pop,#lab-settings .lab-body,#ws-panel{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+ .dash-pair,.upload-fields{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:365px){
+ #head .wrap .brand:has(img){font-size:0;gap:3px}
+ #head .wrap .brand img{width:28px;height:28px}
+}
+@media screen and (max-width:440px){
+ #head .tab{white-space:normal}
+ .file-top select{flex-basis:100%}
+}
+@media (forced-colors:active){
+ #head .tab.active,.cal-cell.picked,[aria-pressed=true],.swatch :checked+span{outline:2px solid Highlight;outline-offset:-3px}
+}
+/* Keep frequently edited controls visible above the keyboard and system inset. */
+#run-form .form-actions{padding-top:12px;border-top:1px solid var(--line)}
+#run-form .form-actions .btn{min-height:44px}
+#dashboard :is(.filters,.dash-actions,.page-title)>.row{min-width:0;max-width:100%}
+#dashboard .dash-clock>span{min-width:0}
+#dashboard .dash-week button:focus-visible{outline-offset:-2px}
+#dashboard .cal-cell[aria-current=date] b{text-decoration:underline;text-underline-offset:3px}
+#dashboard .dash-task .task-title{min-height:44px;align-content:center}
+#dashboard .dash-task time{overflow-wrap:anywhere}
+#dashboard .dash-task time small:empty{display:none}
+#dashboard .dash-head h2,.run-name b,.run-project,.dash-task small{overflow-wrap:anywhere}
+#dashboard .exec-focus .row .btn:first-child{color:#0d4c41}
+#archive .file-tabs{gap:6px;background:var(--track);border:none;padding:4px;border-radius:15px}
+#archive .file-tabs a{padding:8px 14px;flex:1 1 auto;border-radius:12px}
+#archive .file-tabs a[aria-current=page]{background:var(--surface);color:var(--ink);border:0;box-shadow:0 1px 4px #06190f25}
+#lab-settings .lab-caption .only,.boxhead .ic,.insTitle .ic{width:44px;height:44px;flex-shrink:0}
+#lab-settings .lab-tab:focus-visible{outline-offset:-3px}
+#tc-pop .tc-history .action{min-height:44px}
+@media(max-width:710px){
+ #archive .file-tabs a{font-size:.875rem;padding:8px 5px}
+ #run-form .form-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+ #dashboard .cal-controls{flex-wrap:nowrap}
+}
+@media(max-width:42em){
+ .run-progress,.dash-clock,.exec-focus .row,.file-line{flex-wrap:wrap}
+ .run-progress progress{min-width:55%}
+ .run-foot a{white-space:normal}
+ .dash-week span,.dash-week b,.dash-week small,.cal-cell b,.cal-cell small{min-width:0;overflow-wrap:anywhere}
+}

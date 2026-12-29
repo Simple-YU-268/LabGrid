@@ -6,7 +6,7 @@ const isIos=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='M
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||!!navigator.standalone;
 const a=(act,t,cls='btn')=>`<button type="button" class="${cls}" data-lab="${act}">${t}</button>`;
 const row=(act,i,t,sub)=>`<button type="button" class="lab-choose" data-lab="${act}"><i>${icon(i)}</i><span><b>${t}</b><small>${sub}</small></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m9 6 6 6-6 6"/></svg></button>`;
-const nav=(key,label)=>a(key,label,'lab-tab'+(view===key?' on':''));
+const nav=(key,label)=>`<button type="button" data-lab="${key}" class="lab-tab${view===key?' on':''}" aria-pressed="${view===key}">${label}</button>`;
 const labels={accounts:'账号与成员',home:'订阅与设备',cal:'订阅 iCal',push:'倒计时推送',install:'添加到主屏幕',restore:'导入原有数据',logout:'退出登录',disable:'撤销订阅',rotate:'更换订阅链接'};
 let view='',calendar,swiper=null,info,sub,selection,rows=[],now=()=>Date.now(),job=0,backup,busy=false,installPrompt;
 const supported='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
@@ -20,10 +20,12 @@ async function api(path,body,action=path){
  return value
 }
 function shell(content){
+ const onTab=document.activeElement?.classList.contains('lab-tab');
  d.innerHTML=`<div class="lab-caption"><h2 id="lab-title">${labels[view]}</h2><button type="button" data-lab="close" aria-label="关闭订阅与设备" class="btn only">${icon('x')}</button></div>
- ${['home','cal','push','install'].includes(view)?`<nav class="lab-nav">${nav('home','概览')}${nav('cal','订阅日历')}${nav('push','推送')}${nav('install','安装')}</nav>`:''}
+ ${['home','cal','push','install'].includes(view)?`<nav class="lab-nav" aria-label="订阅与设备">${nav('home','概览')}${nav('cal','订阅日历')}${nav('push','推送')}${nav('install','安装')}</nav>`:''}
  <div class="lab-body">${content}</div><p id="lab-notice" role="status"></p>`;
- d.scrollTop=0
+ d.scrollTop=0;
+ if(onTab)q('.lab-tab.on')?.focus({preventScroll:true})
 }
 function tell(text,bad=false){
  const z=q('#lab-notice');if(!z)return;

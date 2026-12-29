@@ -158,7 +158,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  function close(){dirty=false;reviewing=null;dialog.close();dialog.replaceChildren()}
  function cancel(){if(!busy&&(!dirty||confirm('放弃尚未保存的内容？')))close()}
  function show(title,html){
-  dialog.innerHTML=`<div class="between"><h2>${safe(title)}</h2>${btn('cancel','关闭')}</div>${html}<p id="run-error" role="alert"></p>`;
+  dialog.innerHTML=`<div class="between"><h2 id="field-title">${safe(title)}</h2>${btn('cancel','关闭')}</div>${html}<p id="run-error" role="alert"></p>`;
   if(!dialog.open)dialog.showModal()
  }
  function edit(action,p,i,old){

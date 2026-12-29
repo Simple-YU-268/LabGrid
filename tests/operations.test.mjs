@@ -77,7 +77,7 @@ test('service worker caches only public assets and leaves APIs and calendar URLs
  const {fire,cached}=worker();
  await fire('install');
  await fire('activate');
- assert.deepEqual(cached.sort(),['/apple-touch-icon.png','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js']);
+ assert.deepEqual(cached.sort(),['/appearance.css','/apple-touch-icon.png','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js']);
  for(const path of ['/cal/private.ics','/api/field','/api/attachments','/api/workspace','/api/timers','/api/push','/api/calendar']){
   await fire('fetch',{request:{url:'https://lab.example.org'+path,method:'GET',mode:'navigate'},respondWith:()=>assert.fail('unexpected interception')})
  }

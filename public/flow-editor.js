@@ -44,7 +44,7 @@ const FlowUI=(()=>{
    const {x,y}=pos.get(key),c=s.flow?.condition;
    for(const parent of S.parents(s)){
     const p=pos.get(parent),a=p.x+cw/2,b=p.y+ch,m=x+cw/2,v=y-8;
-    const color=state==='skipped'?'#bbc8c6':s.flow?.path?'#ae7524':s.mode==='parallel'?'#486eb6':'#6e9790';
+    const color=state==='skipped'?'var(--muted)':s.flow?.path?'var(--yellow)':s.mode==='parallel'?'var(--focus)':'var(--sea)';
     const path=y===p.y?`M${p.x+cw} ${y+ch/2} H${x-7}`:y-p.y===dy?
       `M${a} ${b} C${a} ${b+24},${m} ${y-28},${m} ${v}`:
       `M${a} ${b} V${b+15} H${a<=m?16:w-16} V${y-22} H${m} V${v}`;
@@ -59,9 +59,9 @@ const FlowUI=(()=>{
   return `<div class="flow-head"><span>${ex.pending.length?'待判定 '+ex.pending.length+' 项':'依赖关系'} · ${ex.list.length} 项排期</span><div>${btn('smaller','−','','ic',zoom<=.55)}${btn('normal',Math.round(zoom*100)+'%','','action')}${btn('larger','＋','','ic',zoom>=1.45)}</div></div>
    ${ex.pending.length?`<div class="flow-queue">${ex.pending.map(b=>btn('resolve:'+b.key,'判定 · '+safe(b.s.name),'flag','action')).join('')}</div>`:''}
    <div class="flow-stage" tabindex="0" aria-label="流程关系图，可滚动查看"><div class="flow-space" style="width:${w*zoom}px;height:${h*zoom}px"><div class="flow-canvas" style="width:${w}px;height:${h}px;transform:scale(${zoom})">
-    <svg aria-hidden="true" viewBox="0 0 ${w} ${h}" fill="none"><defs><marker id="flow-end" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#769790"/></marker></defs>${edges}</svg>
+    <svg aria-hidden="true" viewBox="0 0 ${w} ${h}" fill="none"><defs><marker id="flow-end" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--muted)"/></marker></defs>${edges}</svg>
     ${cards}</div></div></div>
-   <div class="flow-foot">横向蓝线表示并行，虚线表示尚未启用。选中节点可调整关系和时间。</div>`
+   <div class="flow-foot">横向连线表示并行，虚线表示尚未启用。选中节点可调整关系和时间。</div>`
  }
  function panel(s){
   const c=s.flow?.condition;
