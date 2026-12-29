@@ -10,7 +10,7 @@
     order:'复核顺序', mat:'复核记录', matTime:'复核时间', seed:'文档核对时间', zero:'批次起点',
     seedOD:'初始读数', hplc:'设备预约', end:'结束时间', place:'样品去向', title:'流程标题',
     t0:'起点 T0', name:'步骤名称', details:'操作说明', alerts:'提醒', kind:'步骤类型',
-    count:'重复次数', gap:'重复间隔', len:'持续时间', offset:'偏移时间', fixed:'固定时间', base:'关联步骤', mode:'时间模式',flow:'分支或并行关系'
+    count:'重复次数', gap:'重复间隔', len:'持续时间', offset:'偏移时间', fixed:'固定时间', base:'关联步骤', mode:'时间模式',flow:'分支或并行关系',recordFields:'记录表单'
   };
   function eq(a,b) {
     if (a === b) return true;

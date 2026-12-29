@@ -143,7 +143,7 @@ export function createLab({filename,password,origin:configured,send,autoTick=tru
      const url=new URL(input.url,origin);
      if(url.origin!==origin||!input.url.startsWith('/')||input.url.startsWith('//')){out.writeHead(400,common);out.end();return}
      const method=input.method==='HEAD'?'GET':input.method;
-     const cap=url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:49152;
+     const cap=url.pathname==='/api/import'?34*1024*1024:url.pathname==='/api/workspace'?9*1024*1024:url.pathname==='/api/experiments'?256*1024:49152;
      let body;
      if(method==='POST'){
        let n=0;const chunks=[];

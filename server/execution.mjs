@@ -1,0 +1,130 @@
+import {reply} from './db.mjs';
+import {Schedule} from './schedule.mjs';
+import {agenda} from './ical-feed.ts';
+import {readDoc} from './workspace.mjs';
+
+const fail=(error,status=400)=>reply({error},status);
+const text=(v,n)=>typeof v==='string'&&v.length<=n;
+const latest=(db,id,key)=>db.prepare('SELECT * FROM lab_execution WHERE experiment=? AND task=? ORDER BY version DESC LIMIT 1').get(id,key);
+export function states(db,id){
+  const rows=db.prepare(`SELECT e.task,e.status,e.deferred,e.flagged,e.version FROM lab_execution e
+    WHERE experiment=? AND task<>'' AND version=(SELECT max(version) FROM lab_execution
+      WHERE experiment=e.experiment AND task=e.task)`).all(id);
+  return new Map(rows.map(r=>[r.task,r]));
+}
+
+function inputOK(f,v,complete){
+  if(v===undefined)return !complete||!f.required;
+  if(v==='')return !['check','multi','table'].includes(f.type)&&(!complete||!f.required);
+  if(v===false)return f.type==='check'&&(!complete||!f.required);
+  if(Array.isArray(v)&&!v.length)return ['multi','table'].includes(f.type)&&(!complete||!f.required);
+  switch(f.type){
+    case 'text':return text(v,200)&&(!complete||!f.required||!!v.trim());
+    case 'memo':return text(v,2000)&&(!complete||!f.required||!!v.trim());
+    case 'check':return v===true;
+    case 'choice':return f.options.includes(v);
+    case 'multi':return Array.isArray(v)&&v.length<=f.options.length&&new Set(v).size===v.length&&v.every(x=>f.options.includes(x));
+    case 'number':return text(v,40)&&/^-?\d+(\.\d+)?$/.test(v)&&(f.min===null||Number(v)>=f.min)&&
+      (f.max===null||Number(v)<=f.max)&&(f.precision===null||(v.split('.')[1]?.length||0)<=f.precision);
+    case 'time':return Schedule.fixed(v);
+    case 'table':return Array.isArray(v)&&v.length<=50&&v.every(row=>Array.isArray(row)&&row.length===f.options.length&&
+      row.every(c=>text(c,100))&&row.some(c=>c.trim()));
+    default:return false;
+  }
+}
+
+function append(db,e,actor,key,version,action,reason,title,status,deferred,snapshot){
+  db.prepare(`INSERT INTO lab_execution(experiment,task,version,stamp,actor,action,reason,title,status,deferred,flagged,snapshot)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(e.id,key,version,Date.now(),actor.username,action,reason,title,status,deferred,
+    Number(snapshot.flagged||false),JSON.stringify(snapshot));
+}
+export function lifecycle(db,e,actor,action,reason){
+  append(db,e,actor,'',e.version,action,reason,e.name,action,null,{});
+}
+
+// Called under BEGIN IMMEDIATE, after account, experiment and draft version checks.
+export function record(db,e,actor,body){
+  const {key,action}=body;
+  const draft=readDoc(db,'draft',e.id);
+  const item=agenda(null,draft).find(i=>i.key===key);
+  if(!item)return fail('步骤不存在或分支尚未生效。',409);
+  const node=draft.nodes.find(n=>n.key===item.step);
+  const prev=latest(db,e.id,key);
+  const fields=node.recordFields||[];
+  const old=prev?JSON.parse(prev.snapshot):{values:{},note:'',flagged:false,fields};
+  let {values,note,flagged}=old;
+  let status=prev?.status||(db.prepare('SELECT 1 FROM lab_task_marks WHERE experiment=? AND task=?').get(e.id,key)?'done':'open');
+  let deferred=prev?.deferred??null;
+  let reason=body.reason??'';
+  if(!text(reason,500))return fail('原因最多 500 字。');
+  reason=reason.trim();
+  const sameSchema=JSON.stringify(old.fields)===JSON.stringify(fields);
+  const closed=status!=='open';
+  if(action==='mark'){
+    if(typeof body.done!=='boolean')return fail('请选择完成状态');
+    if(!sameSchema||closed&&(body.done||!reason))return fail('请打开记录核对最新状态。',409);
+    status=body.done?'done':'open';
+  }else if(action==='restoreRecord'){
+    if(!Number.isSafeInteger(body.target)||!prev||body.target>=prev.version||!reason)return fail('请选择旧版本并填写恢复原因。');
+    const row=db.prepare('SELECT * FROM lab_execution WHERE experiment=? AND task=? AND version=?').get(e.id,key,body.target);
+    if(!row)return fail('未找到版本。',404);
+    const copy=JSON.parse(row.snapshot);
+    if(JSON.stringify(copy.fields)!==JSON.stringify(fields))return fail('表单已变更，请先恢复相应的流程版本。',409);
+    ({values,note,flagged}=copy);
+    ({status,deferred}=row);
+    reason='恢复 v'+body.target+' · '+reason;
+  }else if(action==='record'){
+    if(!['open','done','skip'].includes(body.status))return fail('操作无效。');
+    if((closed||body.status==='skip')&&!reason)return fail('请说明更正或跳过的原因。');
+    ({values,note,flagged,status}=body);
+    if(body.defer!==undefined){
+      if(status!=='open'||(body.defer!==null&&(!Schedule.fixed(body.defer)||Date.parse(body.defer+':00+08:00')<=item.start)))return fail('延期时间须晚于原计划。');
+      deferred=body.defer===null?null:Date.parse(body.defer+':00+08:00');
+    }
+  }else return fail('操作无效。');
+  if(!text(note,2000)||typeof flagged!=='boolean'||!values||typeof values!=='object'||Array.isArray(values)||
+     Object.keys(values).some(k=>!fields.some(f=>f.id===k)))return fail('表单格式有误。');
+  for(const f of fields){
+    const value=Object.hasOwn(values,f.id)?values[f.id]:undefined;
+    if(!inputOK(f,value,status==='done'))return fail('请检查「'+f.label+'」的必填项、范围或格式。');
+  }
+  // Remember legacy completions before their first change. A previous mark
+  // has no known editor or field values, so never attribute it to this user.
+  let v=prev?.version||0;
+  const mark=db.prepare('SELECT completed FROM lab_task_marks WHERE experiment=? AND task=?').get(e.id,key);
+  if(!prev&&mark){
+    db.prepare(`INSERT INTO lab_execution(experiment,task,version,stamp,actor,action,reason,title,status,flagged,snapshot)
+      VALUES(?,?,1,?,'旧版','mark','',?,'done',0,?)`).run(e.id,key,mark.completed,item.title,
+        JSON.stringify({fields:[],values:{},note:'',flagged:false}));
+    v++;
+  }
+  append(db,e,actor,key,v+1,action,reason,item.title,status,deferred,
+    {fields,values,note,flagged,planned:item.start,draftVersion:body.draftVersion});
+  if(status==='done')db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,key,Date.now());
+  else db.prepare('DELETE FROM lab_task_marks WHERE experiment=? AND task=?').run(e.id,key);
+  return null;
+}
+
+// Only the owning account may read snapshots, including retired steps.
+export function records(db,actor,q){
+  const e=db.prepare('SELECT * FROM lab_experiments WHERE id=? AND account=? AND deleted IS NULL').get(q.get('records'),actor.id);
+  if(!e)return fail('找不到此实验',404);
+  const key=q.get('task');
+  const before=Number(q.get('before')||Number.MAX_SAFE_INTEGER);
+  if(!Number.isSafeInteger(before))return fail('页码无效');
+  const args=key===null?[e.id,before]:[e.id,before,key];
+  const rows=db.prepare(`SELECT * FROM lab_execution WHERE experiment=? AND id<? ${key===null?'':'AND task=?'}
+    ORDER BY id DESC LIMIT 11`).all(...args);
+  const more=rows.length>10;
+  const history=rows.slice(0,10).map(({snapshot,...r})=>({...r,...JSON.parse(snapshot)}));
+  const response={version:e.version,history,more};
+  if(key&&q.has('form')){
+    const draft=readDoc(db,'draft',e.id);
+    const i=agenda(null,draft).find(i=>i.key===key);
+    if(!i)return fail('任务已变化，请刷新。',409);
+    const n=draft.nodes.find(n=>n.key===i.step);
+    Object.assign(response,{fields:n.recordFields||[],details:n.details,planned:i.start,
+      draftVersion:db.prepare("SELECT max(version) v FROM lab_revisions WHERE owner=? AND kind='draft'").get(e.id).v});
+  }
+  return reply(response);
+}

@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const supported='#details,#name,#mat,#note,#memo,#why,#msg,#reason,#name0,#name1,#name2,#name3,#name4,#medium,#medLot,#strain,#docName,#savedName,#tc-label';
+const supported='[data-formula],#details,#name,#mat,#note,#memo,#why,#msg,#reason,#name0,#name1,#name2,#name3,#name4,#medium,#medLot,#strain,#docName,#savedName,#tc-label';
 const dlg=document.createElement('dialog');
 dlg.id='cf-pop';dlg.setAttribute('aria-labelledby','cf-head');document.body.appendChild(dlg);
 const presets=['H2O','C6H12O6','NaCl','KH2PO4','MgSO4·7H2O','CaCO3','SO4^2-','Fe3+'];

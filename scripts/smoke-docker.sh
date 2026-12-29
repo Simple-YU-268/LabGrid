@@ -66,10 +66,12 @@ const value={title:'Smoke',id:'test',revision:1,t0,nodes:[
   {...root,flow:{condition:{op:'manual',label:'Check',value:'yes'}}},
   {...root,key:'approved',mode:'after',base:'root',flow:{path:'yes'}},
   {...root,key:'other',mode:'after',base:'root',flow:{path:'no'}},
-  {...root,key:'peer',mode:'parallel',base:'approved'}
+  {...root,key:'peer',mode:'parallel',base:'approved',recordFields:[{id:'v',type:'text',label:'Review',required:true}]}
 ]};
 if (mode === 'create') {
   await api('/api/workspace','sync',{key:'draft',value,scope,version:0,mutation:crypto.randomUUID()},cookie);
+  await api('/api/experiments','experiments',{id:'owner',action:'record',version:1,draftVersion:1,
+    key:JSON.stringify(['test','peer',0]),status:'done',note:'QA',flagged:false,values:{v:'record saved'}},cookie);
   const {id}=await (await api('/api/experiments','experiments',{action:'create',name:'Parallel'},cookie)).json();
   await api('/api/timers?all=1','timer',{action:'start',...timer,id:'smoke-persistence-0002',experiment:id},cookie);
   await api('/api/timers', 'timer', {action: 'start', ...timer}, cookie);
@@ -85,6 +87,10 @@ assert.deepEqual((await (await api('/api/workspace',null,null,cookie)).json()).d
 const steps=work.runs.find(r=>r.id==='owner').items.filter(i=>i.group==='步骤');
 assert.deepEqual(steps.map(i=>i.step),['root','approved','peer']);
 assert.equal(steps[1].start,steps[2].start);
+assert.equal(steps[2].done,true);
+const journal=await (await api('/api/experiments?records=owner',null,null,cookie)).json();
+assert.equal(journal.history[0].values.v,'record saved');
+assert.equal(journal.history[0].version,1);
 assert.equal(work.runs.find(x=>x.name==='Parallel').clockCount,1);
 const {list} = await (await api('/api/timers', null, null, cookie)).json();
 assert.equal(list.length, 1);
@@ -100,4 +106,4 @@ docker rm "$container" >/dev/null
 container=
 start_container
 check_timer verify
-echo "Passed: health, non-root runtime, authentication, workflow branches, parallel experiments and timers persisted across container replacement."
+echo "Passed: health, non-root runtime, authentication, workflow branches, structured records, version history, parallel experiments and timers persisted across container replacement."

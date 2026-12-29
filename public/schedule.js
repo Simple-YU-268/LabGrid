@@ -42,6 +42,27 @@ const Schedule=(()=>{
   for(const s of doc.nodes)if(s.flow?.condition)s.flow.condition.value=null;
   return doc
  }
+ const fieldTypes={text:'短文本',memo:'长文本',number:'数值',choice:'单选',multi:'多选',check:'勾选',time:'日期时间',table:'表格'};
+ function checkFields(fields=[]){
+  requireThat(Array.isArray(fields)&&fields.length<=20,'每步最多设置 20 个字段。');
+  const ids=new Set(),names=new Set();
+  for(const f of fields){
+   requireThat(f&&validKey(f.id)&&!ids.has(f.id)&&typeof f.label==='string'&&f.label.trim()&&f.label.length<=40&&!names.has(f.label.trim())&&
+    typeof f.type==='string'&&Object.hasOwn(fieldTypes,f.type)&&typeof f.required==='boolean','请核对字段类型、名称，避免重名。');
+   const extra=f.type==='number'?['unit','min','max','precision']:['choice','multi','table'].includes(f.type)?['options']:[];
+   requireThat(Object.keys(f).every(k=>['id','type','required','label',...extra].includes(k)),'表单包含未知属性。');
+   ids.add(f.id);names.add(f.label.trim());
+   if(f.type==='number'){
+    requireThat(typeof f.unit==='string'&&f.unit.length<=16&&[f.min,f.max].every(n=>n===null||finite(n))&&
+     (f.min===null||f.max===null||f.min<=f.max)&&(f.precision===null||whole(f.precision,0,8)),'请检查单位、数值范围及小数位。');
+   }
+   if(['choice','multi','table'].includes(f.type)){
+    const xs=f.options;
+    requireThat(Array.isArray(xs)&&xs.length>0&&xs.length<=(f.type==='table'?8:20)&&new Set(xs).size===xs.length&&
+     xs.every(x=>typeof x==='string'&&x.trim()&&x.length<=40),'请填入不重复的选项或列名，每项最多 40 字。');
+   }
+  }
+ }
  function checkLogic(s){
   const f=s.flow;
   if(f===undefined)return;
@@ -61,7 +82,7 @@ const Schedule=(()=>{
   for(const s of doc.nodes){
    requireThat(s&&validKey(s.key)&&!map.has(s.key)&&whole(s.kind,0,5)&&typeof s.name==='string'&&s.name.trim()&&(calendar||s.name.length<=50)&&typeof s.details==='string'&&s.details.length<=1800,'请核对步骤编号、类型、名称和说明。');
    requireThat(['relative','after','parallel','fixed'].includes(s.mode)&&validKey(s.base||'none')&&typeof s.base==='string'&&fixed(s.fixed)&&whole(s.offset,-525600,525600)&&whole(s.len,0,525600)&&whole(s.count,1,99)&&whole(s.gap,1,525600),'单项时长与间隔最多 365 天，每步可重复 1 至 99 次。');
-   checkLogic(s);
+   checkLogic(s);checkFields(s.recordFields);
    requireThat(!['after','parallel'].includes(s.mode)||s.offset>=0,'跟随步骤的等待时间不能小于零。');
    requireThat(Array.isArray(s.alerts)&&s.alerts.length<=8&&s.alerts.every(m=>whole(m,0,43200))&&new Set(s.alerts).size===s.alerts.length,'每步最多 8 个提醒，最多提前 30 天。');
    n+=s.count;map.set(s.key,s)
@@ -157,7 +178,7 @@ const Schedule=(()=>{
   return [...new Set([...a.keys(),...b.keys()])].map(uid=>({uid,old:a.get(uid),next:b.get(uid)}))
    .filter(x=>!x.old||!x.next||x.old.at!==x.next.at||x.old.until!==x.next.until);
  }
- return {clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
+ return {fieldTypes,checkFields,clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
   parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes};
 })();
 if(typeof module!=='undefined')module.exports=Schedule;

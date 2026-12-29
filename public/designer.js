@@ -124,6 +124,7 @@ function inspector(){
  ${miniTimer()}<div class="properties">
  <div class="names">${field('步骤名称','name',s.name,'maxlength="50"')+options('步骤类型','kind',S.types.map((k,i)=>[i,k]),s.kind)}</div>
  <label class="field">操作说明<textarea id="details" rows="2" maxlength="1800" placeholder="例如，记录需要核对的样品编号">${safe(s.details)}</textarea></label>
+ ${fieldPanel(s)}
  ${FlowUI.panel(s)}
  <div class="timing"><div class="between"><h3>${icon('clock')} 时间安排</h3><button class="action" type="button" data-tc="new">${icon('play')} 步骤计时</button></div>
  ${options('时间基准','mode',modes,m)}
@@ -255,6 +256,12 @@ function perform(a){
  let [k,q,b]=a.split(':'),s=curr(),i=Number(q);series='';
  if(FlowUI.command(k,q))return;
  switch(k){
+  case 'addField':return editField(s.recordFields?.length||0);
+  case 'editField':return editField(i);
+  case 'saveField':return saveField(i);
+  case 'upField':return changeStep(n=>n.recordFields.splice(i-1,0,...n.recordFields.splice(i,1)));
+  case 'dropField':return box('移除字段',`从后续填写中移除「${safe(s.recordFields[i].label)}」？已保存的版本仍可查阅。`,'confirmDrop:'+i,'移除');
+  case 'confirmDrop':return changeStep(n=>n.recordFields.splice(i,1));
   case 'help':return box('编辑实验流程',`<div class="stack">${notice('选中步骤即可修改，输入后自动同步至服务器草稿。有效路径同步到统一日历。试运行使用独立副本。')}<p><b>分支</b>　选择任务，在「步骤关系」中添加判断。填写人工选择或数值后启用对应路径。未判定时分支及其汇合点不进入日历。</p><p><b>并行</b>　并行任务跟随原任务的开始时刻。汇合点按所有有效前置任务的最晚结束时间排期。</p><p><b>调整</b>　使用「动态调整」预览受影响的日程，再确认。试运行可独立改期或插入后续任务。</p><p><b>排期</b>　T0 表示批次起点。相对时间跟随 T0，固定日期保持不变。拖动卡片到目标步骤上可设置跟随关系，手机上可直接选时间基准。</p><p><b>重复</b>　分轮登记按开始间隔展开，跟随节点从最后一轮的计划结束时间起算。若仅改一轮，先拆分为独立步骤。</p><p><b>提醒</b>　试运行可预演提醒。订阅 iCal 可在系统日历中查看后续更新，下载 ICS 仅保留当前排期。</p><p class="sub">模板中的 T0、准备时长、登记间隔和提醒提前量均可修改。此排期用于演示记录功能。</p></div>`);
   case 'close':return modalGuard.close();
   case 'hide':hide();if(pc()){toast(userStore?'步骤已更新':'请导出草稿');reveal(sel)}return;

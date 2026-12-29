@@ -68,6 +68,15 @@ export function openDatabase(filename) {
     db.prepare('INSERT OR IGNORE INTO lab_workspace_meta(owner,scope) VALUES(?,lower(hex(randomblob(32))))').run(owner);
     installAccounts(db);
     installExperiments(db);
+    // Append-only snapshots. Keep the original marks and document IDs intact.
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_execution(
+      id INTEGER PRIMARY KEY, experiment TEXT NOT NULL REFERENCES lab_experiments(id),
+      task TEXT NOT NULL, version INTEGER NOT NULL, stamp INTEGER NOT NULL,
+      actor TEXT NOT NULL, action TEXT NOT NULL, reason TEXT NOT NULL,
+      title TEXT NOT NULL, status TEXT NOT NULL, deferred INTEGER, flagged INTEGER NOT NULL,
+      snapshot TEXT NOT NULL, UNIQUE(experiment,task,version)
+    );
+    CREATE INDEX IF NOT EXISTS execution_log ON lab_execution(experiment,id);`);
     return db;
   } catch (err) {
     db.close();
@@ -106,10 +115,10 @@ const exists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE name=? A
 
 // Snapshot the *existing* v5 database before any schema changes. Fail closed.
 function prepareUpgrade(db,filename){
-  if(!exists(db,'lab_workspace_meta')||exists(db,'lab_experiments')||filename===':memory:')return;
+  if(!exists(db,'lab_workspace_meta')||(exists(db,'lab_experiments')&&exists(db,'lab_execution'))||filename===':memory:')return;
   const folder=join(dirname(filename),'backups');
   mkdirSync(folder,{recursive:true,mode:0o700});
-  const path=join(folder,(exists(db,'lab_users')?'pre-experiments-':'pre-users-')+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
+  const path=join(folder,(exists(db,'lab_experiments')?'pre-5.5-':exists(db,'lab_users')?'pre-experiments-':'pre-users-')+Date.now()+'-'+randomBytes(4).toString('hex')+'.sqlite');
   db.prepare('VACUUM INTO ?').run(path);
   chmodSync(path,0o600);
   const check=new DatabaseSync(path,{readOnly:true});

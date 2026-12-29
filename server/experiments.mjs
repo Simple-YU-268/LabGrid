@@ -1,3 +1,4 @@
+import {states,record,records,lifecycle} from './execution.mjs';
 import {Schedule} from './schedule.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {acceptsJson, reply, transaction} from './db.mjs';
@@ -21,8 +22,12 @@ function summary(db,e){
   const timers=db.prepare('SELECT id,label,started,duration,paused_total,paused FROM lab_timers WHERE owner=? AND ended IS NULL').all(e.id);
   const marks=new Set(db.prepare('SELECT task FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>x.task));
   const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
-  const items=agenda(guide,draft,timers).map(({key,title,start,end,group,lane,step,needsDecision})=>({
-    key,title,start,end,group,lane,step,needsDecision,done:group==='步骤'?marks.has(key):group==='批次记录'&&guide.pos>=progress[key]
+  const entries=states(db,e.id), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
+  const items=agenda(guide,draft,timers,entries).map(({key,title,start,end,group,lane,step,needsDecision})=>({
+    key,title,start,end,group,lane,step,needsDecision,
+    ...(step?{fieldCount:forms.get(step),status:entries.get(key)?.status||(marks.has(key)?'done':'open'),
+      flagged:!!entries.get(key)?.flagged,deferred:!!entries.get(key)?.deferred,revision:entries.get(key)?.version||0}:{}),
+    done:group==='步骤'?marks.has(key)||entries.get(key)?.status==='skip':group==='批次记录'&&guide.pos>=progress[key]
   })).sort((a,b)=>a.start-b.start);
   const last=guide?.log.at(-1);
   return {...row,items,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
@@ -116,11 +121,10 @@ function change(db,actor,body){
     if(body.docsVersion!==current(db,e.id,'guide'))return fail('实验记录已更新，请刷新后再试',409);
     guide.log.push({eventId:randomUUID(),recorded:wall(),who:actor.username,text,when:''});
     if(!write(db,e.id,'guide',guide,body.docsVersion))return fail('记录超出容量或已变更',409);
-  }else if(action==='mark'){
+  }else if(['mark','record','restoreRecord'].includes(action)){
     if(!writable(e)||body.draftVersion!==current(db,e.id,'draft'))return fail('流程已变更，请刷新',409);
-    if(typeof body.done!=='boolean'||!agenda(null,readDoc(db,'draft',e.id)).some(x=>x.key===body.key))return fail('任务不存在');
-    if(body.done)db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,body.key,now);
-    else db.prepare('DELETE FROM lab_task_marks WHERE experiment=? AND task=?').run(e.id,body.key);
+    const error=record(db,e,actor,body);
+    if(error)return error;
   }else if(action==='trash'||action==='restore'){
     if(action==='trash'&&hasTimers(db,e.id))return fail('请先结束该实验的计时器',409);
     db.prepare('UPDATE lab_experiments SET deleted=? WHERE id=?').run(action==='trash'?now:null,e.id);
@@ -128,6 +132,7 @@ function change(db,actor,body){
     const options={active:['paused','finished','archived'],paused:['active','finished','archived'],finished:['active','archived'],archived:['active']};
     if(!options[e.state].includes(action))return fail('不支持该状态变更');
     if(['finished','archived'].includes(action)&&hasTimers(db,e.id))return fail('请先结束该实验的计时器',409);
+    if(action==='active'&&['finished','archived'].includes(e.state)&&!clean(body.reason,500))return fail('请填写恢复实验的原因。');
     if(action==='paused'){
       db.prepare('INSERT INTO lab_held_timers SELECT id FROM lab_timers WHERE owner=? AND paused IS NULL AND ended IS NULL').run(e.id);
       db.prepare('UPDATE lab_timers SET paused=max(?,started+paused_total),version=version+1 WHERE owner=? AND paused IS NULL AND ended IS NULL').run(now,e.id);
@@ -136,10 +141,11 @@ function change(db,actor,body){
         WHERE owner=? AND ended IS NULL AND paused IS NOT NULL AND id IN (SELECT timer FROM lab_held_timers)`).run(now,e.id);
       db.prepare('DELETE FROM lab_held_timers WHERE timer IN (SELECT id FROM lab_timers WHERE owner=?)').run(e.id);
     }
+    lifecycle(db,e,actor,action,clean(body.reason,500));
     db.prepare('UPDATE lab_experiments SET state=? WHERE id=?').run(action,e.id);
   }
   db.prepare('UPDATE lab_experiments SET version=version+1,updated=? WHERE id=?').run(now,e.id);
-  if(action!=='mark'&&action!=='note')db.prepare('UPDATE lab_calendar SET revision=revision+1,updated=? WHERE owner=? AND token IS NOT NULL').run(now,actor.id);
+  if(action!=='note')db.prepare('UPDATE lab_calendar SET revision=revision+1,updated=? WHERE owner=? AND token IS NOT NULL').run(now,actor.id);
   return reply({ok:true,id:e.id});
 }
 
@@ -147,7 +153,8 @@ function hasTimers(db,id){
   return db.prepare('SELECT 1 FROM lab_timers WHERE owner=? AND ended IS NULL').get(id);
 }
 export async function experiments(req,db,actor){
-  if(req.method==='GET')return transaction(db,false,()=>overview(db,actor.id,req));
+  const q=new URL(req.url).searchParams;
+  if(req.method==='GET')return transaction(db,false,()=>q.has('records')?records(db,actor,q):overview(db,actor.id,req));
   if(!acceptsJson(req,'experiments'))return fail('无效的实验管理请求',403);
   const body=await req.json().catch(()=>null);
   return transaction(db,true,()=>change(db,actor,body));

@@ -1,7 +1,7 @@
 import { Schedule } from './schedule.mjs';
 /** Server-only renderer. Deployment defaults to generic titles. Never include notes or results. */
 export type FeedInput = {
-  experiments?: {id:string, name:string, guide:any, draft:any, timers:any[]}[];
+  experiments?: {id:string, name:string, entries?:Map<string,any>, guide:any, draft:any, timers:any[]}[];
   guide?: any;
   draft?: any;
   timers: any[];
@@ -119,10 +119,19 @@ function serialize(lines: string[]): string {
   return folded.join("\r\n") + "\r\n";
 }
 
-export function agenda(guide:any,draft:any,timers:any[]=[]):Item[]{
+export function agenda(guide:any,draft:any,timers:any[]=[],entries?:Map<string,any>):Item[]{
   const items:Item[]=[];
   if(guide)batch(guide,items);
   if(draft)workflow(draft,items);
+  if(entries)for(const i of items){
+    if(i.group!=='步骤')continue;
+    const row=entries.get(i.key);
+    if(row?.deferred){
+      i.end+=row.deferred-i.start;
+      i.start=row.deferred;
+    }
+    if(row&&row.status!=='open')i.alarms=[];
+  }
   if(timers)countdowns(timers,items);
   return items;
 }
@@ -134,7 +143,8 @@ export async function buildFeed(input: FeedInput): Promise<string> {
   const items:Item[] = [];
   if(input.experiments){
     for(const run of input.experiments){
-      for(const item of agenda(run.guide,run.draft,run.timers)){
+      for(const item of agenda(run.guide,run.draft,run.timers,run.entries)){
+        if(item.group==='步骤'&&run.entries?.get(item.key)?.status==='skip')continue;
         // Preserve the original UID of each legacy event.
         if(run.id)item.key=JSON.stringify([run.id,item.key]);
         if(input.showNames&&run.name&&item.title)item.title=run.name+' · '+item.title;

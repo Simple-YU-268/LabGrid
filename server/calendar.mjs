@@ -1,3 +1,4 @@
+import {states} from './execution.mjs';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { acceptsJson, reply } from './db.mjs';
 import { readDoc } from './workspace.mjs';
@@ -74,6 +75,7 @@ export function createCalendar(db,origin){
         timers:[],experiments:list(owner).filter(e=>e.state==='active'&&(!s.experiment||s.experiment===e.id)).map(e=>({
           id:e.id===owner?'':e.id,name:e.id===owner&&e.name==='初始实验'?'':e.name,
           timers:s.includeTimers?db.prepare('SELECT * FROM lab_timers WHERE owner=? AND duration>0 AND ended IS NULL AND paused IS NULL').all(e.id):[],
+          entries:s.includeDraft?states(db,e.id):undefined,
           guide:s.includeGuide?readDoc(db,'guide',e.id):null,draft:s.includeDraft?readDoc(db,'draft',e.id):null
         }))};
       cached={tag,promise:buildFeed(input)}

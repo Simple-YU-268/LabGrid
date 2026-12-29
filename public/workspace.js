@@ -226,7 +226,7 @@ function home(){
   <div class="between"><b>${names[k]}</b><div class="flex">${s.conflict?act('compare:'+k,'对比版本','btn primary'):s.version?act('history:'+k,'历史版本','action'):''}</div></div>
   <p class="ws-sub">${describe(k,s.value)}</p><div class="fine">${s.conflict?'等待选择':s.problem?safe(s.problem):s.dirty?'等待上传':s.version?'服务器版本 '+s.version:'暂无服务器版本'}</div>
   </div>`}).join('')}
-  <p class="ws-sub">使用同一工作区的设备自动同步。每类数据保留最近 12 个版本，样品和批次一起保存。</p>
+  <p class="ws-sub">使用同一工作区的设备自动同步。每类数据保留最近 12 个版本，样品和批次一起保存。JSON 副本不含执行记录、计时器与历史，完整备份请使用 SQLite。</p>
   <div class="between ws-footer">${act('backup','导出当前副本','action')}${readOnly?'':'<button type="button" class="action" data-lab="restore">导入原有数据</button>'}${act('close','完成','btn primary')}</div>`;
  for(const b of panel.querySelectorAll('.ws-close'))b.setAttribute('aria-label','关闭服务器同步');
 }
@@ -241,6 +241,24 @@ function download(data,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([plain(data)],{type:'application/json'}));
  a.download='发酵手记-'+name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
+// Bound both depth and output for large sample ledgers.
+function versionDiff(old,current){
+ const rows=[];
+ const names={title:'标题',name:'名称',nodes:'步骤',log:'日志',recordFields:'记录表单',details:'说明',len:'时长',offset:'偏移',samples:'样品',notes:'备注',pos:'进度',flow:'步骤关系',groups:'分组'};
+ const fmt=v=>safe(v===undefined?'（无）':JSON.stringify(v).slice(0,120));
+ function compare(a,b,path,depth){
+  if(a===b||rows.length>40)return;
+  if(depth<8&&a&&b&&typeof a==='object'&&typeof b==='object'){
+   for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
+    if(rows.length>40)break;
+    const label=Object.hasOwn(names,key)?names[key]:/^\d+$/.test(key)?'#'+(Number(key)+1):key;
+    compare(a[key],b[key],path+' / '+label,depth+1)
+   }
+  }else if(JSON.stringify(a)!==JSON.stringify(b))rows.push(`<p class="ws-sub"><b>${safe(path.slice(3))}</b><br>${fmt(a)} → ${fmt(b)}</p>`)
+ }
+ compare(old,current,'',0);
+ return `<div class="ws-doc"><b>此版本 → 当前内容</b>${rows.slice(0,40).join('')||' · 无差异'}${rows.length>40?'仅显示前 40 处，完整内容可下载。':''}</div>`
+}
 let past=null;
 async function history(k,n){
  shownHistory=k;past=null;
@@ -251,9 +269,9 @@ async function history(k,n){
   if(!n){
    panel.innerHTML=heading(names[k])+`<p class="ws-sub">最近的服务器版本 · 北京时间</p>`+r.history.map(x=>`<div class="ws-rev"><span>版本 ${x.version}</span><span class="ws-sub">${clock(x.updated)}</span>${act('version:'+k+':'+x.version,'查看','action')}</div>`).join('')+act('home','返回同步中心','action')
   }else{
-   past=r;
-   panel.innerHTML=heading(names[k])+`<h3 class="top">版本 ${r.version}　${clock(r.updated)}</h3><p class="ws-sub">${describe(k,r.value)}</p>${detail(k,r.value)}
-   <div class="between ws-footer">${act('history:'+k,'返回','action')}${act('oldcopy','下载 JSON')}${r.version<store[k].version?act('restore:'+k,'恢复此版本','btn primary'):''}</div>`
+   past={...r,head:store[k].version};
+   panel.innerHTML=heading(names[k])+`<h3 class="top">版本 ${r.version}　${clock(r.updated)}</h3><p class="ws-sub">${describe(k,r.value)}</p>${detail(k,r.value)}${versionDiff(r.value,store[k].value)}
+   <div class="between ws-footer">${act('history:'+k,'返回','action')}${act('oldcopy','下载 JSON')}${!readOnly&&r.version<store[k].version?act('restore:'+k,'恢复此版本','btn primary'):''}</div>`
   }
  }catch(e){panel.innerHTML=heading(names[k])+`<p class="ws-warning">${safe(e.message)}</p>`+act('home','返回')}
 }
@@ -266,6 +284,7 @@ async function resolve(k,which){
  const s=store[k],c=s.conflict;
  if(busyRecover||working||sessionChanged){home();return}
  if(which==='old'&&past&&past.key===k&&!s.dirty){
+   if(readOnly||s.version!==past.head)return history(k);
    const v=copy(past.value);
    if(k==='draft')v.revision=Math.max(s.value.revision,v.revision)+1;
    mark(k,v)
@@ -300,7 +319,7 @@ panel.addEventListener('close',()=>{shownHistory='';past=null;if(delayed)plan(20
 async function boot(opts){
  hooks=opts;
  const bar=document.createElement('div');bar.id='run-bar';bar.className='wrap';
- bar.innerHTML='<a href="/">‹ 工作台</a><strong></strong><small></small>';
+ bar.innerHTML=`<a href="/">‹ 工作台</a><strong></strong><small></small><a href="/?run=${encodeURIComponent(experimentId)}#execute">执行 ›</a>`;
  document.querySelector('main').before(bar);
  try{
    const [data,database]=await Promise.all([call(),openQueue()]);db=database;scope=data.scope;
@@ -355,6 +374,7 @@ async function boot(opts){
    const alert=document.createElement('button');alert.id='ws-alert';alert.type='button';alert.hidden=true;alert.dataset.ws='open';by('head').after(alert);
    try{channel=new BroadcastChannel('lab-workspace-v1');channel.onmessage=e=>{if(e.data.scope===scope&&!document.hidden)plan(170,true)}}catch{}
    status();sync(true);
+   if(new URLSearchParams(location.search).has('versions')){home();panel.showModal()}
    setInterval(()=>{if(!document.hidden&&!working&&!shownHistory)sync(true)},8500);
    for(const event of ['focus','online','pageshow'])window.addEventListener(event,()=>plan(100,true));
    window.addEventListener('offline',()=>{offline='网络未连接';status()});

@@ -84,7 +84,8 @@ test('same labels in parallel, pause respects manual pauses, state and recycling
   await action(a,'restore');
   assert.equal((await get(a)).state,'archived');
   assert.deepEqual(await f.api(a,'workspace'),data);
-  await action(a,'active');
+  await action(a,'active',{},400);
+  await action(a,'active',{reason:'继续记录'});
   assert.equal((await f.api(a,'timers')).recent.length,2);
   assert.equal((await all()).length,1);
 });

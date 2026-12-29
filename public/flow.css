@@ -61,3 +61,6 @@
  .flow-form .chip{min-height:40px;font-size:.85rem}
 }
 @media print{.flow-stage{max-height:none;overflow:visible}.flow-head,.flow-foot{display:none}}
+.field-row{padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+.field-row>span{overflow-wrap:anywhere}.field-row small{display:block;color:var(--muted)}
+.field-row .flex{flex:none}
