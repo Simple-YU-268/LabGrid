@@ -177,7 +177,7 @@ const dataChart=(()=>{
    <button type="button" data-chart-close class="btn">${icon('M6 6l12 12M6 18L18 6')}关闭</button></div>`;
   // Keep the existing SVG, cursor and delegated handlers together. A route
   // change can remove the whole workbench before the close event is fired.
-  viewer.addEventListener('close',()=>{
+  function restore(){
    if(!viewer.isConnected)return;
    viewer.replaceWith(plot);
    scroll.scrollLeft=offset;
@@ -185,7 +185,14 @@ const dataChart=(()=>{
    if(selected!==current)reveal(selected);
    opener.focus({preventScroll:true});
    window.scrollTo(position)
-  },{once:true});
+  }
+  // Native close (including Esc) is queued for a later frame. Return the
+  // plot immediately on button activation so it can be reopened right away.
+  viewer.addEventListener('close',restore,{once:true});
+  viewer.querySelector('[data-chart-close]').addEventListener('click',()=>{
+   viewer.close();
+   restore()
+  });
   plot.before(viewer);
   viewer.append(plot);
   viewer.showModal();
@@ -200,8 +207,7 @@ const dataChart=(()=>{
     if(indices)button.dispatchEvent(new CustomEvent('chart-source',{bubbles:true,detail:indices.split(',').map(Number)}));
     return
    }
-   if(button.matches('[data-chart-expand]'))return expand(button);
-   if(button.matches('[data-chart-close]'))return button.closest('dialog').close()
+   if(button.matches('[data-chart-expand]'))return expand(button)
   }
   const step=button?.dataset.pointStep;
   const svg=step?button.closest('.dc-plot').querySelector('svg.dc-chart'):e.target.closest?.('svg.dc-chart');

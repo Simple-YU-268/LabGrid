@@ -499,16 +499,21 @@ export async function exercise(w,layout=false){
  check($('.dc-current').dataset.point==='4','last visible point');
  chartKey('Home');
  check($('.dc-current').dataset.point==='1','first visible point');
+ const originalChart=$('svg.dc-chart');
  click('[data-chart-expand]');
- check($('dialog.dc-viewer[open] .dc-chart'),'expanded chart');
+ const firstViewer=$('dialog.dc-viewer[open]');
+ check(firstViewer?.querySelector('.dc-chart')===originalChart,'expanded chart');
  click('[data-point-step="1"]');
  check($('.dc-current').dataset.point==='2','next data point');
- // The browser queues the dialog close event for a later rendering frame.
- const closed=new Promise(resolve=>$('dialog.dc-viewer').addEventListener('close',resolve,{once:true}));
  click('[data-chart-close]');
- await closed;
- check(!$('dialog.dc-viewer'),'remove closed chart viewer');
+ check(!$('dialog.dc-viewer')&&$('svg.dc-chart')===originalChart,'return original chart immediately');
  check(doc.activeElement===$('[data-chart-expand]')&&$('.dc-current').dataset.point==='2','restore plot cursor and focus');
+ click('[data-chart-expand]');
+ // A delayed close from the previous viewer must leave the new one alone.
+ firstViewer.dispatchEvent(new w.Event('close'));
+ check($('dialog.dc-viewer[open] .dc-chart')===originalChart&&doc.activeElement===originalChart,'reopen chart without losing focus');
+ click('[data-chart-close]');
+ check($('.dc-current').dataset.point==='2'&&doc.activeElement===$('[data-chart-expand]'),'preserve point and focus on second close');
  click('[data-group-batch]');
  input('#dc-group-search','b');
  check(all('[data-group-item]').length===1,'search group');
