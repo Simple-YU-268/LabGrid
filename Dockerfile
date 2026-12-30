@@ -1,11 +1,11 @@
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS editor
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS editor
 WORKDIR /build/office
 COPY office/package*.json ./
 RUN npm ci --no-fund --no-audit --ignore-scripts
 COPY office/ ./
 RUN npm run build
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 WORKDIR /app
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY LICENSE ./LICENSE
