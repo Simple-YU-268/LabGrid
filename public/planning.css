@@ -1,0 +1,15 @@
+#plan-picker{min-width:0}
+#plan-open{min-height:44px;padding-inline:0}
+#plan-content{border-top:1px solid var(--line);padding-top:12px}
+#plan-content .plan-inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+#plan-content label:last-child{grid-column:1/-1}
+#plan-content input,#plan-content label{min-width:0;max-width:100%;width:100%}
+#plan-message{margin:10px 0;font-size:.89rem;color:var(--muted)}
+#plan-options{display:grid;gap:7px}
+#plan-options button{background:var(--surface);padding:10px 13px;text-align:left;border:1px solid var(--line);border-radius:13px;min-height:48px;color:var(--ink);overflow-wrap:anywhere}
+#plan-options button[aria-pressed=true]{background:var(--primary-bg);border-color:var(--primary);color:var(--primary)}
+#plan-options small,#plan-detail span{display:block;font-size:.85rem;color:var(--muted)}
+#plan-detail details{padding-inline:0}
+#plan-detail ol{list-style:none;padding:0;margin:0;max-height:36dvh;overflow:auto}
+#plan-detail li{border-top:1px solid var(--line);padding-block:8px;overflow-wrap:anywhere}
+#plan-detail small{color:var(--warning);margin-right:10px}

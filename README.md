@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.10.0 创建前排期
+
+新建、套用流程或「再做一次」时，展开「排期预览与倒排」。填入最晚完成时间即可倒排，选择一项建议后再创建。[排期示例](docs/wiki/Workflows.md)
+
 ## 5.9.2 延期与冲突预览
 
 点待办时间或「执行 → 延期」，选择仅本轮、顺延后续或避开冲突。先看时间和提醒变化，再确认。固定预约和已处理记录保持原样。日历分日显示跨夜任务，切换项目仍会提示与其他实验的冲突。[排期说明](docs/wiki/Calendar-and-Reminders.md)
@@ -175,7 +179,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.9.2-amd64.tar
+docker load -i fermentation-notes-5.10.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

@@ -1,6 +1,7 @@
 import {shift,reversible} from './reschedule.mjs';
 import {states,record,records,lifecycle,sampleRosters} from './execution.mjs';
 import {Schedule} from './schedule.mjs';
+import '../public/planner.js';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {acceptsJson, reply, transaction} from './db.mjs';
 import {readDoc, insertRevision, valid, maxBytes} from './workspace.mjs';
@@ -78,7 +79,7 @@ function write(db,id,key,value,version=0){
 // Quick creation takes definitions only. The server owns the identity, title,
 // revision and start time. The shared scheduler validates fields and dependencies.
 const only=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
-const createKeys=['action','name','project','tag','assignee','color','plan','customOnly'];
+const createKeys=['action','name','project','tag','assignee','color','plan','customOnly','deadline'];
 const nodeKeys=['key','kind','name','details','mode','base','offset','fixed','len','count','gap','alerts','alertOverride','recordFields','flow'];
 function quickDraft(workflow,title){
   if(!only(workflow,['nodes','defaultAlerts'])||!Array.isArray(workflow.nodes)||workflow.nodes.length>80)return null;
@@ -92,7 +93,9 @@ function quickDraft(workflow,title){
   return {title,nodes,defaultAlerts};
 }
 
-function create(db,actor,body){
+// Keep all source resolution and validation identical for preview and commit.
+// A preview never allocates workspace rows, copies charts or persists rosters.
+function prepareRun(db,actor,body){
   const meta=details(body);
   if(!meta)return fail('请核对实验名、项目名和颜色。');
   const id=randomUUID(),plan=body.plan??wall();
@@ -155,12 +158,49 @@ function create(db,actor,body){
     try{Schedule.calc(draft,{conflicts:false})}catch(e){return fail(e.message)}
     Schedule.resetDecisions(draft,body.again);
   }
+  return {id,meta,guide,draft}
+}
+
+function planRun(db,actor,{preferences={from:'08:00',to:'18:00'},...body}){
+  if(!only(preferences,['from','to','deadline']))return fail('请检查工作时段和截止时间。');
+  if(body.name===undefined||typeof body.name==='string'&&!body.name.trim())body.name='排期预览';
+  const prepared=prepareRun(db,actor,body);
+  if(prepared instanceof Response)return prepared;
+  const {draft,guide}=prepared;
+  const items=[];
+  // Include every active project for the current account, regardless of the
+  // current calendar filter. Pass no notes, forms, readings or credentials.
+  const active=db.prepare(`SELECT * FROM lab_experiments WHERE account=?
+    AND state='active' AND deleted IS NULL ORDER BY id`).all(actor.id);
+  for(const row of active){
+    for(const item of summary(db,row).items)items.push({...item,runId:row.id,runName:row.name})
+  }
+  try{
+    return reply(globalThis.LabPlanner.suggest({draft,guide,shiftFixed:!!body.shiftFixed,items,preferences,now:Date.now()}))
+  }catch(err){return fail(err.message)}
+}
+
+function create(db,actor,body){
+  const prepared=prepareRun(db,actor,body);
+  if(prepared instanceof Response)return prepared;
+  const {id,meta,guide,draft}=prepared;
+  let notice;
+  // A suggestion is not proof that the final form still fits its deadline.
+  // Recalculate all enabled occurrences and guide milestones before writing.
+  if(body.deadline!==undefined){
+    if(!Schedule.fixed(body.deadline))return fail('请核对最晚完成时间。');
+    const deadline=Date.parse(body.deadline+':00+08:00');
+    const items=agenda(guide,draft);
+    const end=items.length?Math.max(...items.map(i=>i.end)):Date.parse(guide.plan+':00+08:00');
+    if(end>deadline)return fail('当前排期超过最晚完成时间，请调整起点或截止时间。');
+    if(items.some(i=>i.needsDecision))notice='仅核对已生效的步骤，分支判定后请重新核对截止时间。'
+  }
   db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));
   db.prepare('INSERT INTO lab_experiments(id,account,name,project,color,tag,assignee) VALUES(?,?,?,?,?,?,?)')
     .run(id,actor.id,meta.name,meta.project,meta.color,meta.tag,meta.assignee);
   if(!write(db,id,'guide',guide)||draft&&!write(db,id,'draft',draft))throw Error('creation failed');
   if(body.again)copyRunCharts(db,actor.id,body.source,id);
-  return reply({ok:true,id});
+  return reply({ok:true,id,notice});
 }
 
 export function change(db,actor,body,captured){
@@ -226,5 +266,6 @@ export async function experiments(req,db,actor){
   if(req.method==='GET')return transaction(db,false,()=>q.has('records')?records(db,actor,q):overview(db,actor.id,req));
   if(!acceptsJson(req,'experiments'))return fail('无效的实验管理请求',403);
   const body=await req.json().catch(()=>null);
+  if(body?.action==='plan')return transaction(db,false,()=>planRun(db,actor,body));
   return transaction(db,true,()=>change(db,actor,body));
 }

@@ -1,13 +1,13 @@
-# 发酵手记 · 部署与迁移手册 5.9.2
+# 发酵手记 · 部署与迁移手册 5.10.0
 
 一套网页供电脑、手机和 iPad 使用。每个账号有独立工作区。登录同一账号的设备共享流程、模板、日志、台账、试运行、数据集、图表和计时器。随包提供前后端源码、依赖锁文件、部署配置和测试。包内只有界面模板与演示内容，没有现有工作区数据、密码、订阅令牌或设备信息。
 
-## 升级到 5.9.2
+## 升级到 5.10.0
 
 沿用原项目目录、Compose 项目名、代理配置、`.env` 和 `labdata` 卷。升级前完成离线同步并将[完整备份](#在线备份)保存到卷外。使用预构建镜像时，在原目录运行下列命令。原来指定过 `-p` 时请沿用原项目名。
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/fermentation-notes:v5.9.2
+export LAB_IMAGE=ghcr.io/simple-yu-268/fermentation-notes:v5.10.0
 docker pull "$LAB_IMAGE"
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build --wait app
 ```

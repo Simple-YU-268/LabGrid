@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {fixture} from './lab-fixture.mjs';
+
+// A future Beijing workday keeps "now" checks independent of the host zone.
+const date=n=>new Date(Date.now()+n*86400000+28800000).toISOString().slice(0,10);
+const plan=date(4)+'T09:00',newPlan=date(5)+'T09:00';
+const step={key:'a',name:'核对编号',kind:1,mode:'relative',base:'',offset:0,fixed:plan,count:1,len:20,gap:60,details:''};
+const quick={plan,customOnly:true,workflow:{nodes:[step,{...step,key:'b',name:'登记',mode:'after',base:'a',len:15}]}};
+const wall=t=>new Date(t+28800000).toISOString().slice(0,16);
+const save=(key,value,version=0)=>({key,value,version,mutation:randomUUID()});
+
+async function setup(t){
+ const f=fixture(t),u=await f.login();
+ const preview=async(body,status,user=u)=>{
+  const count=()=>f.lab.db.prepare('SELECT total_changes() AS n').get().n;
+  const before=count();
+  const r=await f.api(user,'experiments',{action:'plan',...body},status);
+  assert.equal(count(),before,'preview wrote to SQLite');
+  return r
+ };
+ const create=async(body,user=u)=>f.api(user,'experiments',{action:'create',name:'核对',...body});
+ const runs=async()=> (await f.api(u,'experiments')).runs;
+ return {f,u,preview,create,runs}
+}
+
+test('preview is read-only and selecting a suggested T0 creates the same actual workflow',async t=>{
+ const {preview,create,runs}=await setup(t);
+ const result=await preview({...quick,name:'',preferences:{from:'08:00',to:'18:00',deadline:date(4)+'T16:00'}});
+ assert.equal(result.current.start,plan);
+ assert.equal(result.current.end,date(4)+'T09:35');
+ assert.ok(result.candidates.length>0&&result.candidates.length<=3);
+ const suggested=result.candidates[0];
+ assert.ok(suggested.end<=date(4)+'T16:00');
+ assert.equal((await runs()).length,1);
+ const {id}=await create({...quick,plan:suggested.start});
+ const x=(await runs()).find(a=>a.id===id);
+ assert.deepEqual(x.items.map(i=>[i.title,wall(i.start),wall(i.end)]),
+   suggested.events.map(i=>[i.title,i.start,i.end]));
+ const guide=await preview({plan});
+ assert.ok(guide.current.events.length>2);
+ assert.ok(guide.current.end>plan)
+});
+
+test('a template or rerun preview resets branch decisions and respects fixed-time shifting and source versions',async t=>{
+ const {f,u,preview,create}=await setup(t);
+ const {id}=await create({plan,customOnly:true,workflow:{nodes:[
+  {...step,flow:{condition:{label:'Q',op:'manual',value:null}}},
+  {...step,key:'yes',name:'复核',mode:'after',base:'a',flow:{path:'yes'}},
+  {...step,key:'fixed',name:'会议',mode:'fixed',fixed:date(4)+'T12:00'}
+ ]}});
+ const workspace=(body)=>f.api({...u,run:id},'workspace',body);
+ const {docs:{draft}}=await workspace();
+ draft.nodes[0].flow.condition.value='yes';
+ await workspace(save('draft',draft,1));
+ await workspace(save('templates',[draft]));
+ const original=await workspace();
+ const again={again:true,source:id,sourceVersion:2,sourceGuideVersion:1,plan:newPlan,shiftFixed:true};
+ const copy=await preview(again);
+ assert.equal(copy.current.events.length,2);
+ assert.equal(copy.pending,1);
+ assert.equal(copy.current.events.find(e=>e.title==='会议').start,date(5)+'T12:00');
+ const template={source:id,template:0,customOnly:true,sourceVersion:1,plan:newPlan,shiftFixed:false};
+ const fixed=await preview(template);
+ assert.equal(fixed.current.events.find(e=>e.title==='会议').start,date(4)+'T12:00');
+ await preview({...again,sourceVersion:1},409);
+ await preview({...again,sourceGuideVersion:0},409);
+ await preview({...template,sourceVersion:0},409);
+ await preview({...template,template:1},400);
+ assert.deepEqual(await workspace(),original)
+});
+
+test('preview checks conflicts only inside the active account and respects existing access rules',async t=>{
+ const {f,u,preview,create,runs}=await setup(t);
+ const {generated}=await f.api(u,'accounts',{action:'create',username:'guest'});
+ const guest=await f.login('guest',generated);
+ const {id:other}=await create({...quick,name:'PRIVATE OTHER RUN'},guest);
+ await preview({plan,source:other},404);
+ const before=await preview(quick);
+ assert.equal(before.current.conflicts,0);
+ assert.doesNotMatch(JSON.stringify(before),/PRIVATE OTHER RUN/);
+ const {id}=await create({...quick,project:'另一项目'});
+ await preview({plan,source:id},404,guest);
+ assert.ok((await preview(quick)).current.conflicts>0);
+ const active=(await runs()).find(r=>r.id===id);
+ await f.api(u,'experiments',{action:'paused',id,version:active.version});
+ assert.equal((await preview(quick)).current.conflicts,0);
+ await preview({...quick,preferences:{from:'25:00',to:'07:00'}},400);
+ await preview({...quick,preferences:{from:'08:00',to:'18:00',deadline:'not-a-date'}},400);
+ await preview({...quick,preferences:[]},400);
+ await preview({...quick,workflow:{nodes:[{...step,len:-1}]}},400);
+ await preview({...quick,plan:'invalid'},400);
+ await preview({...quick,workflow:{nodes:[step,step]}},400)
+});
+
+test('creation recomputes every enabled occurrence and guide end against the optional deadline before writing',async t=>{
+ const {f,u,create,runs}=await setup(t);
+ const before=await runs();
+ const reject=(body)=>f.api(u,'experiments',{action:'create',name:'核对',...body},400);
+ await reject({...quick,deadline:'invalid'});
+ await reject({...quick,deadline:date(4)+'T09:34'});
+ await reject({...quick,workflow:{nodes:[{...step,count:3,gap:60}]},deadline:date(4)+'T11:19'});
+ await reject({...quick,workflow:{nodes:[{...step,mode:'fixed',fixed:newPlan}]},deadline:date(4)+'T23:59'});
+ await reject({plan,deadline:date(10)+'T08:59'});
+ assert.deepEqual(await runs(),before);
+ assert.ok((await create({...quick,deadline:date(4)+'T09:35'})).id);
+ assert.ok((await create({plan,deadline:date(10)+'T09:00'})).id);
+ const branch={...quick,workflow:{nodes:[{...step,flow:{condition:{label:'Q',op:'manual',value:'yes'}}},
+  {...step,key:'b',base:'a',mode:'after',flow:{path:'yes'}}]}};
+ const checked=await create({...branch,deadline:date(4)+'T09:20'});
+ assert.match(checked.notice,/分支判定/);
+ assert.ok(checked.id)
+});

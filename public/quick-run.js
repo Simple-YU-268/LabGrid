@@ -167,6 +167,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
        <label class="field">开始时间 · 北京时间<input type="datetime-local" name="plan" required value="${wall(now())}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>
        <label class="field">统一提醒<select id="qr-remind">${alerts()}</select></label>
       </div>
+      <div id="plan-picker"></div>
      </details>
      <details class="run-extras" name="qr-settings">
       <summary>${icon('more')}<b>更多设置</b><span>项目、负责人、标签、颜色</span></summary>
@@ -194,7 +195,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   }
   form.noValidate=true;
   list.append(step());
-  function preview(){
+  const updatePlan=planPicker({form,plan,compose,refresh:preview});
+  function preview(keepChoice=false){
+   if(keepChoice!==true)updatePlan();
    const all=rows(),used=steps();
    const date=plan.value.replace('T',' ');
    const when=date.startsWith(wall(now()).slice(0,4))?date.slice(5):date;
@@ -374,8 +377,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    if(manual.hidden)plan.closest('details').open=true;
    (manual.hidden?plan:prop(list.firstElementChild,'name')).focus()
   });
-  async function submit(data){
-   const invalid=Array.from(form.querySelectorAll('input,select')).find(el=>!(manual.hidden&&manual.contains(el))&&!el.checkValidity());
+  function compose(data,previewOnly=false){
+   const invalid=Array.from(form.querySelectorAll('input,select')).find(el=>!(manual.hidden&&manual.contains(el))&&!el.closest('#plan-picker')&&!(previewOnly&&el===heading)&&!el.checkValidity());
    if(invalid)return fail('请检查标记的必填项、时间或数字范围。',invalid);
    if(!data.name.trim())return fail('请填写实验名称。',heading);
    if(!data.project.trim())return fail('请填写所属项目。',$('[name=project]'));
@@ -395,6 +398,16 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     }
     try{S.calc({title:'预览',id:'preview',revision:1,t0:data.plan,nodes,defaultAlerts:defaults})}catch(e){return fail(e.message)}
     body.workflow={nodes,defaultAlerts:defaults};body.customOnly=!guide.checked
+   }
+   return body
+  }
+  async function submit(data){
+   const body=compose(data);
+   if(!body)return;
+   const deadline=$('#plan-end');
+   if(!$('#plan-content').hidden&&deadline.value){
+    if(!deadline.checkValidity())return fail('请检查最晚完成时间。',deadline);
+    body.deadline=deadline.value
    }
    const count=original?.stepCount??template?.info?.stepCount??body.workflow?.nodes.length;
    const customOnly=original?.customOnly??body.customOnly;
