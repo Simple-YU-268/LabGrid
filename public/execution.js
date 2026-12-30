@@ -54,6 +54,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <aside class="stack"><section class="panel dash-box" id="dash-clocks">${clocks(selected)}</section>
    <section class="panel dash-box">${head('实验入口',guides.length?btn('note','快速日志','plus','action',selected?`data-id="${selected}"`:''):'')}
     ${runs.map(x=>`<div class="exec-links"><b>${safe(x.name)}</b>
+     ${x.timing?.timed?`<p class="sub">已记 ${x.timing.timed} 轮 · 用时 ${x.timing.actualMinutes} 分钟 · ${x.timing.delayed} 轮晚于原计划开始</p>`:''}
      <div class="row"><a href="/editor.html?experiment=${x.id}">编辑流程</a><a href="/?run=${x.id}#data">数据与图表</a>
      ${btn('copy','再做一次','','action',`data-id="${x.id}"`)}${undo(x)}
      <a href="${link(x)}">批次引导</a><a href="/archive.html?experiment=${x.id}#files">附件</a><a href="/archive.html?experiment=${x.id}#report">报告</a>${btn('records','历史版本','','action',`data-id="${x.id}"`)}</div></div>`).join('')}</section>
@@ -98,16 +99,34 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <label class="field">现场备注<textarea data-formula name="note" maxlength="2000" rows="2">${safe(prior?.note)}</textarea></label>
    <label class="flex"><input type="checkbox" name="flagged" ${i.flagged?'checked':''}>标记异常</label>
    <label class="field">任务处理<select name="status">${options([['done','完成'],['open',inlineDelay?'待完成 · 暂存或延期':'待完成 · 暂存'],['skip','跳过']],i.done?i.status:'done')}</select></label>
+   <details id="actual-time">
+    <summary>实际起止 <span class="sub">${prior?.actualStart?safe(prior.actualStart.slice(5).replace('T',' '))+' 起':'选填'}</span></summary>
+    <div class="dash-pair">
+     <label class="field">实际开始<input type="datetime-local" name="actualStart" value="${safe(prior?.actualStart)}"></label>
+     <label class="field">实际结束<input type="datetime-local" name="actualEnd" value="${safe(prior?.actualEnd)}"></label>
+    </div>
+    <small class="sub">北京时间 · 原计划 ${stamp(i.planned??planned)}${i.effective&&i.effective!==(i.planned??planned)?' · 调整后 '+stamp(i.effective):''}。两项都留空时不统计耗时。</small>
+   </details>
    <label class="field" id="delay-wrap">本轮延期至<input type="datetime-local" name="delay" value="${i.deferred?when(i.start):''}"><small>原定 ${stamp(planned)}，留空恢复原计划。后续步骤不移动。</small></label>
    <label class="field" id="reason-wrap">跳过或更正原因<textarea name="reason" maxlength="500"></textarea></label>
    ${i.revision?btn('taskHistory','查看已保存版本 ('+i.revision+')','book','action',ref(x,i)):''}`,data=>{
     const answers=readAnswers(fields,data);if(!answers)return;
+    if(data.status==='done'&&(data.actualStart||data.actualEnd)&&
+      (!data.actualStart||!data.actualEnd||data.actualStart>=data.actualEnd)){
+     $('actual-time').open=true;
+     $('run-error').textContent='请同时填写实际起止时间，结束时间须晚于开始。';
+     form.elements[data.actualStart?'actualEnd':'actualStart'].focus();return
+    }
     return mutate({id:x.id,action:'record',key:i.key,base:i.revision,version:x.version,draftVersion:x.draftVersion,
       values:answers,status:data.status,flagged:!!data.flagged,note:data.note,reason:data.reason,
+      ...(data.status==='done'&&(data.actualStart||data.actualEnd||prior?.actualStart)?
+       {actualStart:data.actualStart,actualEnd:data.actualEnd}:{}),
       ...(data.status==='open'&&inlineDelay?{defer:data.delay||null}:{})},'已保存执行记录');
    },'保存记录');
   const form=dialog.querySelector('form'),status=form.elements.status;
   function update(){
+   $('actual-time').hidden=status.value!=='done';
+   form.elements.actualStart.disabled=form.elements.actualEnd.disabled=status.value!=='done';
    $('delay-wrap').hidden=!inlineDelay||status.value!=='open';
    $('reason-wrap').hidden=!(i.done||status.value==='skip');
    form.elements.reason.required=!$('reason-wrap').hidden;
@@ -125,7 +144,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
     Array.isArray(v)?v.join('、'):v===true?'已勾选':v===false?'未勾选':v;
    return `<div>${safe(f.label)}　${safe(formatted||'—')} ${safe(f.unit)}</div>`
   });
-  return `<div class="exec-values">${lines.join('')}${r.note?'<p>备注　'+safe(r.note)+'</p>':''}${r.reason?'<p>原因　'+safe(r.reason)+'</p>':''}${r.deferred?'延期至 '+stamp(r.deferred):''}</div>`
+  return `<div class="exec-values">${lines.join('')}${r.actualStart?'<p>实际　'+safe(r.actualStart.replace('T',' '))+' – '+safe(r.actualEnd.replace('T',' '))+'</p>':''}${r.note?'<p>备注　'+safe(r.note)+'</p>':''}${r.reason?'<p>原因　'+safe(r.reason)+'</p>':''}${r.deferred?'延期至 '+stamp(r.deferred):''}</div>`
  }
  function history(x,key,data){
   const i=x.items.find(i=>i.key===key);
@@ -136,6 +155,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    if(r.status!==current.status)changes.push('完成状态');
    if(r.note!==current.note)changes.push('备注');
    if(r.flagged!==current.flagged)changes.push('异常标记');
+   if(r.actualStart!==current.actualStart||r.actualEnd!==current.actualEnd)changes.push('实际起止');
    if(r.deferred!==current.deferred)changes.push('延期');
    for(const [id,name] of new Map([...r.fields,...current.fields].map(f=>[f.id,f.label]))){
     if(JSON.stringify(r.values[id])!==JSON.stringify(current.values[id]))changes.push(name)

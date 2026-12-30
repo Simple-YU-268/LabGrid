@@ -35,10 +35,14 @@ export function reversible(db,id,draftVersion,items){
       SELECT max(version) FROM lab_schedule_changes WHERE experiment=?)`).all(id,draftVersion,id);
   if(!rows.length)return [];
   const open=new Map(items.filter(i=>i.step&&!i.done).map(i=>[i.key,i]));
-  return rows.filter(r=>{
+  const eligible=rows.filter(r=>{
     const i=open.get(r.task);
     return i&&i.revision===r.execution_version&&i.start===r.effective
-  })
+  });
+  // A partial inverse could move a parent away from a strict successor.
+  // Keep the whole batch if either side has since been recorded or changed.
+  if(eligible.length!==rows.length&&items.some(i=>i.timing==='strict'))return [];
+  return eligible
 }
 
 function store(db,e,actor,body,rows){

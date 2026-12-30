@@ -25,7 +25,7 @@ globalThis.LabPlanner=(()=>{
     let fixedAt=-Infinity,offset=n.offset;
     if(n.mode==='fixed'){
      const date=S.minute(n.fixed);
-     if(shiftFixed)offset=date-selected;
+     if(shiftFixed===true||Array.isArray(shiftFixed)&&shiftFixed.includes(n.key))offset=date-selected;
      else{fixedAt=date;offset=-Infinity}
     }else if(parents.length){
      const delay=p=>n.mode==='parallel'?0:p.duration;
@@ -134,6 +134,25 @@ globalThis.LabPlanner=(()=>{
    ...r,index,resource:s.equipment,busy:calendars.get(s.equipment)||[],
    offset:r.offset+s.start/minute,fixedAt:r.fixedAt+s.start/minute,len:(s.end-s.start)/minute
   })));
+  // Adjacent or overlapping attendance spans form one visit. Each start is
+  // max(fixedAt, T0 + offset), so merge two sorted lists without re-sorting
+  // hundreds of tasks at every candidate minute.
+  const people=segments.filter(s=>!s.resource);
+  const anchored=people.filter(r=>Number.isFinite(r.fixedAt)).sort((a,b)=>a.fixedAt-b.fixedAt);
+  const moving=people.filter(r=>Number.isFinite(r.offset)).sort((a,b)=>a.offset-b.offset);
+  function visits(t){
+   let a=0,m=0,end=-Infinity,count=0;
+   while(a<anchored.length||m<moving.length){
+    const x=anchored[a],y=moving[m];
+    if(x&&x.fixedAt<t+x.offset){a++;continue}
+    if(y&&y.fixedAt>=t+y.offset){m++;continue}
+    const r=!y||x&&x.fixedAt<=t+y.offset?anchored[a++]:moving[m++];
+    const start=at(r,t);
+    if(start>end)count++;
+    end=Math.max(end,start+r.len)
+   }
+   return count
+  }
   const night=(row,t)=>!row.resource&&(t-open+day)%day+row.len>span;
   function render(t,label){
    let end=-Infinity;
@@ -157,7 +176,7 @@ globalThis.LabPlanner=(()=>{
     }
    }
    events.sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
-   return {label,start:S.time(t),end:S.time(events.length?end:t),events,
+   return {label,start:S.time(t),visits:visits(t),end:S.time(events.length?end:t),events,
     night:events.filter(e=>e.night).length,conflicts:events.filter(e=>e.conflict).length}
   }
   const current=render(selected,'当前安排'),candidates=[];
@@ -194,12 +213,15 @@ globalThis.LabPlanner=(()=>{
     if(counted[k]!==r.index+1&&night(r,a)){offHours[k]++;counted[k]=r.index+1}
    }
   }
+  const trips=new Uint16Array(n);
+  const constantVisits=(!anchored.length||!moving.length)?visits(lo):null;
   let first=-1,daytime=-1,buffer=-1;
   for(let i=0;i<n;i++){
    const k=deadline?n-1-i:i;
    if(blocked[k])continue;
    if(first<0)first=k;
-   if(daytime<0||offHours[k]<offHours[daytime]||offHours[k]===offHours[daytime]&&nearby[k]<nearby[daytime])daytime=k;
+   trips[k]=constantVisits??visits(lo+k);
+   if(daytime<0||offHours[k]<offHours[daytime]||offHours[k]===offHours[daytime]&&trips[k]<trips[daytime])daytime=k;
    if(buffer<0||nearby[k]<nearby[buffer]||nearby[k]===nearby[buffer]&&offHours[k]<offHours[buffer])buffer=k
   }
   if(first<0){
@@ -209,6 +231,7 @@ globalThis.LabPlanner=(()=>{
   }
   candidates.push(render(lo+first,deadline?'最晚可行':'最早可行'));
   if(offHours[daytime]<offHours[first])candidates.push(render(lo+daytime,'减少夜间操作'));
+  else if(trips[daytime]<trips[first])candidates.push(render(lo+daytime,'减少到场'));
   if(nearby[buffer]<nearby[first]&&(candidates.length===1||nearby[buffer]<nearby[daytime]))
    candidates.push(render(lo+buffer,'预留缓冲'));
   return finish(deadline&&S.minute(current.end)>latest?'当前安排超过截止时间，可改用下方建议。':'')

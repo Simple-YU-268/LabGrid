@@ -131,7 +131,7 @@ test('run again copies layout, fields and time rules but leaves all progress on 
   const {docs:{draft,guide}}=await workspace(id);
   assert.equal(draft.nodes[0].flow.condition.value,null);
   await workspace(id,save('templates',[draft],0));
-  assert.deepEqual((await run(id)).libraryInfo,[{stepCount:3,fixedCount:1,fieldCount:1,t0:plan}]);
+  assert.deepEqual((await run(id)).libraryInfo,[{stepCount:3,fixedCount:1,appointments:[{key:'fixed',name:'fixed',fixed:'2027-03-21T14:30'}],fieldCount:1,t0:plan}]);
   const groups=['left','right'];
   await workspace(id,save('guide',{...guide,groups,n:2,rep:3,pos:0,
     samples:{'24-A1':{status:'taken'}},log:[{who:'owner',recorded:plan,text:'private'}]}));

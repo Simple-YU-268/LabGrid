@@ -30,7 +30,7 @@ function planPicker({form,plan,compose,refresh}){
   const c=choices[index];if(!c)return;
   box.innerHTML=choices.map((v,i)=>`<button type="button" data-candidate="${i}" aria-pressed="${i===index}">
    <span><b>${safe(i?v.label:'原选时间')}</b>　${safe(range(v.start,v.end))}</span>
-   <small>${safe(stats(v))}</small></button>`).join('');
+   <small>${safe(stats(v))} · ${v.visits?'到场 '+v.visits+' 次':'无需到场'}</small></button>`).join('');
   const events=c.events||[];
   detail.innerHTML=`<details><summary>查看 ${events.length} 项安排</summary><ol>${events.map(e=>`<li>
     <strong>${safe(e.title)}</strong><span>${safe(range(e.start,e.end))}</span>

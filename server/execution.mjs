@@ -1,4 +1,5 @@
 import {effectiveDelay,overlayShifts} from './reschedule.mjs';
+import {timeSnapshot} from './timing.mjs';
 import {reply} from './db.mjs';
 import {Schedule} from './schedule.mjs';
 import {agenda} from './ical-feed.ts';
@@ -8,8 +9,18 @@ import '../public/data-model.js';
 const fail=(error,status=400)=>reply({error},status);
 const text=(v,n)=>typeof v==='string'&&v.length<=n;
 const latest=(db,id,key)=>db.prepare('SELECT * FROM lab_execution WHERE experiment=? AND task=? ORDER BY version DESC LIMIT 1').get(id,key);
-export function states(db,id){
-  const rows=db.prepare(`SELECT e.task,e.status,e.deferred,e.flagged,e.version FROM lab_execution e
+export function states(db,id,withTimes=false){
+  // Calendar subscriptions need only status and defer fields. Keep actual
+  // and recorded times on the private summary path.
+  const extra=withTimes?`,json_extract(e.snapshot,'$.planned') planned,
+    json_extract(e.snapshot,'$.effective') effective,
+    json_extract(e.snapshot,'$.plannedMinutes') plannedMinutes,
+    json_extract(e.snapshot,'$.actualStart') actualStart,
+    json_extract(e.snapshot,'$.actualEnd') actualEnd,
+    (SELECT coalesce(json_extract(first.snapshot,'$.captured'),first.stamp)
+      FROM lab_execution first WHERE first.experiment=e.experiment
+      AND first.task=e.task ORDER BY first.version LIMIT 1) recorded`:'';
+  const rows=db.prepare(`SELECT e.task,e.status,e.deferred,e.flagged,e.version${extra} FROM lab_execution e
     WHERE experiment=? AND task<>'' AND version=(SELECT max(version) FROM lab_execution
       WHERE experiment=e.experiment AND task=e.task)`).all(id);
   return overlayShifts(db,id,new Map(rows.map(r=>[r.task,r])));
@@ -83,6 +94,7 @@ export function record(db,e,actor,body,captured){
   const prev=latest(db,e.id,key);
   const fields=node.recordFields||[];
   const old=prev?JSON.parse(prev.snapshot):{values:{},note:'',flagged:false,fields};
+  let prior=old;
   let {values,note,flagged}=old;
   let status=prev?.status||(db.prepare('SELECT 1 FROM lab_task_marks WHERE experiment=? AND task=?').get(e.id,key)?'done':'open');
   const shifted=effectiveDelay(db,e.id,key,prev);
@@ -104,6 +116,7 @@ export function record(db,e,actor,body,captured){
     if(!row)return fail('未找到版本。',404);
     const copy=JSON.parse(row.snapshot);
     if(JSON.stringify(copy.fields)!==JSON.stringify(fields))return fail('表单已变更，请先恢复相应的流程版本。',409);
+    prior=copy;
     ({values,note,flagged}=copy);
     ({status,deferred}=row);
     reason='恢复 v'+body.target+' · '+reason;
@@ -127,6 +140,8 @@ export function record(db,e,actor,body,captured){
     const value=Object.hasOwn(values,f.id)?values[f.id]:undefined;
     if(!inputOK(f,value,status==='done'))return fail('请检查「'+f.label+'」的必填项、范围或格式。');
   }
+  let times;
+  try{times=timeSnapshot(body,status,prior,item,deferred,prev?.status)}catch(err){return fail(err.message)}
   // Remember legacy completions before their first change. A previous mark
   // has no known editor or field values, so never attribute it to this user.
   let v=prev?.version||0;
@@ -138,7 +153,7 @@ export function record(db,e,actor,body,captured){
     v++;
   }
   append(db,e,actor,key,v+1,action,reason,item.title,status,deferred,
-    {fields,values,note,flagged,captured,planned:item.start,draftVersion:body.draftVersion});
+    {fields,values,note,flagged,captured,...times,draftVersion:body.draftVersion});
   if(status==='done')db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,key,Date.now());
   else db.prepare('DELETE FROM lab_task_marks WHERE experiment=? AND task=?').run(e.id,key);
   return null;

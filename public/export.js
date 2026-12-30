@@ -151,6 +151,18 @@ const LabExport=(()=>{
   include('计时器',['名称','开始','结束','状态','设定秒数'],timers.map(v=>[v.label,stamp(v.started),stamp(v.ended),v.ended?'已结束':v.paused?'已暂停':'运行中',v.duration/1000]));
   include('附件清单',['文件名','关联步骤','说明','上传时间','上传人','字节','包内路径'],files.map((f,i)=>[
    f.name,f.title||'整个实验',f.caption,stamp(f.created),f.actor,f.bytes,filePath(f,i)]));
+  const t=r.timing;
+  if(t&&(t.completed||t.adjusted)){
+   include('用时复盘',['统计项','结果'],[
+    ['实际耗时合计（分钟）',t.timed?t.actualMinutes:'—'],['对应计划合计（分钟）',t.timed?t.plannedMinutes:'—'],
+    ['耗时差（分钟）',t.timed?t.actualMinutes-t.plannedMinutes:'—'],['已填起止 / 已完成（轮）',t.timed+' / '+t.completed],
+    ['晚于原计划开始（轮）',t.delayed],['已调期（轮）',t.adjusted]
+   ]);
+   include('计划与实际',['事项','原计划开始','生效开始','实际开始','实际结束','首次记录','开始偏差（分钟）','实际用时（分钟）'],
+    [...tasks.values()].filter(i=>i.recorded||i.effective!==i.planned).map(i=>[
+     i.title,stamp(i.planned),stamp(i.effective),stamp(i.actualStart),stamp(i.actualEnd),stamp(i.recorded),i.delayMinutes??'',i.actualMinutes??'']));
+   if(t.steps.length)include('耗时参考',['步骤','有效轮次','流程时长（分钟）','实际中位数（分钟）'],t.steps.map(s=>[s.title,s.count,s.planned,s.median]))
+  }
   return [...groups,...resultSections(data.results)];
  }
  function csv(section){

@@ -133,3 +133,28 @@ test('same-account equipment and attendance survive copies and strict constraint
  assert.equal(r.changes.length,2);
  assert.equal(r.changes[1].to,source.items[1].start+30*60000)
 });
+
+test('a subset of fixed appointments can move with a new start, including deadline suggestions',async t=>{
+ const {f,u,preview,create,runs}=await setup(t);
+ const node=(key,hour)=>({...step,key,name:key,mode:'fixed',fixed:date(4)+'T'+hour+':00'});
+ const {id}=await create({plan,customOnly:true,workflow:{nodes:[step,node('keep','12'),node('move','15')]}});
+ const ref={source:id,again:true,sourceVersion:1,plan:newPlan,shiftKeys:['move']};
+ const source=(await runs()).find(r=>r.id===id);
+ assert.deepEqual(source.appointments.map(a=>a.key),['keep','move']);
+ await f.api(u,'experiments',{action:'paused',id,version:source.version});
+ for(const shiftKeys of [['missing'],['a'],['move','move'],'move'])
+  await preview({...ref,shiftKeys},Array.isArray(shiftKeys)&&shiftKeys.length===1?409:400);
+ await preview({...ref,shiftFixed:true},400);
+ const result=await preview({...ref,preferences:{deadline:date(6)+'T16:00'}});
+ const check=(items,start)=>{
+  assert.equal(items.find(i=>i.title==='keep').start,date(4)+'T12:00');
+  assert.equal(Date.parse(items.find(i=>i.title==='move').start+'Z')-Date.parse(start+'Z'),360*60000)
+ };
+ check(result.current.events,newPlan);
+ const chosen=result.candidates[0];
+ assert.ok(chosen);check(chosen.events,chosen.start);
+ const next=await create({...ref,plan:chosen.start});
+ const copied=(await runs()).find(r=>r.id===next.id);
+ check(copied.items.map(i=>({...i,start:wall(i.start)})),chosen.start);
+ assert.equal((await runs()).find(r=>r.id===id).appointments[1].fixed,date(4)+'T15:00')
+});

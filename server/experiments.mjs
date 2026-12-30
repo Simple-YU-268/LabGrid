@@ -1,3 +1,4 @@
+import {timingSummary} from './timing.mjs';
 import {shift,reversible} from './reschedule.mjs';
 import {states,record,records,lifecycle,sampleRosters} from './execution.mjs';
 import {Schedule} from './schedule.mjs';
@@ -17,7 +18,8 @@ const writable=e=>e&&!e.deleted&&e.state==='active';
 
 function workflowInfo(draft){
   const nodes=draft?.nodes||[];
-  return {stepCount:nodes.length,fixedCount:nodes.filter(n=>n.mode==='fixed').length,
+  const appointments=nodes.filter(n=>n.mode==='fixed').map(({key,name,fixed})=>({key,name,fixed}));
+  return {stepCount:nodes.length,fixedCount:appointments.length,...(appointments.length?{appointments}:{}),
     fieldCount:nodes.reduce((sum,n)=>sum+(n.recordFields?.length||0),0),t0:draft?.t0};
 }
 
@@ -28,9 +30,9 @@ export function summary(db,e){
   const draft=readDoc(db,'draft',e.id);
   const library=readDoc(db,'templates',e.id)||[];
   const timers=db.prepare('SELECT id,label,started,duration,paused_total,paused FROM lab_timers WHERE owner=? AND ended IS NULL').all(e.id);
-  const marks=new Set(db.prepare('SELECT task FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>x.task));
+  const marks=new Map(db.prepare('SELECT task,completed FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>[x.task,x.completed]));
   const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
-  const entries=states(db,e.id), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
+  const entries=states(db,e.id,true), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
   const resources=new Map(draft?.nodes.map(({key,presence,equipment,timing})=>[key,{presence,equipment,timing}]));
   const fixed=new Set(draft?.nodes.filter(n=>n.mode==='fixed').map(n=>n.key));
   const items=agenda(guide,draft,timers,entries).map(({key,title,start,end,group,lane,step,needsDecision})=>({
@@ -41,7 +43,8 @@ export function summary(db,e){
   })).sort((a,b)=>a.start-b.start);
   const last=guide?.log.at(-1);
   const draftVersion=current(db,e.id,'draft');
-  return {...row,items,canUndoShift:writable(e)&&reversible(db,e.id,draftVersion,items).length>0,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
+  const timing=timingSummary(draft,items,entries,marks);
+  return {...row,items,timing,historyVersion:e.version,canUndoShift:writable(e)&&reversible(db,e.id,draftVersion,items).length>0,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
     customOnly:guide?.customOnly===true,plan:guide?.plan,...workflowInfo(draft),libraryInfo:library.map(workflowInfo),
     hasSamples:!!draft?.nodes.some(n=>n.recordFields?.some(f=>f.type==='samples')),
     notes:guide?.log.length||0,samples:Object.keys(guide?.samples||{}).length,
@@ -101,10 +104,14 @@ function prepareRun(db,actor,body){
   if(!meta)return fail('请核对实验名、项目名和颜色。');
   const id=randomUUID(),plan=body.plan??wall();
   if(!Schedule.fixed(plan))return fail('请核对计划时间');
-  for(const flag of ['customOnly','again','shiftFixed']){
+  for(const flag of ['customOnly','again','shiftFixed','useActual']){
     if(body[flag]!==undefined&&typeof body[flag]!=='boolean')return fail('请核对实验创建选项。');
   }
-  if(body.again&&(!only(body,[...createKeys,'again','source','sourceVersion','sourceGuideVersion','shiftFixed'])||
+  if(body.shiftKeys!==undefined&&(!body.source||body.shiftFixed||!Number.isSafeInteger(body.sourceVersion)||
+      !Array.isArray(body.shiftKeys)||body.shiftKeys.length>80||new Set(body.shiftKeys).size!==body.shiftKeys.length))
+    return fail('请重新选择需要平移的预约。');
+  if((body.useActual!==undefined||body.historyVersion!==undefined)&&!body.again)return fail('仅「再做一次」可参考原实验的实际耗时。');
+  if(body.again&&(!only(body,[...createKeys,'again','source','sourceVersion','sourceGuideVersion','shiftFixed','shiftKeys','useActual','historyVersion'])||
       !body.source||!Number.isSafeInteger(body.sourceVersion)||body.sourceVersion<0))
     return fail('请选择要再做一次的实验，并提供来源版本。');
   const title=meta.name.slice(0,50).replace(/[\uD800-\uDBFF]$/,'').trim();
@@ -133,9 +140,19 @@ function prepareRun(db,actor,body){
       original=readDoc(db,'guide',src.id);
       draft=readDoc(db,'draft',src.id);
     }
-    if(draft&&body.shiftFixed){
+    if(body.useActual){
+      if(body.historyVersion!==src.version)return fail('来源记录已更新，请刷新后重新预览。',409);
+      const timing=summary(db,src).timing;
+      if(!draft||!timing.reusable)return fail('没有可用于调整时长的完成记录。');
+      for(const s of timing.steps){
+        if(s.reusable)draft.nodes.find(n=>n.key===s.key).len=s.median
+      }
+    }
+    if(body.shiftKeys?.some(key=>!draft?.nodes.some(n=>n.mode==='fixed'&&n.key===key)))
+      return fail('所选固定预约已变化，请重新选择。',409);
+    if(draft&&(body.shiftFixed||body.shiftKeys)){
       const delta=Schedule.minute(plan)-Schedule.minute(draft.t0);
-      for(const n of draft.nodes)if(n.mode==='fixed')n.fixed=Schedule.time(Schedule.minute(n.fixed)+delta);
+      for(const n of draft.nodes)if(n.mode==='fixed'&&(body.shiftFixed||body.shiftKeys.includes(n.key)))n.fixed=Schedule.time(Schedule.minute(n.fixed)+delta);
     }
   }
   // Copy layouts and blank sample rosters. Logs, readings, timers and
@@ -177,7 +194,7 @@ function planRun(db,actor,{preferences={from:'08:00',to:'18:00'},...body}){
     for(const item of summary(db,row).items)items.push({...item,runId:row.id,runName:row.name})
   }
   try{
-    return reply(globalThis.LabPlanner.suggest({draft,guide,shiftFixed:!!body.shiftFixed,items,preferences,now:Date.now()}))
+    return reply(globalThis.LabPlanner.suggest({draft,guide,shiftFixed:body.shiftKeys??!!body.shiftFixed,items,preferences,now:Date.now()}))
   }catch(err){return fail(err.message)}
 }
 

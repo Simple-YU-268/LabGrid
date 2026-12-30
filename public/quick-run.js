@@ -207,7 +207,39 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   form.noValidate=true;
   list.append(step());
   const updatePlan=planPicker({form,plan,compose,refresh:preview});
+  function appointmentChoices(detail){
+   const entries=detail?.appointments||[];
+   if(!entries.length)return '';
+   const one=entries.length===1;
+   return `<label class="qr-check"><input type="checkbox" id="qr-shift" checked>随起点平移${one?'「'+safe(entries[0].name)+'」':entries.length+' 个固定预约'}</label>
+    ${one?'<small id="qr-fixed-time"></small>':`<details class="qr-history"><summary>逐项选择</summary>
+    ${entries.map(a=>`<label class="qr-check"><input type="checkbox" data-appointment="${safe(a.key)}" checked>
+      <span>${safe(a.name)}<br><small></small></span></label>`).join('')}</details>`}`
+  }
+  const appointments=()=>Array.from(info.querySelectorAll('[data-appointment]'));
+  function updateFixed(){
+   const detail=original||template?.info,master=$('#qr-shift');
+   if(!master)return;
+   const delta=S.fixed(plan.value)?S.minute(plan.value)-S.minute(detail.t0):null;
+   const list=appointments();
+   for(const [index,a] of detail.appointments.entries()){
+    const checkbox=list[index]||master;
+    const old=a.fixed.replace('T',' ');
+    const result=delta===null?'待选择起点':S.time(S.minute(a.fixed)+delta).replace('T',' ');
+    (list.length?checkbox.parentElement.querySelector('small'):$('#qr-fixed-time')).textContent=
+      checkbox.checked?old+' → '+result:'保留 '+old
+   }
+  }
+  info.addEventListener('input',e=>{
+   const master=$('#qr-shift'),list=appointments();
+   if(e.target===master)list.forEach(box=>box.checked=master.checked);
+   if(e.target.matches('[data-appointment]')){
+    master.checked=list.every(box=>box.checked);
+    master.indeterminate=!master.checked&&list.some(box=>box.checked)
+   }
+  });
   function preview(keepChoice=false){
+   updateFixed();
    if(keepChoice!==true)updatePlan();
    const all=rows(),used=steps();
    const date=plan.value.replace('T',' ');
@@ -283,7 +315,11 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    info.innerHTML=guideOnly?'<b>批次引导</b><p>从文档核对开始，默认次日启动批次。</p>':
     `<b>${safe(original?.name||template?.label)}</b>
      <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段 · ':''}${original?original.hasSamples?'沿用流程、样品清单和图表。读数与观测时间留空。':'沿用分组、流程、提醒和图表设置。原记录保留在原实验。':'套用模板，清空判定结果。'}</p>
-     ${detail?.fixedCount?`<label class="qr-check"><input type="checkbox" id="qr-shift" checked>随新起点平移 ${detail.fixedCount} 个固定时刻</label>`:''}
+     ${original?.timing?.reusable?`<label class="qr-check"><input type="checkbox" id="qr-actual">参考实际耗时 · ${original.timing.reusable} 步</label>
+      <details class="qr-history"><summary>查看耗时中位数</summary>
+       ${original.timing.steps.filter(t=>t.reusable).map(t=>`<p>${safe(t.title)} · ${t.planned} → ${t.median} 分钟（${t.count} 轮）</p>`).join('')}
+      </details>`:''}
+     ${appointmentChoices(detail)}
      ${original&&!original.customOnly?'<small>保留原有批次引导日程。</small>':''}`;
    button.textContent='开始实验';preview()
   }
@@ -400,6 +436,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const body={...data,action:'create'};
    if(original){
     Object.assign(body,{again:true,source:original.id,sourceVersion:original.draftVersion,sourceGuideVersion:original.docsVersion,shiftFixed:!!$('#qr-shift')?.checked})
+    if($('#qr-actual')?.checked)Object.assign(body,{useActual:true,historyVersion:original.historyVersion})
    }else if(template){
     Object.assign(body,{source:template.source,sourceVersion:template.sourceVersion,template:template.template,
      shiftFixed:!!$('#qr-shift')?.checked,customOnly:!guide.checked})
@@ -414,6 +451,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     try{S.calc({title:'预览',id:'preview',revision:1,t0:data.plan,nodes,defaultAlerts:defaults})}catch(e){return fail(e.message)}
     body.workflow={nodes,defaultAlerts:defaults};body.customOnly=!guide.checked
    }
+   if($('#qr-shift')?.indeterminate)
+    body.shiftKeys=appointments().filter(box=>box.checked).map(box=>box.dataset.appointment);
    return body
   }
   async function submit(data){

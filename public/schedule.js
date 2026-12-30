@@ -334,7 +334,7 @@ const Schedule=(()=>{
    // moved sibling now occupies that slot. Only repair newly caused clashes.
    const move=movable.has(item);
    if(move&&duration>0&&(at>item.start||placed.some(s=>occupancyConflict(item,s))))at=freeSlot(item,duration,at);
-   if(affected&&open(item)&&item.timing==='strict'&&Number.isFinite(earliest)&&at!==earliest){
+   if((affected||at!==item.start)&&open(item)&&item.timing==='strict'&&Number.isFinite(earliest)&&at!==earliest){
     warnings.add('「'+item.title+'」必须保持严格间隔，请调整前置步骤或预约。');
     blocked=true;break
    }

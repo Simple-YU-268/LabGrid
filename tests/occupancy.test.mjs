@@ -105,3 +105,25 @@ test('only known resource settings and trimmed equipment names are allowed',()=>
    {equipment:'a'.repeat(41)},{equipment:123}])assert.throws(()=>S.calc(draft(node('A',invalid))));
  assert.doesNotThrow(()=>S.calc(draft(node('A',{equipment:'',timing:'flexible',presence:'full'}))))
 });
+
+test('avoiding a sibling clash must not stretch a strict gap after a stationary join',()=>{
+ const step=(k,opt={})=>node(k,{len:10,...opt});
+ const d=draft(step('A'),step('L',{offset:20}),step('E',{mode:'after',base:'A',offset:20}),
+   step('C',{mode:'after',base:'A',flow:{wait:['L']},presence:'none'}),
+   step('D',{mode:'after',base:'C',timing:'strict'}));
+ const r=shift(d,'avoid',[],10);
+ assert.equal(r.blocked,true);
+ assert.deepEqual(r.changes,[]);
+ assert.match(r.warnings.join(),/严格间隔/)
+});
+
+test('minimise visits by joining adjacent tasks and exclude equipment-only occupancy',()=>{
+ const d=draft(node('A'),node('B',{mode:'fixed',fixed:time(60)}),node('C',{offset:120,equipment:'A',presence:'none'}));
+ const {current,candidates}=suggest(d);
+ assert.equal(current.visits,2);
+ assert.equal(candidates[1].label,'减少到场');
+ assert.equal(candidates[1].start,time(40));
+ assert.equal(candidates[1].visits,1);
+ assert.equal(suggest(draft(node('A',{len:80,presence:'edges'}))).current.visits,2);
+ assert.equal(suggest(draft(node('A',{presence:'none'}))).current.visits,0)
+});

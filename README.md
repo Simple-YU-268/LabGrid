@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.11.0 用时复盘与复用
+
+执行时可选填实际起止。报告分列原计划、生效安排、实际起止和首次记录时间。「再做一次」可逐项平移预约，按需参考本实验各步骤的实际耗时中位数，原始记录留在原实验。[查看用时口径](docs/wiki/Records-and-Charts.md) · [如何复用](docs/wiki/Workflows.md)
+
 ## 5.10.1 甘特图、到场与设备
 
 在「流程 → 日程 → 甘特图」拖动时间条，先预览再调整流程。长时间等待可以只在起止到场，独占设备仍会全程检查冲突。[设置方法](docs/wiki/Workflows.md)
@@ -183,7 +187,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.10.1-amd64.tar
+docker load -i fermentation-notes-5.11.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```
