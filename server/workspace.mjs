@@ -1,4 +1,5 @@
 import {Schedule} from './schedule.mjs';
+import {withReservations} from './experiments.mjs';
 import { isActive, acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 
 const keys = ["guide", "draft", "templates", "trial"];
@@ -177,7 +178,12 @@ export async function workspace(req, db, owner = legacyOwner) {
     if (!valid(key, value)) return fail('记录结构不完整，请核对后重试。');
     const json = JSON.stringify(value);
     if (Buffer.byteLength(json) > maxBytes) return tooLarge();
-    return transaction(db, true, () => isActive(db,owner)?save(db, scope, data, json, owner):fail('实验不可编辑，请在工作台恢复后再试。',423));
+    return transaction(db, true, () => {
+      if(!isActive(db,owner))return fail('实验不可编辑，请在工作台恢复后再试。',423);
+      const apply=()=>save(db, scope, data, json, owner);
+      // A resource constraint is not a document-version merge (409).
+      return key==='draft'?withReservations(db,owner,apply,422):apply()
+    });
   } catch {
     return fail('同步暂时不可用，请稍后重试。', 503);
   }

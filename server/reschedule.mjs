@@ -75,7 +75,7 @@ export function shift(db,e,actor,body,summary){
   const other=db.prepare(`SELECT * FROM lab_experiments
     WHERE account=? AND state='active' AND deleted IS NULL AND id<>? ORDER BY id`).all(actor.id,e.id);
   for(const row of other){
-    for(const i of summary(db,row).items)all.push({...i,runId:row.id})
+    for(const i of summary(db,row).items)all.push({...i,runId:row.id,runName:row.name})
   }
   let result;
   try{result=Schedule.reschedule(draft,all,{key,start,mode})}catch(err){return fail(err.message)}
@@ -92,6 +92,7 @@ export function shift(db,e,actor,body,summary){
   const token=createHash('sha256').update(JSON.stringify([e.id,e.version,body.draftVersion,key,start,mode,
     all.map(i=>[i.runId,i.key,i.start,i.end,i.done]),result])).digest('hex');
   if(body.action==='previewShift')return reply({...result,token,alertCount});
+  if(result.conflict)return reply({field:'equipment',...result.conflict},409);
   if(body.token!==token)return fail('日程已变化，请重新预览。',409);
   if(result.blocked||!result.changes.length)return fail('请先解决排期冲突。');
   const rows=result.changes.map(c=>{

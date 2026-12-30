@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isActive, acceptsJson, owner as legacyOwner, reply, transaction } from './db.mjs';
 import { keys, maxBytes, valid, insertRevision } from './workspace.mjs';
+import {withReservations} from './experiments.mjs';
 
 const bad = (error, status = 400) => reply({error}, status);
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -41,10 +42,13 @@ export async function importBackup(req, db, owner = legacyOwner) {
       if (scope !== body.scope) return bad('当前数据库已切换，请重新打开页面。', 403);
       // Check only the versions actually being replaced. A stale version
       // throws so earlier inserts, pruning and calendar events all roll back.
-      for (const item of pending) {
-        if (insertRevision(db, item, item.json, owner) === null) throw conflict;
-      }
-      return reply({ok:true, keys:pending.map(item => item.key)});
+      const apply=()=>{
+        for (const item of pending) {
+          if (insertRevision(db, item, item.json, owner) === null) throw conflict;
+        }
+        return reply({ok:true, keys:pending.map(item => item.key)});
+      };
+      return pending.some(item=>item.key==='draft')?withReservations(db,owner,apply):apply()
     });
   } catch (error) {
     if (error === conflict) return bad('服务器记录已更新，请重新同步后再导入。', 409);

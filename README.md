@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.14.2 独占设备冲突保护
+
+延期、撤销调期、修改流程和恢复实验都会检查同一账号的独占设备。冲突时提示占用时段和可用空档，保留原安排。普通到场重叠仍可核对后继续。[调整排期](docs/wiki/Calendar-and-Reminders.md#临时延期)
+
 ## 5.14.1 到时提醒、左划操作与复盘校验
 
 倒计时到点会弹出页内提醒，后台通知请开启[本机推送](docs/wiki/Calendar-and-Reminders.md)。触屏左划实验卡片可编辑或移入回收站，左划快速清单步骤可复制或移除。复盘会标出改名后待核对的轮次，刷新复盘和导出报告时会复核来源版本。
@@ -213,7 +217,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.14.1-amd64.tar
+docker load -i fermentation-notes-5.14.2-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

@@ -180,16 +180,41 @@ function prepareRun(db,actor,body){
   return {id,meta,guide,draft}
 }
 
-function activeAgenda(db,actor){
+function activeAgenda(db,actor,exclude){
   const items=[];
   // Include every active project for the current account, regardless of the
   // current calendar filter. Pass no notes, forms, readings or credentials.
   const active=db.prepare(`SELECT * FROM lab_experiments WHERE account=?
     AND state='active' AND deleted IS NULL ORDER BY id`).all(actor.id);
   for(const row of active){
+    if(row.id===exclude)continue;
     for(const item of summary(db,row,true).items)items.push({...item,runId:row.id,runName:row.name})
   }
   return items
+}
+
+// The caller already holds BEGIN IMMEDIATE. Inspect the resulting effective
+// agenda including decisions, legacy completions and shift overlays. A failed
+// check must also undo revision pruning, timer changes and calendar triggers.
+export function withReservations(db,id,apply,status=409){
+  const query=db.prepare('SELECT * FROM lab_experiments WHERE id=?');
+  const current=query.get(id);
+  const before=writable(current)?summary(db,current,true).items:[];
+  db.exec('SAVEPOINT reservations');
+  let response=apply();
+  if(response.ok){
+    const next=query.get(id);
+    if(writable(next)){
+      const conflict=Schedule.equipmentConflict(before,summary(db,next,true).items,
+        ()=>activeAgenda(db,{id:next.account},id));
+      if(conflict){
+        db.exec('ROLLBACK TO reservations');
+        response=reply({field:'equipment',...conflict},status)
+      }
+    }
+  }
+  db.exec('RELEASE reservations');
+  return response
 }
 
 function planRun(db,actor,{preferences={from:'08:00',to:'18:00'},...body}){
@@ -254,6 +279,16 @@ export function change(db,actor,body,captured){
   }else if(e.version!==body.version)return fail('其他设备已更新实验，请刷新后再试',409);
   const {action}=body;
   if(!!e.deleted!==(action==='restore'))return fail('实验状态已变更',409);
+  // Creating and applying a shift have dedicated checked previews. Closing
+  // an occurrence can only release a slot. Reopening it can acquire one.
+  const check=['undoShift','restoreRecord','active','restore'].includes(action)||
+    action==='mark'&&body.done===false||action==='record'&&body.status==='open';
+  const apply=()=>update(db,actor,body,captured,e);
+  return check?withReservations(db,e.id,apply):apply()
+}
+
+function update(db,actor,body,captured,e){
+  const {action}=body;
   const now=Date.now();
   if(action==='edit'){
     const v=details(body);

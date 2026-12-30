@@ -118,6 +118,45 @@ const Schedule=(()=>{
   }
   return ''
  }
+ // Only newly occupied minutes can introduce a collision. Existing overlaps
+ // may shrink but may not migrate to a different pair, device or time.
+ // A task key is unique within one experiment, never across copies of it.
+ function equipmentConflict(before,after,otherItems){
+  const booked=i=>i.equipment&&occupancy(i).length;
+  const old=new Map(before.filter(booked).map(i=>[i.key,i]));
+  const active=after.filter(booked);
+  const covers=(row,device,start,end)=>row?.equipment===device&&row.start<=start&&row.end>=end;
+  const changed=active.filter(i=>!covers(old.get(i.key),i.equipment,i.start,i.end));
+  if(!changed.length)return null;
+  const slots=new Map();
+  for(const i of active.concat(otherItems().filter(booked))){
+   if(!slots.has(i.equipment))slots.set(i.equipment,[]);
+   slots.get(i.equipment).push(i)
+  }
+  const stamp=t=>time(t/unit+480).replace('T',' ');
+  for(const i of changed){
+   const device=i.equipment,peers=slots.get(device);
+   for(const peer of peers){
+    if(i===peer)continue;
+    const start=Math.max(i.start,peer.start),end=Math.min(i.end,peer.end);
+    if(start>=end||covers(old.get(i.key),device,start,end)&&
+       (peer.runId!=null||covers(old.get(peer.key),device,start,end)))continue;
+    // This gap is for the device alone. It does not move dependencies or
+    // imply the user is also free to attend.
+    const duration=i.end-i.start;
+    let next=i.start;
+    for(const other of peers.sort((a,b)=>a.start-b.start)){
+     if(other.start>=next+duration)break;
+     if(other!==i)next=Math.max(next,other.end)
+    }
+    const title=[peer.runName,peer.title].filter(Boolean).join(' · ');
+    const gap=fixed(time((next+duration)/unit+480))?' 设备空档从 '+stamp(next)+' 开始。':'';
+    return {equipment:device,start,end,error:'「'+i.title+'」与「'+title+'」占用同一设备「'+device+'」，'+
+      stamp(start)+' 至 '+stamp(end)+' 重叠。'+gap}
+   }
+  }
+  return null
+ }
  // Both the editor and the server use these same graph and timing rules.
  function calc(doc,{calendar=false,conflicts=true}={}){
   requireThat(doc&&validKey(doc.id)&&whole(doc.revision,1,2000000000)&&Array.isArray(doc.nodes)&&doc.nodes.length<=80&&fixed(doc.t0)&&typeof doc.title==='string'&&doc.title.trim()&&doc.title.length<=50,'模板格式或 T0 无效。');
@@ -308,8 +347,8 @@ const Schedule=(()=>{
      s.i++;
      if(x.end<=at+s.start||!s.equipment&&parallel(item,x.item))continue;
      if(mode==='avoid')at=Math.ceil((x.end-s.start)/unit)*unit;
-     else{
-      warnings.add('「'+item.title+'」与「'+(x.item.title||'其他任务')+'」'+(s.equipment?'设备重叠 · '+s.equipment:'到场时间重叠')+'，可尝试避开冲突。');
+     else if(!s.equipment){
+      warnings.add('「'+item.title+'」与「'+(x.item.title||'其他任务')+'」到场时间重叠，可尝试避开冲突。');
       return at
      }
     }
@@ -352,10 +391,20 @@ const Schedule=(()=>{
    }
    reserve(resolved,true)
   }
+  if(!blocked&&changes.length){
+   const moves=new Map(changes.map(c=>[c.key,c]));
+   const before=[...local.values()];
+   const after=before.map(i=>{
+    const move=moves.get(i.key);
+    return move?{...i,start:move.to,end:move.end}:i
+   });
+   const conflict=equipmentConflict(before,after,()=>agenda.filter(i=>i.runId!=null));
+   if(conflict)return {changes:[],warnings:[conflict.error+' 可尝试「避开冲突」。'],blocked:true,conflict}
+  }
   return {changes:blocked?[]:changes,warnings:[...warnings],blocked,...(!blocked&&notices.length?{notices}:{})}
  }
  return {fieldTypes,checkFields,validSampleRows,clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
-  parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes,reschedule,occupancy,occupancyConflict};
+  parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes,reschedule,occupancy,occupancyConflict,equipmentConflict};
 })();
 if(typeof module!=='undefined')module.exports=Schedule;
 

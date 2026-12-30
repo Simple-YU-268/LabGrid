@@ -140,7 +140,12 @@ async function push(k,leaving=false){
  const sent={key:k,version:s.version,mutation:s.mutation,value:copy(s.value),scope};
  let data;
  try{data=await call('',sent,leaving)}
- catch(e){if(e.invalid){s.problem=e.message;status();return}throw e}
+ catch(e){
+   if(!e.invalid)throw e;
+   // A later edit may already have moved this reservation out of conflict.
+   if(s.mutation===sent.mutation){s.problem=e.message;status()}
+   return
+ }
  if(data.conflict){
    if(!unsafe()&&!leaving){
      if(reconcile(k,data.value,data.version,data.mutation))hooks.apply([k])
@@ -203,7 +208,8 @@ function status(){
  }
  const b=by('ws-alert');if(!b)return;
  b.hidden=kind!=='err';
- if(!b.hidden)b.textContent=(sessionChanged?'登录状态已变，请刷新。':risk.size?'此设备不能缓存未上传的编辑，请保持页面打开。':offline?'服务器连接中断，联网后自动重试。':keys.some(k=>store[k].conflict)?'发现不同版本，已保留两边的编辑。':'部分内容未能保存。')+' 查看详情';
+ if(!b.hidden)b.textContent=(sessionChanged?'登录状态已变，请刷新。':risk.size?'此设备不能缓存未上传的编辑，请保持页面打开。':offline?'服务器连接中断，联网后自动重试。':keys.some(k=>store[k].conflict)?'发现不同版本，已保留两边的编辑。':
+   store.draft.problem?'流程未保存。'+store.draft.problem:'部分内容未能保存。')+' 查看详情';
 }
 
 const act=(a,t,cl='btn')=>`<button type="button" data-ws="${a}" class="${cl}" ${cl.includes('ws-close')?'aria-label="关闭服务器同步"':''}>${t}</button>`;
