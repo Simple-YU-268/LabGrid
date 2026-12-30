@@ -3,6 +3,7 @@
 const $=id=>document.getElementById(id), board=$('board'), dialog=$('run-form');
 const states={active:'进行中',paused:'已暂停',finished:'已结束',archived:'已归档',trash:'回收站'};
 const colors=['#096ad8','#824bc9','#b2540b','#bd3c75','#087d93','#097563'];
+const C=LabCalendar;
 const day=86400000, bj=28800000;
 const date=t=>new Date(t+bj).toISOString().slice(0,10);
 const time=t=>new Date(t+bj).toISOString().slice(11,16);
@@ -57,15 +58,16 @@ function allItems(list){
   return list.flatMap(x=>x.items.map(i=>({...i,run:x}))).sort((a,b)=>a.start-b.start);
 }
 function entry(i){
-  const x=i.run,late=i.start<now()&&!i.done, timer=i.group==='倒计时';
+  const x=i.run,late=C.late(i,now()), timer=i.group==='倒计时';
   const datePart=date(i.start)===date(now())?'':date(i.start).slice(5).replace('-','/')+' ';
   const target=i.group==='步骤'?'studio':'guide';
   const ref=`data-id="${x.id}" data-key="${safe(i.key)}"`;
   const record=i.step&&!i.needsDecision;
   const url=record?`data-do="fill" ${ref}`:i.needsDecision?`href="/editor.html?experiment=${x.id}&decision=${i.step}"`:timer?`data-tc="choose" data-key="${safe(i.key)}"`:`href="${link(x,target)}"`;
   const tag=timer||record?'button':'a';
+  const clock=`<time class="${late?'late':''}"><small>${datePart}</small>${time(i.start)}</time>`;
   return `<div class="dash-task ${i.done?'is-done':''}" style="--run:${x.color}">
-    <time class="${late?'late':''}"><small>${datePart}</small>${time(i.start)}</time>
+    ${i.step&&!i.done&&!i.fixed&&x.state==='active'?`<button class="shift-time" title="调整排期" aria-label="调整排期 · ${safe(i.title)} · ${time(i.start)}" data-do="shift" ${ref}>${clock}</button>`:clock}
     <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${i.needsDecision?' · 待判定':''}${i.flagged?' · 异常':''}${i.deferred?' · 已延期':''}${late?' · 已逾期':''}</small></${tag}>
     ${i.group==='步骤'?btn(i.done||i.fieldCount||page()==='execute'?'fill':'mark',i.done?(i.status==='skip'?'已跳过':'已完成'):i.fieldCount||page()==='execute'?'记录':'完成','',i.status==='skip'?'action skipped':'action',ref):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
 }
@@ -105,16 +107,16 @@ function clocks(selected){
 }
 function today(){
   const t=midnight(now()),list=active(),items=allItems(list),pending=items.filter(i=>!i.done);
-  const overdue=pending.filter(i=>i.start<t),due=pending.filter(i=>i.start>=t&&i.start<t+day);
+  const overdue=pending.filter(i=>C.end(i)<=t),due=pending.filter(i=>C.intersects(i,t,t+day));
   const next=pending.find(i=>i.start>=t+day);
   const logs=list.filter(x=>x.last).sort((a,b)=>b.last.at.localeCompare(a.last.at)).slice(0,4);
-  const counts=Array.from({length:7},(_,i)=>pending.filter(x=>midnight(x.start)===t+i*day).length);
+  const counts=Array.from({length:7},(_,i)=>pending.filter(x=>C.intersects(x,t+i*day,t+(i+1)*day)).length);
   const peak=Math.max(1,...counts);
   const weekStrip=counts.map((n,i)=>`<button data-do="day" data-date="${t+i*day}" aria-label="${date(t+i*day)}，待办 ${n} 项" class="${i===0?'current-day':''}">
     <span>${i?'周'+weekdays[week(t+i*day)]:'今天'}</span><b>${Number(date(t+i*day).slice(-2))}</b>
     <i aria-hidden="true"><i style="width:${100*n/peak}%"></i></i>
     <small>${n?n+' 项':'—'}</small></button>`).join('');
-  const late=pending.filter(i=>i.start<now()).length;
+  const late=pending.filter(i=>C.late(i,now())).length;
   return `<div class="between dash-actions"><div class="grow"><div>
     <p class="sub">${date(t).replace('-','年').replace('-','月')}日　星期${weekdays[week(t)]} · 北京时间</p>
     <h1>今日工作台</h1></div></div>
@@ -144,43 +146,39 @@ function catalog(){
     ${projectPicker()}<select id="state" aria-label="实验状态">${options([['all','全部状态'],...Object.entries(states)],filter)}</select></div>
     <div id="run-list">${matches.length?Array.from(new Set(matches.map(x=>x.project))).map(p=>`<section class="dash-group">${head(safe(p),`<span class="sub">${matches.filter(x=>x.project===p).length} 个实验</span>`)}${cards(matches.filter(x=>x.project===p))}</section>`).join(''):empty(query||project||filter!=='all'?'没有匹配的实验。'+btn('resetFilters','清除筛选','','action'):'新建实验后，可在这里管理批次和样品。')}</div>`
 }
-function timeline(items,conflict,start){
-  const groups=new Map();
-  for(const i of items){
-    const t=Math.max(start,midnight(i.start));
-    if(!groups.has(t))groups.set(t,[]);
-    groups.get(t).push(i);
-  }
-  return [...groups].map(([t,rows])=>`<section class="timeline-day">
+function conflictNote(i,map){
+  const other=map.get(i);
+  return other?`<strong>与${other.run.id===i.run.id?'':'「'+safe(other.run.name)+'」'}${safe(other.title)} 时间重叠</strong>`:''
+}
+function timeline(items,all,start){
+  const groups=C.slices(items,start,start+7*day,midnight);
+  return [...groups].map(([t,rows])=>{
+    const conflict=C.conflicts(all,t,t+day);
+    return `<section class="timeline-day">
     <div class="between"><h3>${label(t)}${t===midnight(now())?' · 今天':''}</h3><small>${rows.length} 项</small></div>
     ${rows.map(i=>`<div class="timeline-row ${conflict.has(i)?'overlap':''}" style="--run:${i.run.color}">
-      ${entry(i)}<div class="timeline-range">${i.start<t?'跨日进行 · ':''}${i.end>i.start&&i.step?'至 '+(date(i.end)!==date(i.start)?date(i.end).slice(5)+' ':'')+time(i.end)+' · '+Math.round((i.end-i.start)/60000)+' 分钟':''}
-      ${conflict.has(i)?'<strong>时间重叠</strong>':''}</div></div>`).join('')}</section>`).join('')
+      ${entry(i)}<div class="timeline-range">${i.start<t?'跨日延续 · ':''}${i.end>i.start&&i.step?'至 '+(i.end>=t+day?'24:00':time(i.end))+(i.end>t+day?' · 跨日':''):''}
+      ${conflictNote(i,conflict)}</div></div>`).join('')}</section>`
+  }).join('')
 }
 const monday=t=>t-((week(t)+6)%7)*day;
 function calendar(){
-  const list=active(),items=allItems(list.filter(x=>!calendarRun||calendarRun===x.id)).filter(i=>show==='all'||(show==='done')===i.done);
+  const list=active(),all=allItems(live());
+  const items=all.filter(i=>(!project||project===i.run.project)&&(!calendarRun||calendarRun===i.run.id)&&(show==='all'||(show==='done')===!!i.done));
   const first=Date.parse(date(cursor).slice(0,7)+'-01T00:00:00+08:00');
   const start=mode==='week'?monday(cursor):mode==='month'?monday(first):cursor;
   const days=mode==='day'?1:mode==='month'?42:7;
-  const visible=items.filter(i=>(i.start>=start||mode==='timeline'&&i.end>start)&&i.start<start+day*days);
-  const byDay=t=>visible.filter(i=>midnight(i.start)===t);
+  const visible=items.filter(i=>C.intersects(i,start,start+day*days));
+  const byDay=t=>visible.filter(i=>C.intersects(i,t,t+day));
   const grid=Array.from({length:days},(_,n)=>{
     const t=start+day*n,events=byDay(t);
     return `<button data-do="select" data-date="${t}" aria-label="${date(t)}，${events.length} 项" aria-pressed="${cursor===t}" ${midnight(now())===t?'aria-current="date"':''} class="cal-cell ${cursor===t?'picked':''} ${date(t).slice(0,7)!==date(cursor).slice(0,7)&&mode==='month'?'outside':''}">
       <b>${midnight(now())===t?'今':Number(date(t).slice(-2))}</b><span>${events.slice(0,3).map(i=>dot(i.run)).join('')}</span><small>${events.length?events.length+' 项':''}</small></button>`
   }).join('');
   const chosen=days===7?visible:byDay(cursor);
-  const conflict=new Set(),ongoing=new Set();
-  for(const item of chosen){
-    if(item.done)continue;
-    for(const prev of ongoing){
-      if(Math.max(prev.end,prev.start+60000)<=item.start){ongoing.delete(prev);continue}
-      if(item.lane&&prev.lane===item.lane&&item.step!==prev.step&&prev.run.id===item.run.id)continue;
-      conflict.add(item);conflict.add(prev)
-    }
-    ongoing.add(item);
-  }
+  const left=days===7?start:cursor;
+  const conflict=C.conflicts(all,left,left+day*(days===7?7:1));
+  const overlapCount=chosen.filter(i=>conflict.has(i)).length;
   return `<div class="between page-title"><h1>统一日历</h1><button class="btn" data-lab="cal">${icon('cal')}订阅 iCal</button></div>
    <div class="row filters">${projectPicker()}<select id="cal-run" aria-label="选择实验">${options([['','全部实验'],...list.map(x=>[x.id,x.name])],calendarRun)}</select>
    <select id="show" aria-label="任务状态">${options([['todo','待完成'],['done','已处理'],['all','全部任务']],show)}</select></div>
@@ -192,8 +190,8 @@ function calendar(){
    ${['day','timeline'].includes(mode)?'':`<div class="cal-grid">${[...'一二三四五六日'].map(x=>'<small>周'+x+'</small>').join('')}<div class="cal-days">${grid}</div></div>`}
    </section>
    <section class="panel dash-box top"><div class="cal-agenda">${head(mode==='timeline'?'七日时间轴':mode==='week'?'本周安排':label(cursor)+' 安排',`<small class="sub">北京时间 · ${chosen.length} 项</small>`)}
-   ${conflict.size?`<p class="amber">${conflict.size} 项时间重叠，已标注</p>`:''}
-   ${mode==='timeline'&&chosen.length?timeline(chosen,conflict,start):chosen.map(i=>`<div class="${conflict.has(i)?'overlap':''}">${entry(i)}</div>`).join('')||empty('当前范围没有符合条件的任务')}</div></section>`
+   ${overlapCount?`<p class="amber">${overlapCount} 项时间重叠，已标注</p>`:''}
+   ${mode==='timeline'&&chosen.length?timeline(chosen,all,start):chosen.map(i=>`<div class="${conflict.has(i)?'overlap':''}">${entry(i)}${conflict.has(i)?'<div class="timeline-range">'+conflictNote(i,conflict)+'</div>':''}</div>`).join('')||empty('当前范围没有符合条件的任务')}</div></section>`
 }
 const execution=executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mutate,refresh,toast,now,date,time,label,render});
 const showPage=LabMotion.route();
@@ -308,7 +306,7 @@ document.addEventListener('click',e=>{
   if(a==='resetFilters'){project=query=calendarRun='';filter='all';render();$('query').focus();return}
   if(a==='new')return quick.create(runs,project);
   if(a==='note')return note(id);
-  if(['awake','fill','taskHistory','records','revertRecord'].includes(a))return execution.action(a,x,key,b);
+  if(['awake','fill','taskHistory','records','revertRecord','shift','undoShift'].includes(a))return execution.action(a,x,key,b);
   if(a==='manage')return manage(x);
   if(a==='edit')return quick.edit(x);
   if(a==='copy')return quick.create(runs,project,x);

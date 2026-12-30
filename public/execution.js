@@ -10,6 +10,8 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  const stamp=t=>date(t)+' '+time(t);
  const when=t=>date(t)+'T'+time(t);
  const ref=(x,i)=>`data-id="${x.id}" data-key="${safe(i.key)}"`;
+ const canShift=i=>i?.step&&!i.done&&!i.fixed;
+ const undo=x=>x.canUndoShift?btn('undoShift','撤销上次调期','reset','action',`data-id="${x.id}"`):'';
  let selected=new URLSearchParams(location.search).get('run')||'',view='todo',wake=null,requested=false;
  const awake=()=>wake&&!wake.released;
  async function keepScreen(on){
@@ -42,6 +44,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <h2>${safe(focus.title)}</h2><p>${safe(focus.run.name)} · ${focus.fieldCount?focus.fieldCount+' 个字段':'可快速记录'}${focus.deferred?' · 已延期':''}</p>
    <div class="row">${btn('fill','填写记录','note','btn',ref(focus.run,focus))}
     ${focus.needsDecision?`<a class="btn" href="/editor.html?experiment=${focus.run.id}&decision=${focus.step}">条件判定</a>`:!focus.fieldCount?btn('mark','完成','tick','btn',ref(focus.run,focus)):''}
+    ${canShift(focus)?btn('shift','延期','cal','btn',ref(focus.run,focus)):''}
     <button class="btn" data-tc="new" data-experiment="${focus.run.id}">${icon('clock')}计时</button></div>
     ${pending[1]?`<small>下一项　${label(pending[1].start)} ${time(pending[1].start)} · ${safe(pending[1].run.name)} / ${safe(pending[1].title)}</small>`:''}</div>`:
     decisions.length?'':`<div class="panel dash-box"><h2>${steps.length?'当前步骤均已处理':'还没有流程步骤'}</h2>${runs.length===1&&runs[0].hasSamples&&steps.length?`<a class="btn tint" href="/?run=${runs[0].id}#data">${icon('chart')} 数据与图表</a>`:'<p class="sub">打开实验流程设置排期或继续批次引导。</p>'}</div>`;
@@ -52,7 +55,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <section class="panel dash-box">${head('实验入口',guides.length?btn('note','快速日志','plus','action',selected?`data-id="${selected}"`:''):'')}
     ${runs.map(x=>`<div class="exec-links"><b>${safe(x.name)}</b>
      <div class="row"><a href="/editor.html?experiment=${x.id}">编辑流程</a><a href="/?run=${x.id}#data">数据与图表</a>
-     ${btn('copy','再做一次','','action',`data-id="${x.id}"`)}
+     ${btn('copy','再做一次','','action',`data-id="${x.id}"`)}${undo(x)}
      <a href="${link(x)}">批次引导</a><a href="/archive.html?experiment=${x.id}#files">附件</a><a href="/archive.html?experiment=${x.id}#report">报告</a>${btn('records','历史版本','','action',`data-id="${x.id}"`)}</div></div>`).join('')}</section>
    </aside></div>`
  }
@@ -84,7 +87,8 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    if(old&&JSON.stringify(old.options)===JSON.stringify(f.options)&&Object.hasOwn(prior.values,f.id))return prior.values[f.id]
   };
   const inputs=fields.map((f,n)=>control(f,prefill(f),n)).join('');
-  showForm(safe(i.title),`<p class="sub">${safe(x.name)} · ${stamp(i.start)} 北京时间<br>${safe(details)}</p>
+  showForm(safe(i.title),`<div><div class="between"><span class="sub">${safe(x.name)} · ${stamp(i.start)} 北京时间</span>
+   ${canShift(i)?btn('shift','调整排期','cal','action',ref(x,i)):''}</div>${details?`<p class="sub">${safe(details)}</p>`:''}</div>
    ${changed?'<p class="amber">表单有变更，仅带入兼容字段。原值保留在历史版本中。</p>':''}
    ${fields.some(f=>f.required)?'<small>* 完成时必填，可先保存草稿。</small>':''}
    ${unitChanges.length?`<div class="notice warn" role="alert">${unitChanges.join('<br>')}。请核对后重新填写。</div>`:''}
@@ -92,18 +96,18 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <button id="exec-files" type="button" class="btn">${icon('up')} 本轮图片与附件</button>
    <label class="field">现场备注<textarea data-formula name="note" maxlength="2000" rows="2">${safe(prior?.note)}</textarea></label>
    <label class="flex"><input type="checkbox" name="flagged" ${i.flagged?'checked':''}>标记异常</label>
-   <label class="field">任务处理<select name="status">${options([['done','完成'],['open','待完成 · 暂存或延期'],['skip','跳过']],i.done?i.status:'done')}</select></label>
+   <label class="field">任务处理<select name="status">${options([['done','完成'],['open',i.fixed?'待完成 · 暂存':'待完成 · 暂存或延期'],['skip','跳过']],i.done?i.status:'done')}</select></label>
    <label class="field" id="delay-wrap">本轮延期至<input type="datetime-local" name="delay" value="${i.deferred?when(i.start):''}"><small>原定 ${stamp(planned)}，留空恢复原计划。后续步骤不移动。</small></label>
    <label class="field" id="reason-wrap">跳过或更正原因<textarea name="reason" maxlength="500"></textarea></label>
    ${i.revision?btn('taskHistory','查看已保存版本 ('+i.revision+')','book','action',ref(x,i)):''}`,data=>{
     const answers=readAnswers(fields,data);if(!answers)return;
     return mutate({id:x.id,action:'record',key:i.key,base:i.revision,version:x.version,draftVersion:x.draftVersion,
       values:answers,status:data.status,flagged:!!data.flagged,note:data.note,reason:data.reason,
-      ...(data.status==='open'?{defer:data.delay||null}:{})},'已保存执行记录');
+      ...(data.status==='open'&&!i.fixed?{defer:data.delay||null}:{})},'已保存执行记录');
    },'保存记录');
   const form=dialog.querySelector('form'),status=form.elements.status;
   function update(){
-   $('delay-wrap').hidden=status.value!=='open';
+   $('delay-wrap').hidden=i.fixed||status.value!=='open';
    $('reason-wrap').hidden=!(i.done||status.value==='skip');
    form.elements.reason.required=!$('reason-wrap').hidden;
   }
@@ -150,11 +154,114 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    ${list||empty('暂无执行历史')}
    ${data.more?btn(key?'taskHistory':'records','更早的版本','','btn',`data-id="${x.id}" data-key="${safe(key)}" data-before="${data.history.at(-1).id}"`):''}`)
  }
+ const shiftRef=x=>({id:x.id,version:x.version,draftVersion:x.draftVersion});
+ function shift(x,i){
+  const defaults=[15,30,60],modes=[['single','仅本轮'],['follow','顺延后续'],['avoid','避开冲突']];
+  const base={...shiftRef(x),key:i.key};
+  let serial=0,ready,timer,controller;
+  showForm('调整排期',`<section class="shift-panel">
+   <div><strong>${safe(i.title)}</strong><p class="sub">${safe(x.name)} · 原定 ${stamp(i.start)}</p></div>
+   <label class="field">延期至 · 北京时间<input id="shift-start" type="datetime-local" required min="${when(i.start+60000)}" value="${when(i.start+1800000)}"></label>
+   <div class="shift-add" role="group" aria-label="相对原定时间推迟">
+    ${defaults.map(n=>`<button type="button" data-add="${n}">+${n} 分钟</button>`).join('')}
+   </div>
+   <div class="shift-modes" role="group" aria-label="调整范围">
+    ${modes.map(([mode,label])=>`<button type="button" data-shift="${mode}" aria-pressed="${mode==='single'}">${label}</button>`).join('')}
+   </div>
+   <p class="sub" id="shift-hint"></p>
+   <div id="shift-preview" aria-live="polite" aria-atomic="true"></div>
+  </section>`,async()=>{
+   if(!ready||ready.start!==requested()||ready.mode!==mode())return;
+   const body=ready;
+   ready=null;
+   panel.inert=true;
+   try{await mutate({...base,...body,action:'applyShift'},'排期已更新，可在实验入口撤销')}
+   finally{
+    panel.inert=false;
+    // A conflict may have refreshed the run. Never reuse a rejected preview.
+    if(dialog.open&&panel.isConnected){
+     submit.disabled=true;
+     if(run(x.id)?.version!==x.version||run(x.id)?.draftVersion!==x.draftVersion)panel.inert=true;
+     else preview.innerHTML='<button class="action" type="button" data-retry>重新预览</button>'
+    }
+   }
+  },'应用调整');
+  const input=$('shift-start'),panel=input.closest('.shift-panel'),preview=$('shift-preview'),error=$('run-error');
+  const submit=dialog.querySelector('[type=submit]');
+  const mode=()=>panel.querySelector('[data-shift][aria-pressed=true]').dataset.shift;
+  const requested=()=>Date.parse(input.value+':00+08:00');
+  const current=n=>n===serial&&dialog.open&&panel.isConnected;
+  const short=t=>date(t)===date(i.start)?time(t):stamp(t);
+  const changeRow=c=>`<li><strong>${safe(c.title)}</strong>
+   <span><span class="sub">${short(c.from)}</span> → <b>${short(c.to)}</b> – ${date(c.end)===date(c.to)?time(c.end):stamp(c.end)}</span></li>`;
+  async function load(n,start,scope){
+   if(!current(n))return;
+   const pending=new AbortController();
+   controller=pending;
+   const timeout=setTimeout(()=>pending.abort(),15000);
+   try{
+    const r=await labFetch('/api/experiments',{method:'POST',headers:{'X-Lab-Action':'experiments','Content-Type':'application/json'},
+     body:JSON.stringify({...base,action:'previewShift',start,mode:scope}),signal:pending.signal});
+    const data=await r.json();
+    if(!current(n))return;
+    if(!r.ok){
+     if(r.status===409){refresh(true);throw Error('日程有更新，请关闭后重新打开。')}
+     throw Error(data.error||'未能预览，请重试。')
+    }
+    const {changes,warnings,notices=[],blocked,token,alertCount}=data;
+    const alerts=Number.isInteger(alertCount)?' · '+alertCount+' 次提醒':'';
+    preview.innerHTML=`${warnings.length?`<div class="shift-warnings">${warnings.map(w=>`<p>${safe(w)}</p>`).join('')}</div>`:''}
+     ${notices.length?`<div class="shift-warnings shift-notices">${notices.map(w=>`<p>${safe(w)}</p>`).join('')}</div>`:''}
+     <strong>${changes.length} 项变动${alerts}</strong>
+     <ul>${changes.slice(0,4).map(changeRow).join('')}</ul>
+     ${changes.length>4?`<details><summary>另有 ${changes.length-4} 项</summary><ul>${changes.slice(4).map(changeRow).join('')}</ul></details>`:''}`;
+    submit.textContent=blocked?'无法调整':warnings.length?'仍然调整':'应用调整';
+    if(!blocked&&changes.length&&token){
+     ready={mode:scope,start,token};
+     submit.disabled=false
+    }
+   }catch(e){
+    if(!current(n))return;
+    error.textContent=e.name==='AbortError'?'预览超时，请重试。':e.message;
+    preview.innerHTML='<button class="action" type="button" data-retry>重新预览</button>'
+   }finally{clearTimeout(timeout)}
+  }
+  function update(wait=0){
+   clearTimeout(timer);controller?.abort();
+   const n=++serial,start=requested(),scope=mode();
+   ready=null;submit.disabled=true;submit.textContent='应用调整';error.textContent='';
+   $('shift-hint').textContent=({single:'只改这一次，其他任务保持原时刻。',follow:'只顺延有依赖的待办，保留固定预约。',avoid:'避开其他任务和固定预约，必要时将本轮再推迟。'})[scope];
+   for(const button of panel.querySelectorAll('[data-add]'))button.setAttribute('aria-pressed',String(start===i.start+Number(button.dataset.add)*60000));
+   if(!input.validity.valid||!Number.isFinite(start)||start<=i.start){preview.textContent='请选择晚于原定时间的时刻。';return}
+   preview.textContent='正在核对日程…';
+   timer=setTimeout(()=>load(n,start,scope),wait)
+  }
+  panel.onclick=e=>{
+   const button=e.target.closest('button');
+   if(!button)return;
+   if(button.hasAttribute('data-add'))input.value=when(i.start+Number(button.dataset.add)*60000);
+   if(button.hasAttribute('data-shift'))for(const b of panel.querySelectorAll('[data-shift]'))b.setAttribute('aria-pressed',String(b===button));
+   update()
+  };
+  input.oninput=()=>update(180);
+  dialog.addEventListener('close',()=>{serial++;clearTimeout(timer);controller?.abort()},{once:true});
+  update()
+ }
  let request=0;
  async function action(a,x,key,b){
   if(a==='awake')return keepScreen(!awake());
-  if(!['fill','records','taskHistory','revertRecord'].includes(a))return;
+  if(!['fill','records','taskHistory','revertRecord','shift','undoShift'].includes(a))return;
+  if(a==='undoShift'){
+   if(!x.canUndoShift)return refresh(true);
+   return showForm('撤销上次调期',`<p>${safe(x.name)} · 恢复最近一次调整前的日程。调整后已录入或已处理的任务保留现状。</p>`,
+    ()=>mutate({...shiftRef(x),action:'undoShift'},'已撤销上次调期'),'确认撤销')
+  }
   const i=x.items.find(i=>i.key===key);
+  if(a==='shift'){
+   if(!canShift(i)||x.state!=='active'){toast('该步骤当前无法调整，请刷新。');return}
+   if(dirty()&&!confirm('调整排期将退出记录表单，未保存的内容会丢失。继续吗？'))return;
+   return shift(x,i)
+  }
   if(a==='revertRecord'){
    if(!i||x.version!==Number(b.dataset.version)){showForm('实验已更新','请重新打开历史版本。');return}
    const target=Number(b.dataset.target);

@@ -121,6 +121,14 @@ export function openDatabase(filename) {
       deleted INTEGER, links TEXT NOT NULL, origin TEXT NOT NULL,
       bytes INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(account,id,version)
     )`);
+    // Append-only schedule changes live outside the measurement journal.
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_schedule_changes(
+      experiment TEXT NOT NULL REFERENCES lab_experiments(id), version INTEGER NOT NULL,
+      task TEXT NOT NULL, draft_version INTEGER NOT NULL, execution_version INTEGER NOT NULL,
+      previous INTEGER, effective INTEGER, stamp INTEGER NOT NULL, actor TEXT NOT NULL,
+      action TEXT NOT NULL, PRIMARY KEY(experiment,version,task)
+    );
+    CREATE INDEX IF NOT EXISTS schedule_task ON lab_schedule_changes(experiment,task,version);`);
     return db;
   } catch (err) {
     db.close();
@@ -164,7 +172,7 @@ function prepareUpgrade(db,filename){
     ['lab_users','pre-users-'],['lab_experiments','pre-experiments-'],
     ['lab_execution','pre-5.5-'],['lab_attachments','pre-5.5.1-'],
     ['lab_sync_receipts','pre-5.5.2-'],['lab_datasets','pre-5.6.0-'],['lab_charts','pre-5.6.1-'],
-    ['lab_results','pre-5.8.1-'],['lab_office','pre-5.9.0-']
+    ['lab_results','pre-5.8.1-'],['lab_office','pre-5.9.0-'],['lab_schedule_changes','pre-5.9.2-']
   ].find(([name])=>!exists(db,name));
   if(!missing)return;
   const folder=join(dirname(filename),'backups');

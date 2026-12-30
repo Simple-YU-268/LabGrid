@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.9.2 延期与冲突预览
+
+点待办时间或「执行 → 延期」，选择仅本轮、顺延后续或避开冲突。先看时间和提醒变化，再确认。固定预约和已处理记录保持原样。日历分日显示跨夜任务，切换项目仍会提示与其他实验的冲突。[排期说明](docs/wiki/Calendar-and-Reminders.md)
+
 ## 5.9.1 可编辑报告与文档模板
 
 从「实验报告」点「生成可编辑副本」，保留当时的实验笔记、执行记录与已纳入的分析摘要。可以在文末插入其他已存结果，原记录和统计快照保持不变。在「数据 → 表格与文档 → 文档」新建周报、计划，或套用自己的模板。[文档使用说明](docs/wiki/Records-and-Charts.md)
@@ -171,7 +175,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.9.1-amd64.tar
+docker load -i fermentation-notes-5.9.2-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

@@ -54,7 +54,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','quick-run.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','quick-run.js','calendar-model.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 

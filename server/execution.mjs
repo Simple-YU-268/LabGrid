@@ -1,3 +1,4 @@
+import {effectiveDelay,overlayShifts} from './reschedule.mjs';
 import {reply} from './db.mjs';
 import {Schedule} from './schedule.mjs';
 import {agenda} from './ical-feed.ts';
@@ -11,7 +12,7 @@ export function states(db,id){
   const rows=db.prepare(`SELECT e.task,e.status,e.deferred,e.flagged,e.version FROM lab_execution e
     WHERE experiment=? AND task<>'' AND version=(SELECT max(version) FROM lab_execution
       WHERE experiment=e.experiment AND task=e.task)`).all(id);
-  return new Map(rows.map(r=>[r.task,r]));
+  return overlayShifts(db,id,new Map(rows.map(r=>[r.task,r])));
 }
 
 // Look back by occurrence, not save time. A later correction to round one
@@ -84,7 +85,10 @@ export function record(db,e,actor,body,captured){
   const old=prev?JSON.parse(prev.snapshot):{values:{},note:'',flagged:false,fields};
   let {values,note,flagged}=old;
   let status=prev?.status||(db.prepare('SELECT 1 FROM lab_task_marks WHERE experiment=? AND task=?').get(e.id,key)?'done':'open');
-  let deferred=prev?.deferred??null;
+  const shifted=effectiveDelay(db,e.id,key,prev);
+  if(shifted&&body.defer!==undefined&&(!Number.isSafeInteger(body.version)||body.version<shifted.version))
+    return fail('本轮排期已变更，请刷新后再试。',409);
+  let deferred=shifted?shifted.effective:prev?.deferred??null;
   let reason=body.reason??'';
   if(!text(reason,500))return fail('原因最多 500 字。');
   reason=reason.trim();

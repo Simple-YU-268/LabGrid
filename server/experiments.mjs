@@ -1,3 +1,4 @@
+import {shift,reversible} from './reschedule.mjs';
 import {states,record,records,lifecycle,sampleRosters} from './execution.mjs';
 import {Schedule} from './schedule.mjs';
 import {randomUUID, randomBytes, createHash} from 'node:crypto';
@@ -29,20 +30,22 @@ export function summary(db,e){
   const marks=new Set(db.prepare('SELECT task FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>x.task));
   const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
   const entries=states(db,e.id), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
+  const fixed=new Set(draft?.nodes.filter(n=>n.mode==='fixed').map(n=>n.key));
   const items=agenda(guide,draft,timers,entries).map(({key,title,start,end,group,lane,step,needsDecision})=>({
     key,title,start,end,group,lane,step,needsDecision,
-    ...(step?{fieldCount:forms.get(step),status:entries.get(key)?.status||(marks.has(key)?'done':'open'),
+    ...(step?{...(fixed.has(step)?{fixed:true}:{}),fieldCount:forms.get(step),status:entries.get(key)?.status||(marks.has(key)?'done':'open'),
       flagged:!!entries.get(key)?.flagged,deferred:!!entries.get(key)?.deferred,revision:entries.get(key)?.version||0}:{}),
     done:group==='步骤'?marks.has(key)||entries.get(key)?.status==='skip':group==='批次记录'&&guide.pos>=progress[key]
   })).sort((a,b)=>a.start-b.start);
   const last=guide?.log.at(-1);
-  return {...row,items,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
+  const draftVersion=current(db,e.id,'draft');
+  return {...row,items,canUndoShift:writable(e)&&reversible(db,e.id,draftVersion,items).length>0,clockCount:timers.length,position:guide?.pos,guidePaused:!!guide?.paused,record:guide?.id,
     customOnly:guide?.customOnly===true,plan:guide?.plan,...workflowInfo(draft),libraryInfo:library.map(workflowInfo),
     hasSamples:!!draft?.nodes.some(n=>n.recordFields?.some(f=>f.type==='samples')),
     notes:guide?.log.length||0,samples:Object.keys(guide?.samples||{}).length,
     last:last?{text:last.text.slice(0,120),at:last.recorded}:null,
     pending:items.filter(i=>i.needsDecision).length,draft:draft?.title,library:library.map(x=>x.title),
-    docsVersion:current(db,e.id,'guide'),draftVersion:current(db,e.id,'draft'),libraryVersion:current(db,e.id,'templates')};
+    docsVersion:current(db,e.id,'guide'),draftVersion,libraryVersion:current(db,e.id,'templates')};
 }
 
 function overview(db,account,req){
@@ -183,6 +186,10 @@ export function change(db,actor,body,captured){
     if(body.docsVersion!==current(db,e.id,'guide'))return fail('实验记录已更新，请刷新后再试',409);
     guide.log.push({eventId:randomUUID(),recorded:wall(),who:actor.username,text,when:captured?new Date(captured+28800000).toISOString().slice(0,16):''});
     if(!write(db,e.id,'guide',guide,body.docsVersion))return fail('记录超出容量或已变更',409);
+  }else if(['previewShift','applyShift','undoShift'].includes(action)){
+    if(!writable(e)||body.draftVersion!==current(db,e.id,'draft'))return fail('流程已变更，请刷新',409);
+    const response=shift(db,e,actor,body,summary);
+    if(response)return response;
   }else if(['mark','record','restoreRecord'].includes(action)){
     if(!writable(e)||body.draftVersion!==current(db,e.id,'draft'))return fail('流程已变更，请刷新',409);
     const error=record(db,e,actor,body,captured);
