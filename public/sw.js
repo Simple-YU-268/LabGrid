@@ -1,6 +1,6 @@
 'use strict';
 // Cache only the anonymous shell. User documents never enter CacheStorage.
-const cacheName='lab-public-v5.11.2',fallback='/offline.html';
+const cacheName='lab-public-v5.12.0',fallback='/offline.html';
 const shell=[fallback,'/wiki.html','/wiki.css','/wiki.js','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/appearance.css','/icon-192.png','/login.css','/apple-touch-icon.png','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName);await cache.addAll(shell);
@@ -29,16 +29,31 @@ self.addEventListener('fetch',e=>{
  }
  if(shell.includes(url.pathname))e.respondWith(networkFirst(e.request,url.pathname));
 });
+const stepToken=value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value)?value:'';
 self.addEventListener('push',e=>{
- let data={};try{data=e.data.json()}catch{}
+ let data={};try{data=e.data.json()||{}}catch{}
+ const step=data.type==='step';
  e.waitUntil(self.registration.showNotification('发酵手记',{
-  body:data.body||'倒计时已到期。',icon:'/icon-192.png',tag:data.tag||'timer',lang:'zh-CN',requireInteraction:false
+  body:data.body||(step?'实验步骤提醒。':'倒计时已到期。'),icon:'/icon-192.png',tag:data.tag||(step?'step':'timer'),lang:'zh-CN',requireInteraction:false,
+  ...(step?{data:{type:'step',token:stepToken(data.token)}}:{})
  }))
 });
 self.addEventListener('notificationclick',e=>{
  e.notification.close();
  e.waitUntil((async()=>{
    const all=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+   if(e.notification.data?.type==='step'){
+    const token=stepToken(e.notification.data.token);
+    // Never navigate an editor away from its work, or trust a push-supplied URL.
+    for(const tab of all){
+     const url=new URL(tab.url);
+     if(url.origin!==self.location.origin||!['/','/dashboard.html','/login.html'].includes(url.pathname))continue;
+     try{
+      await tab.focus();tab.postMessage({type:'open-step',token});return
+     }catch{/* The window closed while the notification was being handled. */}
+    }
+    return self.clients.openWindow('/#step='+token)
+   }
    for(const tab of all){
     const url=new URL(tab.url);
     if(url.origin===self.location.origin&&['/','/dashboard.html','/archive.html','/editor','/editor.html','/index.html'].includes(url.pathname)){

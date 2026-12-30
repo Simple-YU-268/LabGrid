@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.12.0 排期复核与步骤提醒
+
+新建实验时自动复核同账号的跨项目占用。独占设备冲突需调整，到场重叠可确认继续。打开「本机推送 → 实验步骤」，点通知直接查看或填写对应轮次。原有倒计时和 iCal 设置保持不变。[查看操作指南](docs/wiki/Calendar-and-Reminders.md)
+
 ## 5.11.2 截止时间保护
 
 在「新建实验」或「再做一次」中填写最晚完成时间后，收起预览仍会保留限制。打开预览点「清除截止」可解除。创建前会按最终步骤重新核对截止时间。修复中文选词时误加步骤和手机横屏输入长名称时焦点被遮挡的问题。
@@ -89,7 +93,7 @@
 | 可视化编辑器 | 依赖图、条件分支、并行任务、多项汇合、调整预览和独立试运行 |
 | 记录与样品 | 分组登记、复核、关联日志、CSV 导出、化学式快捷输入 |
 | 全局计时 | 放大显示、暂停与恢复，通过服务器时间戳跨设备同步 |
-| iCal 与推送 | 只读订阅、通用标题、链接撤销，以及关页后的倒计时通知 |
+| iCal 与推送 | 只读订阅、通用标题、链接撤销，以及按设备设置的步骤和倒计时通知 |
 | 数据中心 | 关联实验、复用指标、编辑数据表、汇总执行记录、CSV 导入导出 |
 | 可视化分析工作台 | 交互式配置图表、跨数据集复用、分组对比、均值及 SD / SEM 误差棒 |
 | 数据管理 | 管理员和成员登录、SQLite、版本历史、旧版 JSON 导入、备份恢复 |
@@ -195,7 +199,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.11.2-amd64.tar
+docker load -i fermentation-notes-5.12.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```
@@ -215,7 +219,7 @@ docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 
 1. Safari 打开 HTTPS 站点，选择「共享」→「添加到主屏幕」，如有「作为网页 App 打开」开关请开启。
 2. 从主屏幕进入，点击「发酵手记」→「订阅 iCal」，选择来源，生成链接并在系统日历中订阅。保管好链接，任何持有人都能读取勾选的日程。
-3. iOS 16.4 及以上可以在「倒计时推送」中允许本机通知并发送测试提醒。网页关闭后由服务器负责触发。日历刷新和系统推送均可能延迟。
+3. iOS 16.4 及以上可以从主屏幕应用的「本机推送」选择实验步骤或倒计时，允许通知后发送测试提醒。网页关闭后由服务器负责触发。日历刷新和系统推送均可能延迟。
 
 更多细节请参阅 [部署、备份与旧版迁移](docs/deployment.md)。默认数据库在容器 `/app/data/lab.sqlite`，由 `labdata` 命名卷保存。切勿将 `.env`、数据库、备份、订阅链接、推送密钥或实际记录上传至 GitHub。升级前先备份，不要执行 `docker compose down -v`。
 

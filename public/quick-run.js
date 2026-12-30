@@ -259,6 +259,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    $('.qr-plan summary span').textContent=(when||'请选择时间')+(manual.hidden?'':' · '+reminder);
    $('.run-extras summary span').textContent=$('[name=project]').value.trim()||'请选择项目';
    if(manual.hidden){
+    button.textContent='开始实验';
     estimate.hidden=false;
     estimate.classList.remove('amber');
     estimate.textContent=when?'开始于 '+when:'请选择开始时间';
@@ -343,7 +344,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
       </details>`:''}
      ${appointmentChoices(detail)}
      ${original&&!original.customOnly?'<small>保留原有批次引导日程。</small>':''}`;
-   button.textContent='开始实验';preview()
+   preview()
   }
   function clearError(){
    message.textContent='';
@@ -507,10 +508,18 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const body=compose(data);
    if(!body)return;
    if(deadline.value)body.deadline=deadline.value;
+   body.checkConflicts=true;
+   const token=planning.confirmation(),sent=snapshot();
+   if(token)body.confirmConflicts=token;
    const count=original?.stepCount??template?.info?.stepCount??body.workflow?.nodes.length;
    const customOnly=original?.customOnly??body.customOnly;
    await mutate(body,'实验已创建',count?'execute':customOnly?'editor':'guide',result=>{
-    if(result.field!=='deadline'||!form.isConnected||!dialog.open)return false;
+    if(result.field!=='deadline'&&result.field!=='conflicts')return false;
+    if(!form.isConnected||!dialog.open)return true;
+    if(snapshot()!==sent){fail('内容已修改，请重新提交。');return true}
+    if(result.field==='conflicts'){
+     clearError();button.textContent='重试创建';planning.revealConflicts(result);return true
+    }
     planning.revealDeadline();fail(result.error,deadline);return true
    })
   }

@@ -2,6 +2,21 @@
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 (()=>{
  const $=id=>document.getElementById(id),dialog=$('modal'),identity=document.body.dataset;
+ // A cached home page cannot resolve a reminder against the signed-in account.
+ // Keep offline edits intact and retry the original token only on user request.
+ if(!identity.scope&&['/','/dashboard.html'].includes(location.pathname)){
+  const notice=document.createElement('p');notice.setAttribute('role','alert');
+  const explain=token=>{
+   notice.textContent='请联网后核对提醒对应的轮次。';
+   if(typeof token==='string'&&/^[0-9a-f]{32}$/.test(token)){
+    const link=document.createElement('a');link.textContent='重新打开提醒';
+    link.href=(location.pathname==='/'?'/dashboard.html':'/')+'#step='+token;notice.append(link)
+   }
+   $('message').before(notice)
+  };
+  if(location.hash.startsWith('#step='))explain(location.hash.slice(6));
+  navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open-step')explain(e.data.token)})
+ }
  const when=t=>new Date(t+28800000).toISOString().slice(0,16),stamp=t=>when(t).replace('T',' ');
  const btn=(act,label,icon,cls='',attrs='')=>`<button type="button" data-do="${act}" class="${cls}" ${attrs}>${safe(label)}</button>`;
  const options=(list,v)=>list.map(([id,name])=>`<option value="${safe(id)}" ${id===v?'selected':''}>${safe(name)}</option>`).join('');

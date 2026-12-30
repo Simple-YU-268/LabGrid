@@ -162,3 +162,113 @@ test('a subset of fixed appointments can move with a new start, including deadli
  check(copied.items.map(i=>({...i,start:wall(i.start)})),chosen.start);
  assert.equal((await runs()).find(r=>r.id===id).appointments[1].fixed,date(4)+'T15:00')
 });
+
+test('two simultaneous creations compete for one instrument, including at a previously suggested time',async t=>{
+ const {f,u,preview,create,runs}=await setup(t);
+ const peer=await f.login();
+ const body={action:'create',name:'检测',checkConflicts:true,customOnly:true,plan,
+  deadline:date(4)+'T10:00',workflow:{nodes:[{...step,equipment:'设备 A',presence:'none'}]}};
+ const submit=(user,data)=>f.raw(user,'/api/experiments',data,'experiments');
+ const before=await runs();
+ const results=await Promise.all([submit(u,body),submit(peer,{...body,project:'其他项目'})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const rejected=await results.find(r=>r.status===409).json();
+ assert.equal(rejected.field,'conflicts');
+ assert.ok(rejected.blocked);
+ assert.equal(rejected.confirmToken,undefined);
+ assert.deepEqual(rejected.conflicts,[{equipment:'设备 A',runName:'检测',title:step.name,other:step.name,
+  start:plan,end:date(4)+'T09:20'}]);
+ assert.ok(!('affected' in rejected));
+ const {checkConflicts,...oldClient}=body;
+ assert.equal((await f.api(u,'experiments',oldClient,409)).blocked,true);
+ assert.equal((await f.api(u,'experiments',{...body,checkConflicts:false},409)).blocked,true);
+ assert.equal((await runs()).length,before.length+1);
+ const {candidates}=await preview({plan,workflow:body.workflow,customOnly:true,preferences:{deadline:body.deadline}});
+ assert.equal(candidates[0].start,date(4)+'T09:40');
+ assert.equal(candidates[0].end,body.deadline);
+ const chosen={...body,plan:candidates[0].start};
+ await create({...chosen,name:'抢先预约'},peer);
+ const count=()=>f.lab.db.prepare('SELECT total_changes() AS n').get().n,changes=count();
+ const blocked=await f.api(u,'experiments',{...chosen,confirmConflicts:'forged'},409);
+ assert.equal(blocked.conflicts[0].runName,'抢先预约');
+ assert.equal(count(),changes);
+ // Both adjacent bookings may touch the ends of the new slot.
+ assert.ok((await create({...body,plan:date(4)+'T09:20'})).id)
+});
+
+test('attendance consent is bound to the submitted schedule and every overlapping booking, even nested ones',async t=>{
+ const {f,u,create,runs}=await setup(t);
+ const body={action:'create',name:'到场核对',plan,checkConflicts:true,customOnly:true,workflow:{nodes:[step]}};
+ const reject=async data=>{
+  const before=await runs();
+  const response=await f.api(u,'experiments',{...body,...data},409);
+  assert.deepEqual(await runs(),before);
+  assert.equal(response.field,'conflicts');
+  return response
+ };
+ // Older clients can still create without an opt-in or confirmation.
+ await create({...quick,name:'主实验',project:'另一个项目'});
+ const first=await reject();
+ assert.equal(first.blocked,false);
+ assert.ok(first.confirmToken);
+ assert.equal(first.conflictCount,1);
+ assert.equal(first.conflicts[0].runName,'主实验');
+ assert.equal(first.conflicts[0].equipment,'');
+ const consent={confirmConflicts:first.confirmToken};
+ assert.notEqual((await reject({...consent,plan:date(4)+'T09:02'})).confirmToken,first.confirmToken);
+ await create({...body,name:'嵌套预约',checkConflicts:false,workflow:{nodes:[{...step,offset:5,len:5}]}});
+ const changed=await reject(consent);
+ assert.equal(changed.conflictCount,2);
+ assert.notEqual(changed.confirmToken,first.confirmToken);
+ assert.ok(changed.conflicts.some(c=>c.runName==='嵌套预约'));
+ assert.ok((await create({...body,confirmConflicts:changed.confirmToken})).id);
+ await f.api(u,'experiments',{...body,checkConflicts:'yes'},400);
+ await f.api(u,'experiments',{...body,checkConflicts:false,...consent},400)
+});
+
+test('creation follows actual attendance edges and ignores paused, trashed, completed and foreign reservations',async t=>{
+ const {f,u,create,runs}=await setup(t);
+ const one=extra=>({plan,customOnly:true,workflow:{nodes:[{...step,...extra}]}});
+ const {generated}=await f.api(u,'accounts',{action:'create',username:'visitor'});
+ const guest=await f.login('visitor',generated);
+ await create({...one({equipment:'A'}),name:'其他账号'},guest);
+ for(const action of ['paused','trash','mark']){
+  const {id}=await create({...one({equipment:'A'}),name:action});
+  const source=(await runs()).find(r=>r.id===id);
+  await f.api(u,'experiments',{action,id,version:source.version,draftVersion:source.draftVersion,key:source.items[0].key,done:true})
+ }
+ await create({...one({presence:'edges',len:40}),name:'首尾到场'});
+ const body={action:'create',name:'填空',checkConflicts:true,...one({equipment:'A',offset:4,len:15})};
+ const warning=await f.api(u,'experiments',body,409);
+ assert.equal(warning.blocked,false);
+ assert.equal(warning.conflictCount,1);
+ assert.equal(warning.conflicts[0].end,date(4)+'T09:05');
+ assert.doesNotMatch(JSON.stringify(warning),/其他账号|paused|trash|mark/);
+ assert.ok((await create({...body,...one({equipment:'A',offset:5,len:30})})).id)
+});
+
+test('fixed appointments are enforced for copied runs and templates, and parallel steps cannot share an instrument',async t=>{
+ const {f,u,create,preview,runs}=await setup(t);
+ const machine={...step,mode:'fixed',timing:'strict',equipment:'A'};
+ const {id}=await create({plan,customOnly:true,workflow:{nodes:[machine]}});
+ const workspace=body=>f.api({...u,run:id},'workspace',body);
+ const {docs:{draft}}=await workspace();
+ await workspace(save('templates',[draft]));
+ const before=await runs();
+ for(const mode of [{again:true,sourceGuideVersion:1},{template:0,customOnly:true}]){
+  const input={source:id,sourceVersion:1,plan:newPlan,...mode};
+  const rejected=await f.api(u,'experiments',{action:'create',name:'复制',checkConflicts:true,...input},409);
+  assert.ok(rejected.blocked);
+  assert.equal(rejected.conflicts[0].start,plan);
+  assert.match((await preview(input)).notice,/固定/)
+ }
+ assert.deepEqual(await runs(),before);
+ const moved=await create({source:id,sourceVersion:1,plan:newPlan,again:true,shiftFixed:true,checkConflicts:true});
+ assert.equal(wall((await runs()).find(r=>r.id===moved.id).items[0].start),newPlan);
+ const parallel=equipment=>({action:'create',name:'并行',plan:date(7)+'T09:00',customOnly:true,checkConflicts:true,
+  workflow:{nodes:[{...step,equipment:'A'},{...step,key:'b',name:'同步',mode:'parallel',base:'a',equipment}]}});
+ const clash=await f.api(u,'experiments',parallel('A'),409);
+ assert.equal(clash.blocked,true);
+ assert.equal(clash.conflicts[0].runName,'');
+ assert.ok((await create(parallel('B'))).id)
+});

@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url),'utf8');
 export function fixturePage(){
  const setup=`<script>
+ Object.defineProperty(navigator,'serviceWorker',{value:new EventTarget()});
  const run={id:'demo',name:'示例批次 · 一组较长的实验名称用于检查换行与焦点',project:'样例项目',record:'A-01',
    items:[{step:'a',group:'步骤',start:Date.now(),key:'a',title:'核对记录',fieldCount:1,equipment:'工作台 A',presence:'edges'}],
    state:'active',color:'#097563',samples:3,notes:2,library:[],draftVersion:1,docsVersion:1,stepCount:1,fieldCount:1,fixedCount:0,customOnly:true};
@@ -224,6 +225,24 @@ export async function exercise(w,layout=false){
   check(createBody?.deadline===endField.value&&!$('#plan-content').hidden&&doc.activeElement===endField,'send folded deadline and reveal error');
   click('#plan-clear');
   check(!endField.value&&!$('#plan-limit').textContent&&!$('#run-error').textContent,'clear deadline explicitly');
+  const conflict={title:'核对',runName:'其他项目实验',other:'设备登记',start:'2031-02-02T13:00',end:'2031-02-02T13:30'};
+  const submissions=[];
+  w.fetch=async(url,options)=>{
+   const body=JSON.parse(options.body);
+   if(body.action!=='create')return savedFetch(url,options);
+   submissions.push(body);
+   const blocked=!!body.confirmConflicts;
+   return {ok:false,status:409,json:async()=>({field:'conflicts',blocked,conflictCount:1,
+    conflicts:[{...conflict,equipment:blocked?'设备 A':''}],confirmToken:blocked?undefined:'reviewed',
+    error:blocked?'设备已被占用':'到场时间重叠'})}
+  };
+  await runForm.onsubmit({preventDefault(){},target:runForm});
+  check(submissions[0].checkConflicts&&!submissions[0].confirmConflicts&&!submissions[0].deadline,'check conflicts without implicit consent');
+  check(!$('#plan-confirm').hidden&&$('#plan-conflicts').textContent.includes('其他项目实验'),'explain overlapping visit in the same form');
+  click('#plan-confirm');
+  await wait(()=>$('#plan-confirm').hidden);
+  check(submissions[1]?.confirmConflicts==='reviewed'&&$('#plan-conflicts').textContent.includes('设备 A'),'new exclusive conflict blocks the confirmed time');
+  check($('#run-form').open&&$('#run-form [name=name]').value===submissions[0].name,'keep input after simultaneous change');
   click('#plan-open')
  }finally{w.fetch=savedFetch}
  click('#run-form [data-do="close"]');
@@ -509,5 +528,64 @@ export async function exercise(w,layout=false){
  search.value='absent';search.dispatchEvent(new w.Event('input',{bubbles:true}));
  click('[data-do="resetFilters"]');
  check(doc.activeElement.id==='query'&&!!$('.run-card'),'search reset');
- fit()
+ fit();
+
+ // A reminder can refer to a different run of the same name and a later repeat.
+ {
+  const token='0123456789abcdef0123456789abcdef',key=JSON.stringify(['workflow','a',2]);
+  const prior=w.fetch,base=(await (await prior('/api/experiments')).json()).runs[0];
+  const start=Date.parse('2031-04-01T23:55:00+08:00');
+  const item={...base.items[0],title:'核对记录 · 第三轮',start:start+1200000,key,revision:0};
+  const target={...base,id:'duplicate',version:3,items:[base.items[0],item]};
+  const writes=[],reads=[];
+  let status=200;
+  const reply=(data,status=200)=>({ok:status===200,status,headers:new w.Headers(),json:async()=>data});
+  w.fetch=async(path,opts)=>{
+   if(path==='/api/push'){
+    const data=JSON.parse(opts.body);
+    check(opts.method==='POST'&&opts.headers.get('X-Lab-Action')==='push'&&data.action==='resolve'&&data.token===token,'resolve reminder');
+    if(!status)throw Error('offline');
+    return reply({id:target.id,key,start},status)
+   }
+   if(path.startsWith('/api/experiments?')){
+    const params=new w.URLSearchParams(path.split('?')[1]);
+    reads.push([params.get('records'),params.get('task'),params.has('form')]);
+    return reply({version:target.version,draftVersion:target.draftVersion,fields:[],planned:start,
+     history:item.done?[{title:item.title,task:key,version:1,stamp:start,fields:[],status:'done',note:'现场确认'}]:[]})
+   }
+   if(path==='/api/experiments'&&opts.method==='POST'){
+    writes.push(JSON.parse(opts.body));
+    item.done=true;item.revision++;item.status='done';target.version++;
+    return reply({})
+   }
+   if(path==='/api/experiments')return reply({runs:[base,target],now:Date.now()});
+   return prior(path,opts)
+  };
+  const notify=()=>w.navigator.serviceWorker.dispatchEvent(new w.MessageEvent('message',{data:{type:'open-step',token}}));
+  const closeForm=async selector=>{
+   click('#run-form '+selector);
+   await wait(()=>!$('#run-form').open)
+  };
+  w.location.hash='step='+token;
+  await wait(()=>$('#run-form[open] #delay-wrap'));
+  check(w.location.hash==='#execute'&&$('#exec-run').value===target.id,'select reminder experiment');
+  check(reads[0][0]===target.id&&reads[0][1]===key&&reads[0][2]&&!writes.length,'open matching repeat without writing');
+  check($('#run-form').textContent.includes('已改期')&&$('#run-form').textContent.includes('2031-04-02 00:15'),'show cross-day move');
+  input('#run-form [name=note]','现场确认');notify();
+  check($('#step-choice[open] a').hash==='#step='+token,'offer a separate page while editing');
+  click('#step-choice button');
+  check($('#run-form [name=note]').value==='现场确认'&&reads.length===1,'protect unfinished form');fit();
+  await closeForm('[type=submit]');
+  check(writes.length===1&&writes[0].id===target.id&&writes[0].key===key&&writes[0].status==='done','record exactly this repeat');
+  notify();await wait(()=>$('#run-form[open] .exec-version'));
+  check(!reads.at(-1)[2]&&$('#run-form').textContent.includes('现场确认')&&!$('#run-form [type=submit]'),'completed reminder opens latest record');
+  await closeForm('[data-do=close]');
+  status=0;notify();await wait(()=>$('#run-form[open] [type=submit]'));
+  check($('#run-form').textContent.includes('网络'),'offline retry');
+  status=404;click('#run-form [type=submit]');
+  await wait(()=>$('#run-form').textContent.includes('已失效'));
+  check(reads.length===2&&writes.length===1&&!$('#run-form').textContent.includes(target.name),'no fallback to another task');
+  await closeForm('[data-do=close]');
+  w.fetch=prior
+ }
 }

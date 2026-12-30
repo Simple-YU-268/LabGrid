@@ -393,18 +393,23 @@ board.addEventListener('input',e=>{
   const tmp=document.createElement('div');tmp.innerHTML=catalog();
   $('run-list').replaceWith(tmp.querySelector('#run-list'))
 });
-let pending=false;
-async function refresh(force=false){
-  if(syncing){pending=pending||force;return}
+let pending;
+function refresh(force=false){
+  if(syncing){
+    if(force)return pending??=syncing.then(()=>{pending=null;return refresh(true)});
+    return
+  }
   if(!force&&(dialog.open||document.hidden||busy||document.activeElement?.matches('input,textarea,select')))return;
-  syncing=true;
+  return syncing=loadBoard().finally(()=>{syncing=false})
+}
+async function loadBoard(){
   const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),16000);
   try{
     const r=await labFetch('/api/experiments',{cache:'no-store',signal:ctrl.signal,headers:etag?{'If-None-Match':etag}:{}});
     $('sync-error').hidden=true;
     if(r.status===304){
       if(['today','execute','calendar'].includes(page())&&document.activeElement===document.body)render();
-      return
+      return loaded
     }
     const data=await r.json();
     if(!r.ok)throw Error(data.error);
@@ -412,14 +417,79 @@ async function refresh(force=false){
     offset=data.now-Date.now();runs=data.runs;loaded=true;etag=r.headers.get('etag');
     if(project&&!projects().includes(project))project='';
     if(!active().some(x=>x.id===calendarRun))calendarRun='';
-    render()
+    render();return true
   }catch{
     $('sync-error').hidden=false;
     $('sync-error').innerHTML='工作台暂时无法同步，请检查网络。<a class="btn" href="/offline.html">打开离线记录</a> '+btn('retry','重试','','action');
     if(!loaded)board.innerHTML='';
-  }finally{clearTimeout(timeout);syncing=false;if(pending){pending=false;refresh(true)}}
+  }finally{clearTimeout(timeout)}
 }
-addEventListener('hashchange',()=>{
+// A notification may arrive over another form, including a chart with local
+// edits. Let the user keep working there without replacing its DOM or draft.
+function offerStep(token){
+  const prompt=$('step-choice')||document.createElement('dialog');
+  prompt.id='step-choice';
+  prompt.setAttribute('aria-labelledby','step-choice-title');
+  prompt.innerHTML=`<div class="stack"><h2 id="step-choice-title">收到步骤提醒</h2>
+    <p>当前页面和输入将保留。</p>
+    <div class="row end"><button class="btn" type="button">继续当前操作</button>
+    <a class="btn primary" href="/#step=${token}" target="_blank" rel="noopener">新窗口查看</a></div></div>`;
+  prompt.querySelector('button').onclick=prompt.querySelector('a').onclick=()=>prompt.close();
+  prompt.onclose=()=>prompt.remove();
+  if(!prompt.open){document.body.append(prompt);prompt.showModal()}
+}
+async function openStep(token,retry=false){
+  const locked=()=>{
+    const link=$('lab-session-lock')?.querySelector('a');
+    // A different path forces a fresh login check even on the home page.
+    if(link)link.href=(location.pathname==='/'?'/dashboard.html':'/')+'#step='+token;
+    return !!link
+  };
+  const missing=()=>showForm('无法打开提醒','<p>此步骤已失效或无法访问。</p>');
+  if(typeof token!=='string'||!/^[0-9a-f]{32}$/.test(token)){
+    if(!document.querySelector('dialog[open]'))missing();
+    return
+  }
+  if(locked())return;
+  if(!retry&&(busy||document.querySelector('dialog[open],#dc-content,#dc-raw')))return offerStep(token);
+  const unavailable=()=>{
+    if(!locked())showForm('暂时无法打开提醒','<p>请检查网络，重新核对本轮的最新安排。</p>',()=>openStep(token,true),'重试')
+  };
+  showForm('步骤提醒','<p role="status" id="step-loading">正在核对最新安排…</p>');
+  const marker=$('step-loading'),current=()=>dialog.open&&marker.isConnected&&!locked();
+  const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),16000);
+  try{
+    const response=await labFetch('/api/push',{method:'POST',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json','X-Lab-Action':'push'},body:JSON.stringify({action:'resolve',token})});
+    if(!current())return;
+    if(!response.ok)return response.status>=500?unavailable():missing();
+    const {id,key,start}=await response.json();
+    // Even a refresh already in flight may predate a reschedule or completion.
+    const fresh=await refresh(true);
+    if(!current())return;
+    if(!fresh)return unavailable();
+    const x=run(id),item=x?.items?.find(i=>i.step&&i.key===key);
+    if(!item||x.deleted||!Number.isSafeInteger(start))return missing();
+    if(x.state!=='active'&&!item.done)return showForm('步骤提醒','<p>实验已暂停或结束，当前不能填写记录。</p>');
+    if(x.state==='active'){
+      history.replaceState(null,'',location.pathname+'#execute');
+      highlight();window.scrollTo(0,0)
+    }
+    await execution.openStep(x,item,start,unavailable)
+  }catch{if(current())unavailable()}
+  finally{clearTimeout(timeout)}
+}
+function stepFragment(previous='#today'){
+  if(!location.hash.startsWith('#step='))return false;
+  const token=location.hash.slice(6);
+  history.replaceState(null,'',previous);
+  openStep(token);return true
+}
+navigator.serviceWorker?.addEventListener('message',e=>{
+  if(e.data?.type==='open-step')openStep(e.data.token)
+});
+addEventListener('hashchange',e=>{
+  if(stepFragment(e.oldURL))return;
   highlight();render();
   if(!dialog.open)$('dashboard').focus({preventScroll:true});
   window.scrollTo(0,0)
@@ -429,5 +499,5 @@ addEventListener('timers-changed',()=>{if($('dash-clocks'))$('dash-clocks').inne
 document.addEventListener('visibilitychange',()=>refresh());
 setInterval(()=>refresh(),15000);
 if(['guide','log','samples'].includes(location.hash.slice(1)))location.replace('/index.html'+location.search+location.hash);
-navigation();refresh(true);
+stepFragment();navigation();refresh(true);
 })();

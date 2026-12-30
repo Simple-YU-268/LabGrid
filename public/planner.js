@@ -89,6 +89,53 @@ globalThis.LabPlanner=(()=>{
  const independent=(a,b)=>a.index!==b.index&&a.resource===b.resource&&!(a.guide&&b.guide&&!a.fixed&&!b.fixed)&&
    (a.resource||!(a.lane&&a.lane===b.lane&&a.step!==b.step));
 
+ // The write path needs the selected minute only. Keep every overlapping
+ // reservation here, including nested ones that the search frontier skips.
+ function review({draft,guide,items}){
+  const S=globalThis.LabSchedule;
+  const {rows,selected}=projection(S,draft,guide,false);
+  const byResource=new Map(),affected=[],equipment=[],attendance=[],limit=20;
+  let conflictCount=0;
+  function collision(a,b){
+   const start=Math.max(a.start,b.start),end=Math.min(a.end,b.end);
+   if(start>=end)return false;
+   // One instrument collision already covers any coincident attendance.
+   if(!a.resource&&a.equipment&&a.equipment===b.equipment)return false;
+   conflictCount++;
+   const list=a.resource?equipment:attendance;
+   if(list.length<limit)list.push({title:a.title,runName:b.runName||'',other:b.title,
+    equipment:a.resource,start:S.time(start),end:S.time(end)});
+   return true
+  }
+  for(const [index,row] of rows.entries()){
+   const t=at(row,selected);
+   for(const slot of S.occupancy({...row,start:0,end:row.len*minute})){
+    const resource=slot.equipment;
+    const current={...row,index,resource,start:t+slot.start/minute,end:t+slot.end/minute};
+    if(!byResource.has(resource))byResource.set(resource,[]);
+    const existing=byResource.get(resource);
+    for(const peer of existing)if(independent(current,peer))collision(current,peer);
+    existing.push(current)
+   }
+  }
+  for(const targets of byResource.values())targets.sort((a,b)=>a.start-b.start);
+  for(const item of items){
+   for(const slot of S.occupancy(item)){
+    const targets=byResource.get(slot.equipment);
+    if(!targets)continue;
+    const occupied={...item,start:Math.floor(local(slot.start)),end:Math.ceil(local(slot.end))};
+    let touched=false;
+    for(const target of targets){
+     if(target.start>=occupied.end)break;
+     if(collision(target,occupied))touched=true
+    }
+    if(touched)affected.push([item.runId,item.key,item.runName,item.title,slot.start,slot.end,slot.equipment])
+   }
+  }
+  return {blocked:equipment.length>0,conflictCount,conflicts:[...equipment,...attendance].slice(0,limit),
+   affected,proposed:rows}
+ }
+
  // Intersect the two linear pieces of every event pair once. Mark ranges
  // of conflicting T0 choices on a difference array, not a DAG per minute.
  function internal(rows,lo,hi){
@@ -236,5 +283,5 @@ globalThis.LabPlanner=(()=>{
    candidates.push(render(lo+buffer,'预留缓冲'));
   return finish(deadline&&S.minute(current.end)>latest?'当前安排超过截止时间，可改用下方建议。':'')
  }
- return {suggest}
+ return {suggest,review}
 })();

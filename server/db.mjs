@@ -129,6 +129,29 @@ export function openDatabase(filename) {
       action TEXT NOT NULL, PRIMARY KEY(experiment,version,task)
     );
     CREATE INDEX IF NOT EXISTS schedule_task ON lab_schedule_changes(experiment,task,version);`);
+    // A missing preference row retains the original timer-only subscription.
+    // New step deliveries reference the device, never a timer or a record.
+    transaction(db,true,()=>db.exec(`
+      CREATE TABLE IF NOT EXISTS push_devices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL DEFAULT 'owner', endpoint TEXT UNIQUE NOT NULL,
+        p256dh TEXT NOT NULL, auth TEXT NOT NULL, registered INTEGER NOT NULL,
+        expires INTEGER, tested INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS push_channels(
+        device INTEGER PRIMARY KEY REFERENCES push_devices(id) ON DELETE CASCADE,
+        steps_from INTEGER, timers_from INTEGER,
+        CHECK(steps_from IS NOT NULL OR timers_from IS NOT NULL)
+      );
+      CREATE TABLE IF NOT EXISTS step_delivery(
+        device INTEGER NOT NULL REFERENCES push_devices(id) ON DELETE CASCADE,
+        experiment TEXT NOT NULL REFERENCES lab_experiments(id) ON DELETE CASCADE,
+        task TEXT NOT NULL, start INTEGER NOT NULL, lead INTEGER NOT NULL,
+        attempt INTEGER NOT NULL, next_at INTEGER,
+        token TEXT UNIQUE NOT NULL, tag TEXT NOT NULL,
+        PRIMARY KEY(device,experiment,task,start,lead)
+      );
+      CREATE INDEX IF NOT EXISTS step_expiry ON step_delivery(start);
+    `));
     return db;
   } catch (err) {
     db.close();
@@ -172,7 +195,8 @@ function prepareUpgrade(db,filename){
     ['lab_users','pre-users-'],['lab_experiments','pre-experiments-'],
     ['lab_execution','pre-5.5-'],['lab_attachments','pre-5.5.1-'],
     ['lab_sync_receipts','pre-5.5.2-'],['lab_datasets','pre-5.6.0-'],['lab_charts','pre-5.6.1-'],
-    ['lab_results','pre-5.8.1-'],['lab_office','pre-5.9.0-'],['lab_schedule_changes','pre-5.9.2-']
+    ['lab_results','pre-5.8.1-'],['lab_office','pre-5.9.0-'],['lab_schedule_changes','pre-5.9.2-'],
+    ['push_channels','pre-5.12.0-'],['step_delivery','pre-5.12.0-']
   ].find(([name])=>!exists(db,name));
   if(!missing)return;
   const folder=join(dirname(filename),'backups');

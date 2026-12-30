@@ -7,7 +7,7 @@ const standalone=()=>matchMedia('(display-mode: standalone)').matches||!!navigat
 const a=(act,t,cls='btn')=>`<button type="button" class="${cls}" data-lab="${act}">${t}</button>`;
 const row=(act,i,t,sub)=>`<button type="button" class="lab-choose" data-lab="${act}"><i>${icon(i)}</i><span><b>${t}</b><small>${sub}</small></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m9 6 6 6-6 6"/></svg></button>`;
 const nav=(key,label)=>`<button type="button" data-lab="${key}" class="lab-tab${view===key?' on':''}" aria-pressed="${view===key}">${label}</button>`;
-const labels={accounts:'账号与成员',home:'订阅与设备',cal:'订阅 iCal',push:'倒计时推送',install:'添加到主屏幕',restore:'导入原有数据',logout:'退出登录',disable:'撤销订阅',rotate:'更换订阅链接'};
+const labels={accounts:'账号与成员',home:'订阅与设备',cal:'订阅 iCal',push:'本机推送',install:'添加到主屏幕',restore:'导入原有数据',logout:'退出登录',disable:'撤销订阅',rotate:'更换订阅链接'};
 let view='',calendar,swiper=null,info,sub,selection,rows=[],now=()=>Date.now(),job=0,backup,busy=false,installPrompt;
 const supported='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 let workerError='';
@@ -42,7 +42,7 @@ function overview(){
  const r=chosen(),isLive=r&&!r.paused&&when(r)>now();
  shell(`${r?`<div class="lab-card"><strong>${safe(r.label)}</strong><p>${r.paused?'暂停中，恢复后会更新日程':isLive?new Date(when(r)+28800000).toISOString().slice(0,19).replace('T',' ')+' 到期 · 北京时间':'已到期'}</p>${isLive?a('single','下载本次提醒 · ICS','action'):''}</div>`:''}
  ${row('cal','cal','订阅 iCal','在系统日历查看最新排期与倒计时')}
- ${row('push','bell','倒计时推送','关闭页面后，由私人服务器发送到期通知')}
+ ${row('push','bell','本机推送','分别设置实验步骤和倒计时提醒')}
  ${row('install','grid',standalone()?'网页 App 已安装':'添加到主屏幕','在 iPhone 上以独立窗口打开')}
  ${window.LabSync&&!document.body.classList.contains('run-readonly')?row('restore','up','导入原有数据','迁入当前实验，保留历史版本'):''}
  ${row('accounts','user',labAccount.admin?'成员管理':'修改密码','当前账号 · '+safe(labAccount.username))}
@@ -53,7 +53,7 @@ const check=(key,label,details,checked)=>`<label class="lab-option"><input type=
 function showCalendar(){
  const c=calendar;
  shell(`<div class="between"><b>${c.enabled?'订阅链接已开启':'选择订阅内容'}</b><span class="tag ${c.enabled?'':'neutral'}">${c.enabled?'只读':'尚未开启'}</span></div>
- <p class="lab-desc">系统日历会定期拉取更新。短倒计时建议同时开启${a('push','网页推送','lab-link')}。</p>
+ <p class="lab-desc">系统日历定期更新。也可以使用${a('push','网页推送','lab-link')}。</p>
  ${c.enabled?`<div class="lab-card"><div class="lab-inline"><a class="btn primary" rel="noreferrer" href="${safe(c.url.replace(/^https?:/,'webcal:'))}">${icon('cal')} 在日历中订阅</a>${a('copy','复制链接')}</div>
  <details><summary>手动添加与链接管理</summary><input aria-label="只读订阅地址" readonly value="${safe(c.url)}" id="lab-url">
  <p>将 HTTPS 地址粘贴到 iPhone「日历 → 添加日历 → 添加订阅日历」，再确认提醒选项。</p>
@@ -74,7 +74,7 @@ function showCalendar(){
 }
 function install(){
  shell(`<div class="lab-app"><img src="/apple-touch-icon.png" width="60" height="60" alt=""><div><b>发酵手记</b><small>${standalone()?'已从主屏幕打开':'网页 App · 使用同一个私人工作区'}</small></div></div>
- ${standalone()?`<p class="lab-desc">设备已使用独立窗口。你可以在这里开启倒计时到期提醒。</p>${a('push','管理通知','btn primary lab-wide')}`:
+ ${standalone()?`<p class="lab-desc">已从主屏幕打开，可以设置实验步骤和倒计时提醒。</p>${a('push','管理通知','btn primary lab-wide')}`:
  `<ol class="lab-steps">
    <li><b>用 Safari 打开本站</b><p>请使用服务器的 HTTPS 地址。如果正在使用内置浏览器，请先在 Safari 中打开。</p></li>
    <li><b>轻点「共享」</b><p>在页面菜单或工具栏中找到共享按钮，选择「添加到主屏幕」。</p></li>
@@ -82,7 +82,7 @@ function install(){
    ${installPrompt?a('native','安装网页应用','btn primary lab-wide'):a('address','复制本站地址','btn lab-wide')}`}`)
 }
 async function loadPush(turn){
- if(isIos&&!standalone()){shell(`<div class="lab-card"><b>先从主屏幕打开</b><p>iOS 16.4 及更新版本支持已添加到主屏幕的网页 App 接收到期通知。</p></div>${a('install','查看安装步骤','btn primary lab-wide')}`);return}
+ if(isIos&&!standalone()){shell(`<div class="lab-card"><b>先从主屏幕打开</b><p>iOS 16.4 及更新版本支持已添加到主屏幕的网页 App 接收推送通知。</p></div>${a('install','查看安装步骤','btn primary lab-wide')}`);return}
  if(!supported||workerError){shell(`<p class="lab-hint">${safe(workerError||'当前浏览器不支持网页推送。请使用受支持的浏览器和 HTTPS 地址。')}</p>${a('cal','使用 iCal 订阅','btn lab-wide')}`);return}
  const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('后台服务尚未准备好，请重新打开设置。')),8000))]);
  const current=await reg.pushManager.getSubscription();
@@ -90,13 +90,22 @@ async function loadPush(turn){
  if(turn!==job)return;
  swiper=reg;sub=current;info=prefs;showPush()
 }
+function pushChannels(){
+ // Legacy subscriptions only received timer alerts.
+ return {steps:!!info.subscribed&&info.steps===true,timers:!!info.subscribed&&info.timers!==false}
+}
 function showPush(){
- const on=info.subscribed,blocked=Notification.permission==='denied';
- shell(`<div class="lab-card"><div class="between"><b>本机到期提醒</b><span class="tag">${on&&!blocked?'已开启':blocked?'系统已阻止':'未开启'}</span></div>
- <p>${blocked?'请到系统设置中允许本应用通知，再打开此页。':on?'已订阅设备共 '+info.count+' 台。每台设备单独开启或关闭提醒。':'开启后，即使退出网页，服务器也会为进行中的倒计时发送通知。'}</p></div>
- <p class="lab-desc">提醒通过设备的系统推送服务投递，只显示通用提示。服务器需持续运行并联网，网络和系统设置可能影响到达时间。</p>
- ${on?`<div class="lab-inline">${blocked?'':a('test','发送测试提醒','btn primary')}${a('off','关闭本机推送')}</div>`:blocked?'':a('on','允许本机通知','btn primary lab-wide')}
- <p class="lab-hint">日历和网页通知相互独立。这里仅提醒倒计时到期，流程步骤的提醒由订阅日历管理。</p>`)
+ const channels=pushChannels(),blocked=Notification.permission==='denied';
+ const count=info.subscribed&&info.count>1?'已订阅 '+safe(info.count)+' 台设备，':'';
+ const toggle=(key,title,detail)=>`<button type="button" class="lab-option lab-channel" data-lab="${key}" role="switch"
+  aria-checked="${channels[key]}" aria-labelledby="lab-${key}" aria-describedby="lab-${key}-hint" ${blocked&&!channels[key]?'disabled':''}>
+  <span><b id="lab-${key}">${title}</b><small id="lab-${key}-hint">${detail}</small></span><span aria-hidden="true"></span></button>`;
+ shell(`${blocked?'<p class="lab-hint" role="alert">系统已阻止通知。请在系统设置中允许通知，再打开此页。</p>':''}
+  ${toggle('steps','实验步骤','按步骤设定的时间提醒，点按打开对应轮次。')}
+  ${toggle('timers','倒计时','计时结束时提醒。')}
+  <p class="lab-desc">${count}仅影响本机。若 iCal 也开启提醒，同一项可能提醒两次。</p>
+  ${info.subscribed&&!blocked?a('test','发送测试提醒','btn lab-wide'):''}
+  <p class="lab-hint">通知不显示实验内容。请保持服务器在线。</p>`)
 }
 async function open(key='home'){
  const turn=++job;view=key;
@@ -180,19 +189,30 @@ function appKey(value){
  const b=value.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(b+'='.repeat((4-b.length%4)%4)),c=>c.charCodeAt(0))
 }
 async function changePush(key){
- if(key==='on'){
-   const permission=await Notification.requestPermission();
-   if(permission!=='granted')throw Error('尚未获得通知权限，请在系统设置中允许通知。');
-   const serverKey=appKey(info.publicKey);
-   const previous=sub?.options?.applicationServerKey;
-   if(sub&&(!info.subscribed||previous&&new Uint8Array(previous).toString()!==serverKey.toString())){
-     await sub.unsubscribe();sub=null
+ if(key==='test'){
+   await api('push',{action:'test',endpoint:sub.endpoint});
+   tell('推送服务已接受测试，请确认本机实际收到。');return
+ }
+ const next=pushChannels();
+ next[key]=!next[key];
+ if(!next.steps&&!next.timers){
+   info=await api('push',{action:'unsubscribe',endpoint:sub.endpoint});
+   await sub.unsubscribe().catch(()=>{});sub=null
+ }else if(info.subscribed){
+   info=await api('push',{action:'channels',endpoint:sub.endpoint,...next})
+ }else{
+   if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){
+     if(Notification.permission==='denied')return showPush();
+     throw Error('尚未允许通知，本机提醒未开启。')
    }
-   if(!sub)sub=await swiper.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:serverKey});
-   info=await api('push',{action:'subscribe',subscription:sub.toJSON()});showPush();tell('已开启本机提醒，可发送一条测试消息。')
- }else if(key==='off'){
-   info=await api('push',{action:'unsubscribe',endpoint:sub.endpoint});await sub.unsubscribe().catch(()=>{});sub=null;showPush();tell('已关闭本机提醒。')
- }else{await api('push',{action:'test',endpoint:sub.endpoint});tell('推送服务已接受测试，请确认本机实际收到。')}
+   // A browser subscription without a matching device may belong to another account.
+   if(sub){await sub.unsubscribe();sub=null}
+   sub=await swiper.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:appKey(info.publicKey)});
+   info=await api('push',{action:'subscribe',subscription:sub.toJSON(),...next})
+ }
+ showPush();
+ const active=pushChannels();
+ if(active.steps!==next.steps||active.timers!==next.timers)throw Error('设置未生效，请重新打开本机推送。');
 }
 d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 d.addEventListener('close',()=>{job++;d.replaceChildren();backup=null;calendar=null});
@@ -222,6 +242,7 @@ document.addEventListener('click',async e=>{
  if(labels[key])return open(key);
  if(key==='close'){d.close();return}
  if(key==='single'){const r=chosen();if(r&&!r.paused&&when(r)>now())exportICS(r);else tell('此计时已结束或暂停。',true);return}
+ const push=['steps','timers','test'].includes(key);
  waiting(true);
  try{
    if(key.startsWith('member-'))return await memberAction(key.slice(7),b);
@@ -235,7 +256,7 @@ document.addEventListener('click',async e=>{
      }
    }else if(key==='native'&&installPrompt){await installPrompt.prompt();installPrompt=null;install()}
    else if(['enable','save','confirm-rotate','confirm-disable'].includes(key))await saveCal(key.replace('confirm-',''));
-   else if(['on','off','test'].includes(key))await changePush(key);
+   else if(push)await changePush(key);
    else if(key==='import'&&backup){
      if(window.LabSync&&!LabSync.snapshot().ready)throw Error('请等待保存完成，再导入数据。');
      await api('import',backup);location.reload()
@@ -248,8 +269,13 @@ document.addEventListener('click',async e=>{
      }catch{}
      await api('session',{endpoint},'logout');notifyLoginChange();location.replace('/')
    }
- }catch(e){if(key==='test'&&[404,410].includes(e.status)){info.subscribed=false;showPush()}tell(e.message||'操作未完成，请重试。',true)}
- finally{waiting(false)}
+ }catch(e){
+   if(push&&[404,410].includes(e.status)){info.subscribed=false;showPush()}
+   tell(e.message||'操作未完成，请重试。',true)
+ }finally{
+   waiting(false);
+   if(push&&d.open)(q(`[data-lab="${key}"]:enabled`)||q('.lab-tab.on'))?.focus()
+ }
 });
 window.LabReminders=Object.freeze({open,launch,update});
 

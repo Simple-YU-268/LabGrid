@@ -40,6 +40,15 @@ body:has(#lab-settings[open]){overflow:hidden}
 .lab-option{cursor:pointer;align-items:flex-start;min-height:56px;padding:var(--space-12) 0;border-bottom:1px solid var(--line)}
 .lab-option input{width:20px;height:20px;flex:none;accent-color:var(--primary);margin:var(--space-4) 0 0 var(--space-4)}
 .lab-option b{font-size:var(--text-body);line-height:var(--leading-body)}
+.lab-channel{scroll-margin-top:var(--space-48);width:100%;align-items:center;justify-content:space-between;text-align:left;line-height:var(--leading-body);overflow-wrap:anywhere}
+.lab-channel [aria-hidden]{flex:none;display:flex;align-items:center;width:48px;height:28px;border-radius:var(--radius-pill);padding:var(--space-4);background:var(--control-line)}
+.lab-channel [aria-hidden]:before{content:"";width:20px;height:20px;border-radius:50%;background:var(--surface)}
+.lab-channel[aria-checked=true] [aria-hidden]{justify-content:flex-end;background:var(--primary)}
+.lab-channel[aria-checked=true] [aria-hidden]:before{background:var(--on-primary)}
+@media(forced-colors:active){
+ .lab-channel [aria-hidden]{outline:1px solid ButtonText}
+ .lab-channel [aria-hidden]:before{outline:2px solid ButtonText;outline-offset:-2px}
+}
 .lab-wide{width:100%;min-height:45px}
 .lab-steps{list-style:none;padding:0;counter-reset:step}
 .lab-steps li{counter-increment:step;padding:var(--space-8) 0 var(--space-12) calc(var(--space-32) + var(--space-8));position:relative}

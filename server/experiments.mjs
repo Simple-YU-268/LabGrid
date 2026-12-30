@@ -23,16 +23,15 @@ function workflowInfo(draft){
     fieldCount:nodes.reduce((sum,n)=>sum+(n.recordFields?.length||0),0),t0:draft?.t0};
 }
 
-export function summary(db,e){
+export function summary(db,e,calendarOnly=false){
   const {account,...row}=e;
   if(e.deleted)return row;
   const guide=readDoc(db,'guide',e.id);
   const draft=readDoc(db,'draft',e.id);
-  const library=readDoc(db,'templates',e.id)||[];
-  const timers=db.prepare('SELECT id,label,started,duration,paused_total,paused FROM lab_timers WHERE owner=? AND ended IS NULL').all(e.id);
+  const timers=calendarOnly?[]:db.prepare('SELECT id,label,started,duration,paused_total,paused FROM lab_timers WHERE owner=? AND ended IS NULL').all(e.id);
   const marks=new Map(db.prepare('SELECT task,completed FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>[x.task,x.completed]));
   const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
-  const entries=states(db,e.id,true), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
+  const entries=states(db,e.id,!calendarOnly), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
   const resources=new Map(draft?.nodes.map(({key,presence,equipment,timing})=>[key,{presence,equipment,timing}]));
   const fixed=new Set(draft?.nodes.filter(n=>n.mode==='fixed').map(n=>n.key));
   const items=agenda(guide,draft,timers,entries).map(({key,title,start,end,group,lane,step,needsDecision})=>({
@@ -41,6 +40,8 @@ export function summary(db,e){
       flagged:!!entries.get(key)?.flagged,deferred:!!entries.get(key)?.deferred,revision:entries.get(key)?.version||0}:{}),
     done:group==='步骤'?marks.has(key)||entries.get(key)?.status==='skip':group==='批次记录'&&guide.pos>=progress[key]
   })).sort((a,b)=>a.start-b.start);
+  if(calendarOnly)return {items};
+  const library=readDoc(db,'templates',e.id)||[];
   const last=guide?.log.at(-1);
   const draftVersion=current(db,e.id,'draft');
   const timing=timingSummary(draft,items,entries,marks);
@@ -179,26 +180,33 @@ function prepareRun(db,actor,body){
   return {id,meta,guide,draft}
 }
 
-function planRun(db,actor,{preferences={from:'08:00',to:'18:00'},...body}){
-  if(!only(preferences,['from','to','deadline']))return fail('请检查工作时段和截止时间。');
-  if(body.name===undefined||typeof body.name==='string'&&!body.name.trim())body.name='排期预览';
-  const prepared=prepareRun(db,actor,body);
-  if(prepared instanceof Response)return prepared;
-  const {draft,guide}=prepared;
+function activeAgenda(db,actor){
   const items=[];
   // Include every active project for the current account, regardless of the
   // current calendar filter. Pass no notes, forms, readings or credentials.
   const active=db.prepare(`SELECT * FROM lab_experiments WHERE account=?
     AND state='active' AND deleted IS NULL ORDER BY id`).all(actor.id);
   for(const row of active){
-    for(const item of summary(db,row).items)items.push({...item,runId:row.id,runName:row.name})
+    for(const item of summary(db,row,true).items)items.push({...item,runId:row.id,runName:row.name})
   }
+  return items
+}
+
+function planRun(db,actor,{preferences={from:'08:00',to:'18:00'},...body}){
+  if(!only(preferences,['from','to','deadline']))return fail('请检查工作时段和截止时间。');
+  if(body.name===undefined||typeof body.name==='string'&&!body.name.trim())body.name='排期预览';
+  const prepared=prepareRun(db,actor,body);
+  if(prepared instanceof Response)return prepared;
+  const {draft,guide}=prepared;
+  const items=activeAgenda(db,actor);
   try{
     return reply(globalThis.LabPlanner.suggest({draft,guide,shiftFixed:body.shiftKeys??!!body.shiftFixed,items,preferences,now:Date.now()}))
   }catch(err){return fail(err.message)}
 }
 
-function create(db,actor,body){
+function create(db,actor,{checkConflicts=false,confirmConflicts,...body}){
+  if(typeof checkConflicts!=='boolean'||confirmConflicts!==undefined&&(!checkConflicts||typeof confirmConflicts!=='string'))
+    return fail('请重新核对排期。');
   const prepared=prepareRun(db,actor,body);
   if(prepared instanceof Response)return prepared;
   const {id,meta,guide,draft}=prepared;
@@ -212,6 +220,20 @@ function create(db,actor,body){
     const end=items.length?Math.max(...items.map(i=>i.end)):Date.parse(guide.plan+':00+08:00');
     if(end>deadline)return reply({field:'deadline',error:'当前排期超过最晚完成时间，请调整起点或截止时间。'},400);
     if(items.some(i=>i.needsDecision))notice='仅核对已生效的步骤，分支判定后请重新核对截止时间。'
+  }
+  // Re-read under the creation write lock. An explicit acknowledgement is
+  // valid only for this request and these exact overlapping reservations.
+  // Older clients cannot present an attendance confirmation. They must still
+  // respect exclusive equipment, even if a stale tab omits the UI flag.
+  if(draft?.nodes.some(n=>n.equipment)||(checkConflicts&&(!guide.customOnly||draft?.nodes.length))){
+    const {affected,proposed,...review}=globalThis.LabPlanner.review({draft,guide,items:activeAgenda(db,actor)});
+    if(review.blocked||checkConflicts&&review.conflictCount){
+      const confirmToken=review.blocked?undefined:createHash('sha256')
+        .update(JSON.stringify([actor.id,meta,body.source,body.template,guide.plan,body.deadline,proposed,affected])).digest('hex');
+      if(review.blocked||confirmConflicts!==confirmToken)
+        return reply({field:'conflicts',error:review.blocked?'独占设备已被占用，请调整时间。':'到场时间重叠，请核对安排。',
+          ...review,confirmToken},409)
+    }
   }
   db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));
   db.prepare('INSERT INTO lab_experiments(id,account,name,project,color,tag,assignee) VALUES(?,?,?,?,?,?,?)')

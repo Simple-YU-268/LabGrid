@@ -70,7 +70,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   render()
  });
  const {control,readAnswers,bind}=recordInputs({$,btn,options,dialog,now,when});
- function form(x,i,data){
+ function form(x,i,data,notice=''){
   const {fields,planned,history,details}=data,prior=history[0];
   const inlineDelay=!i.fixed&&!x.items.some(t=>t.timing==='strict');
   const changed=prior&&JSON.stringify(prior.fields)!==JSON.stringify(fields);
@@ -94,6 +94,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const inputs=fields.map((f,n)=>control(f,prefill(f),n)).join('');
   showForm(safe(i.title),`<div><div class="between"><span class="sub">${safe(x.name)} · ${stamp(i.start)} 北京时间</span>
    ${canShift(i)?btn('shift','调整排期','cal','action',ref(x,i)):''}</div>${details?`<p class="sub">${safe(details)}</p>`:''}</div>
+   ${notice}
    ${changed?'<p class="amber">表单有变更，仅带入兼容字段。原值保留在历史版本中。</p>':''}
    ${fields.some(f=>f.required)?'<small>* 完成时必填，可先保存草稿。</small>':''}
    ${unitChanges.length?`<div class="notice warn" role="alert">${unitChanges.join('<br>')}。请核对后重新填写。</div>`:''}
@@ -149,7 +150,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   });
   return `<div class="exec-values">${lines.join('')}${r.actualStart?'<p>实际　'+safe(r.actualStart.replace('T',' '))+' – '+safe(r.actualEnd.replace('T',' '))+'</p>':''}${r.note?'<p>备注　'+safe(r.note)+'</p>':''}${r.reason?'<p>原因　'+safe(r.reason)+'</p>':''}${r.deferred?'延期至 '+stamp(r.deferred):''}</div>`
  }
- function history(x,key,data){
+ function history(x,key,data,notice=''){
   const i=x.items.find(i=>i.key===key);
   const current=key&&data.history[0]?.version===i?.revision?data.history[0]:null;
   const changes=r=>{
@@ -173,7 +174,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    ${!key&&r.task?btn('taskHistory','查看该任务的所有版本','','action',ref(x,{key:r.task})):''}
    ${i&&r.version<i.revision&&x.state==='active'?btn('revertRecord','恢复 v'+r.version,'','action',ref(x,i)+` data-version="${data.version}" data-target="${r.version}"`):''}
    </article>`).join('');
-  showForm('历史版本',`<p class="sub">${safe(x.name)} · 北京时间<br>恢复为新版本，保留已有记录。已移除的步骤可查看原始记录。</p>
+  showForm('历史版本',`${notice}<p class="sub">${safe(x.name)} · 北京时间<br>恢复为新版本，保留已有记录。已移除的步骤可查看原始记录。</p>
    ${key?btn('records','全部执行历史','','action',`data-id="${x.id}"`):`<a class="btn" href="/editor.html?experiment=${x.id}&versions=1">流程、模板和批次版本</a>`}
    ${list||empty('暂无执行历史')}
    ${data.more?btn(key?'taskHistory':'records','更早的版本','','btn',`data-id="${x.id}" data-key="${safe(key)}" data-before="${data.history.at(-1).id}"`):''}`)
@@ -271,8 +272,15 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   dialog.addEventListener('close',()=>{serial++;clearTimeout(timer);controller?.abort()},{once:true});
   update()
  }
- let request=0;
- async function action(a,x,key,b){
+ function openStep(x,item,start,unavailable){
+  if(x.state==='active'){
+   selected=x.id;view=item.done?'done':'todo';render()
+  }
+  const moved=item.start!==start?`<p class="notice warn" role="status">本轮已改期，${stamp(start)} → ${stamp(item.start)}。</p>`:'';
+  const notice=item.done?`<p><strong>${safe(item.title)} · ${item.status==='skip'?'已跳过':'已完成'}</strong></p>${moved}`:moved;
+  return action(item.done?'taskHistory':'fill',x,item.key,null,{notice,unavailable})
+ }
+ async function action(a,x,key,b,reminder){
   if(a==='awake')return keepScreen(!awake());
   if(!['fill','records','taskHistory','revertRecord','shift','undoShift'].includes(a))return;
   if(a==='undoShift'){
@@ -293,22 +301,27 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
     data=>mutate({id:x.id,version:x.version,draftVersion:x.draftVersion,action:'restoreRecord',key,target,reason:data.reason},'已恢复为新版本'),'确认恢复')
   }
   if(a==='taskHistory'&&dirty()&&!confirm('查看版本将退出当前表单，未保存的修改会丢失。继续吗？'))return;
-  const ticket=++request;
   const q=new URLSearchParams({records:x.id});
   if(key)q.set('task',key);
   if(a==='fill')q.set('form','1');
-  if(b.dataset.before)q.set('before',b.dataset.before);
+  if(b?.dataset.before)q.set('before',b.dataset.before);
   showForm('正在读取…','');
+  // The same dialog is reused. A delayed close event from a previous sheet
+  // must neither cancel this request nor let it replace a newer form.
+  const loading=dialog.querySelector('form');
   try{
    const response=await labFetch('/api/experiments?'+q);
    const data=await response.json();
-   if(!dialog.open||ticket!==request)return;
+   if(!dialog.open||!loading.isConnected)return;
    if(!response.ok)throw Error(data.error);
    if(data.version!==x.version||a==='fill'&&data.draftVersion!==x.draftVersion){refresh(true);throw Error('实验有更新，请关闭后重新打开。')}
-   if(a==='fill')form(x,i,data);
-   else history(x,key,data)
-  }catch(e){if(dialog.open&&ticket===request)showForm('无法读取',safe(e.message))}
+   if(a==='fill')form(x,i,data,reminder?.notice);
+   else history(x,key,data,reminder?.notice)
+  }catch(e){
+   if(!dialog.open||!loading.isConnected)return;
+   if(reminder)reminder.unavailable();
+   else showForm('无法读取',safe(e.message))
+  }
  }
- dialog.addEventListener('close',()=>request++);
- return {page,action,dirty}
+ return {page,action,dirty,openStep}
 }

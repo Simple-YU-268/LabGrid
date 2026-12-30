@@ -1,3 +1,4 @@
+import { stepReminders } from './step-push.mjs';
 import { ECDH } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
 import { owner as legacyOwner, reply, transaction } from './db.mjs';
@@ -38,11 +39,6 @@ function init(db) {
     CREATE TABLE IF NOT EXISTS push_identity (
       id INTEGER PRIMARY KEY CHECK(id=1), publicKey TEXT NOT NULL, privateKey TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS push_devices (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL DEFAULT 'owner', endpoint TEXT UNIQUE NOT NULL,
-      p256dh TEXT NOT NULL, auth TEXT NOT NULL, registered INTEGER NOT NULL,
-      expires INTEGER, tested INTEGER
-    );
     CREATE TABLE IF NOT EXISTS push_delivery (
       device INTEGER NOT NULL REFERENCES push_devices(id) ON DELETE CASCADE,
       timer TEXT NOT NULL REFERENCES lab_timers(id) ON DELETE CASCADE,
@@ -69,6 +65,7 @@ function retryAt(err, attempt) {
 export function createPush(db, { origin, send = sendNotification }) {
   const keys = transaction(db, true, () => init(db));
   const { publicKey } = keys;
+  const steps = stepReminders(db);
   const vapidDetails = { ...keys, subject: new URL(origin).origin };
   const https = vapidDetails.subject.startsWith('https://');
   let closed = false, running = null;
@@ -80,31 +77,41 @@ export function createPush(db, { origin, send = sendNotification }) {
   const forget = d => remove.run(d.id, d.p256dh, d.auth);
 
   async function deliver(d, tag, test = false) {
-    const body = test ? '测试提醒已送达。' : '有一项倒计时已到期，点按查看。';
+    const body = test ? '测试提醒已送达。' : !d.token ? '有一项倒计时已到期，点按查看。' :
+      d.lead ? '有实验步骤即将开始，点按查看。' : '有实验步骤已到计划时间，点按查看。';
+    const payload = d.token ? { type: 'step', token: d.token } : { url: '/' };
+    const ttl = d.token ? Math.ceil((d.until - Date.now()) / 1000) : test ? 60 : 3600;
+    if (ttl <= 0) return null;
     try {
       if (!trusted(d.endpoint)) return { statusCode: 410 };
       await send({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
-        JSON.stringify({ title: '发酵手记', body, tag, url: '/' }),
-        { vapidDetails, TTL: test ? 60 : 3600, urgency: 'high', topic: tag, timeout: 10_000 });
+        JSON.stringify({ title: '发酵手记', body, tag, ...payload }),
+        { vapidDetails, TTL: ttl, urgency: 'high', topic: tag, timeout: 10_000 });
       return null;
     } catch (error) {
       return error || new Error('Push failed');
     }
   }
 
-  function manage(action, endpoint, subscription, owner) {
+  function manage(data, endpoint, owner) {
+    const { action, subscription } = data;
     const now = Date.now();
     purge.run(now);
     const found = endpoint && device.get(endpoint);
     if (action==='subscribe' && found && found.owner!==owner) return fail('此推送地址已绑定其他账号，请重新订阅。',409);
     const row = found?.owner===owner ? found : null;
-    const result = subscribed => reply({ ok: true, subscribed, publicKey, count: count(owner) });
+    const result = subscribed => reply({ ok: true, subscribed, publicKey, count: count(owner),
+      ...(subscribed ? steps.channels(device.get(endpoint)) : {}) });
     if (action === 'status') return result(Boolean(row));
     if (action === 'unsubscribe') {
       if (row) forget(row);
       return result(false);
     }
     if (!https) return fail('开启推送前，请为服务器配置 HTTPS 地址。', 503);
+    const configure = action === 'channels' ||
+      (action === 'subscribe' && (data.steps !== undefined || data.timers !== undefined));
+    if (configure && (typeof data.steps !== 'boolean' || typeof data.timers !== 'boolean' ||
+        (!data.steps && !data.timers))) return fail('请至少选择一种提醒，或关闭本机推送。');
     if (action === 'subscribe') {
       const { keys, expirationTime = null } = subscription;
       if (!validKeys(keys)) return fail('订阅密钥无效，请重新授权通知。');
@@ -116,9 +123,14 @@ export function createPush(db, { origin, send = sendNotification }) {
         VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET
         p256dh=excluded.p256dh,auth=excluded.auth,expires=excluded.expires`)
         .run(owner, endpoint, keys.p256dh, keys.auth, now, expirationTime);
+      if (configure) steps.configure(device.get(endpoint), data, now);
       return result(true);
     }
     if (!row) return fail('本设备尚未订阅，请先开启提醒。', 404);
+    if (action === 'channels') {
+      steps.configure(row, data, now);
+      return result(true);
+    }
     if (row.tested !== null && now - row.tested < 15_000) return fail('请间隔 15 秒后再测试。', 429);
     db.prepare('UPDATE push_devices SET tested=? WHERE id=?').run(now, row.id);
     return row; // Test request reserved. Network I/O happens after commit.
@@ -131,11 +143,12 @@ export function createPush(db, { origin, send = sendNotification }) {
     }
     if (req.method !== 'POST') return fail('不支持此方法。', 405);
     const data = await req.json().catch(() => null);
-    if (!['subscribe', 'unsubscribe', 'status', 'test'].includes(data?.action)) return fail('无效的推送操作。');
+    if (data?.action === 'resolve') return transaction(db, false, () => steps.resolve(owner, data.token));
+    if (!['subscribe', 'unsubscribe', 'status', 'test', 'channels'].includes(data?.action)) return fail('无效的推送操作。');
     const { action, subscription } = data;
     const endpoint = action === 'subscribe' ? subscription?.endpoint : data.endpoint ?? subscription?.endpoint;
     if (!(action === 'status' && !endpoint) && !trusted(endpoint)) return fail('此设备的推送地址不受支持。');
-    const result = transaction(db, true, () => manage(action, endpoint, subscription, owner));
+    const result = transaction(db, true, () => manage(data, endpoint, owner));
     if (result instanceof Response) return result;
     const err = await deliver(result, 'timer-test', true);
     if (err?.statusCode === 404 || err?.statusCode === 410) {
@@ -153,8 +166,10 @@ export function createPush(db, { origin, send = sendNotification }) {
       t.started+t.duration+t.paused_total AS deadline
     FROM lab_timers t JOIN lab_experiments e ON t.owner=e.id AND e.deleted IS NULL AND e.state='active'
     JOIN push_devices d ON e.account=d.owner
+    LEFT JOIN push_channels c ON c.device=d.id
     LEFT JOIN push_delivery p ON p.timer=t.id AND p.device=d.id
     WHERE t.ended IS NULL AND t.paused IS NULL AND t.duration>0
+      AND (c.device IS NULL OR deadline>=c.timers_from)
       AND deadline>=d.registered AND deadline BETWEEN ? AND ?
       AND (p.timer IS NULL OR p.next_at<=?)
     ORDER BY deadline,t.id,d.id LIMIT 8`);
@@ -172,9 +187,10 @@ export function createPush(db, { origin, send = sendNotification }) {
     clean.run();
     // BEGIN IMMEDIATE protects this claim across processes. A short lease
     // recovers interrupted sends. Stable tag + Topic coalesce ambiguous retries.
-    return due.all(now - DAY, now, now).map(d => ({
+    const timers = due.all(now - DAY, now, now).map(d => ({
       ...d, ...reserve.get(d.id, d.timer, now + 90_000)
     }));
+    return timers.concat(steps.claim(now));
   }
 
   async function processBatch() {
@@ -182,6 +198,7 @@ export function createPush(db, { origin, send = sendNotification }) {
     await Promise.all(batch.map(async d => {
       const err = await deliver(d, d.tag);
       if (err?.statusCode === 404 || err?.statusCode === 410) forget(d);
+      else if (d.token) steps.finish(d, err ? retryAt(err, d.attempt) : null);
       else finish.run(err ? retryAt(err, d.attempt) : null, d.id, d.timer, d.attempt);
     }));
   }
