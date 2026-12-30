@@ -4,6 +4,8 @@
 
 ## 升级到 5.15.1
 
+GitHub 仓库已更名为 [LabGrid](https://github.com/Simple-YU-268/LabGrid)。已有 HTTPS 克隆可在原目录运行 `git remote set-url origin https://github.com/Simple-YU-268/LabGrid.git`。不需要移动项目目录或数据卷。新构建使用 `ghcr.io/simple-yu-268/labgrid`，旧镜像地址下的 `latest` 不会跟随新仓库更新。若拉取新镜像失败，请保留运行中的容器，先核对发布状态与拉取权限。
+
 **从 5.15.0 升级**。发酵手记更名为知格（LabGrid）。应用沿用原数据库、安装标识、工作区和日历订阅地址，未变更表结构。保留原域名、端口和主屏幕入口。先让各设备同步完离线记录，按[在线备份](#在线备份)将完整备份复制到卷外，再用下方命令更新镜像。无需另建工作区或重新导入实验。
 
 升级后打开原实验，核对已存对比、附件和计时器。在「本机推送」发送测试提醒，锁屏后再核对一次倒计时。主屏幕图标可能仍显示旧版本，先联网重新打开应用。未同步前请勿删除主屏幕应用或清除网站数据。
@@ -19,7 +21,7 @@
 沿用原项目目录、Compose 项目名、代理配置、`.env` 和 `labdata` 卷。升级前完成离线同步并将[完整备份](#在线备份)保存到卷外。使用预构建镜像时，在原目录运行下列命令。原来指定过 `-p` 时请沿用原项目名。
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/fermentation-notes:v5.15.1
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v5.15.1
 docker pull "$LAB_IMAGE"
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build --wait app
 ```
@@ -244,7 +246,7 @@ docker compose -f compose.yaml -f compose.image.yaml up -d --no-build --wait app
 
 ## 用 Docker Compose 部署
 
-请先安装 Docker Engine 和 Compose v2，将一个独立域名指向服务器。请把以下命令中的 `lab.example.org` 换成自己的域名。进入解压后的 `fermentation-notes` 目录，按网络环境选择一种方式。以下命令默认从源码构建，首次构建要能拉取容器镜像并访问 npm。已有镜像时请参照 [首页的镜像启动说明](../README.md#使用已有镜像)，保持一致的 Compose 文件组合。
+请先安装 Docker Engine 和 Compose v2，将一个独立域名指向服务器。请把以下命令中的 `lab.example.org` 换成自己的域名。进入含有 `compose.yaml` 的项目根目录，按网络环境选择一种方式。以下命令默认从源码构建，首次构建要能拉取容器镜像并访问 npm。已有镜像时请参照 [首页的镜像启动说明](../README.md#使用已有镜像)，保持一致的 Compose 文件组合。
 
 ### 独立服务器，使用内置 Caddy
 

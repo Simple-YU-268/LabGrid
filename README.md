@@ -11,14 +11,14 @@
 <!-- readme-gen:start:badges -->
 <div align="center">
 
-[![Docker CI](https://github.com/Simple-YU-268/fermentation-notes/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/fermentation-notes/actions/workflows/docker.yml)
+[![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
 [![Version](https://img.shields.io/badge/version-5.15.1-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
 [![SQLite](https://img.shields.io/badge/Database-SQLite-003b57?style=flat-square)](docs/deployment.md)
 
-[使用指南](docs/wiki/README.md) · [English guide](docs/wiki/en/README.md) · [部署与升级](docs/deployment.md) · [问题反馈](https://github.com/Simple-YU-268/fermentation-notes/issues)
+[使用指南](docs/wiki/README.md) · [English guide](docs/wiki/en/README.md) · [部署与升级](docs/deployment.md) · [问题反馈](https://github.com/Simple-YU-268/LabGrid/issues)
 
 </div>
 <!-- readme-gen:end:badges -->
@@ -44,7 +44,7 @@
 
 ### 当前版本：5.15.1
 
-v5.15.1 正式更名为知格，沿用原仓库、镜像地址、数据卷和订阅。完善倒计时恢复、离线实际起止记录、快捷操作与按需加载复盘明细。跨批次复盘可核查原始读数、异常标记与更正历史，保存带来源明细的对比快照；重算不覆盖旧快照。[操作示例](docs/wiki/Records-and-Charts.md#保存本次对比) · [升级说明](docs/deployment.md#升级到-5151) · [历史版本功能及迁移入口](README.old.md)。
+v5.15.1 正式更名为知格，GitHub 仓库更名为 LabGrid，沿用原数据卷和订阅地址。完善倒计时恢复、离线实际起止记录、快捷操作与按需加载复盘明细。跨批次复盘可核查原始读数、异常标记与更正历史，保存带来源明细的对比快照；重算不覆盖旧快照。[操作示例](docs/wiki/Records-and-Charts.md#保存本次对比) · [升级说明](docs/deployment.md#升级到-5151) · [历史版本功能及迁移入口](README.old.md)。
 
 ### 使用边界
 
@@ -60,8 +60,8 @@ v5.15.1 正式更名为知格，沿用原仓库、镜像地址、数据卷和订
 需要 Linux 主机、Docker Engine 和近期版本 Docker Compose。在仓库目录内选择一种方式：
 
 ```sh
-git clone https://github.com/Simple-YU-268/fermentation-notes.git
-cd fermentation-notes
+git clone https://github.com/Simple-YU-268/LabGrid.git
+cd LabGrid
 sh deploy.sh localhost
 ```
 
@@ -76,10 +76,10 @@ sh deploy.sh localhost
 
 ### 使用 GHCR 镜像
 
-在仓库目录中操作；先确认标签已通过发布检查且有权拉取：
+旧镜像保留在 `ghcr.io/simple-yu-268/fermentation-notes`。更名后的镜像发布到 `ghcr.io/simple-yu-268/labgrid`。确认标签已通过发布检查且有权拉取后，在原目录运行以下命令。
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/fermentation-notes:latest
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v5.15.1
 docker pull "$LAB_IMAGE"
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
@@ -151,7 +151,7 @@ bash scripts/smoke-docker.sh fermentation-notes:check
 | 多架构发布 | 工作流测试通过后构建并验证 amd64、arm64 |
 <!-- readme-gen:end:health -->
 
-欢迎提交 [Issue](https://github.com/Simple-YU-268/fermentation-notes/issues) 和 Pull Request。请附最小复现步骤、版本和脱敏日志；不要上传真实课题资料、数据库、备份、订阅地址或密钥。
+欢迎提交 [Issue](https://github.com/Simple-YU-268/LabGrid/issues) 和 Pull Request。请附最小复现步骤、版本和脱敏日志；不要上传真实课题资料、数据库、备份、订阅地址或密钥。
 
 ## 文档导航
 

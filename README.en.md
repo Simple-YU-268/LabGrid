@@ -11,14 +11,14 @@
 <!-- readme-gen:start:badges -->
 <div align="center">
 
-[![Docker CI](https://github.com/Simple-YU-268/fermentation-notes/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/fermentation-notes/actions/workflows/docker.yml)
+[![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
 [![Version](https://img.shields.io/badge/version-5.15.1-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
 [![SQLite](https://img.shields.io/badge/Database-SQLite-003b57?style=flat-square)](docs/deployment.md)
 
-[English guide](docs/wiki/en/README.md) · [中文指南](docs/wiki/README.md) · [Deployment and upgrades (Chinese)](docs/deployment.md) · [Issues](https://github.com/Simple-YU-268/fermentation-notes/issues)
+[English guide](docs/wiki/en/README.md) · [中文指南](docs/wiki/README.md) · [Deployment and upgrades (Chinese)](docs/deployment.md) · [Issues](https://github.com/Simple-YU-268/LabGrid/issues)
 
 </div>
 <!-- readme-gen:end:badges -->
@@ -44,7 +44,7 @@ LabGrid (formerly Fermentation Notes) brings planning, execution, sample records
 
 ### Current version: 5.15.1
 
-Version 5.15.1 introduces the LabGrid brand while retaining the repository, image address, data volume and subscriptions. It improves countdown restoration, offline actual start/end records, shortcuts and on-demand review details. Cross-batch review traces raw readings, anomalies and corrections and saves comparison snapshots with source rows. Recalculation does not overwrite an old snapshot. See the [English walkthrough](docs/wiki/en/Records-and-Charts.md#save-a-comparison), [upgrade instructions (Chinese)](docs/deployment.md#升级到-5151) and [original README with release history (Chinese)](README.old.md).
+Version 5.15.1 introduces the LabGrid name for the app and its GitHub repository. Existing data volumes and subscriptions stay in place. It improves countdown restoration, offline actual start/end records, shortcuts and on-demand review details. Cross-batch review traces raw readings, anomalies and corrections and saves comparison snapshots with source rows. Recalculation does not overwrite an old snapshot. See the [English walkthrough](docs/wiki/en/Records-and-Charts.md#save-a-comparison), [upgrade instructions (Chinese)](docs/deployment.md#升级到-5151) and [original README with release history (Chinese)](README.old.md).
 
 ### Scope and limitations
 
@@ -60,8 +60,8 @@ Version 5.15.1 introduces the LabGrid brand while retaining the repository, imag
 Use a Linux host with Docker Engine and a recent Docker Compose version.
 
 ```sh
-git clone https://github.com/Simple-YU-268/fermentation-notes.git
-cd fermentation-notes
+git clone https://github.com/Simple-YU-268/LabGrid.git
+cd LabGrid
 sh deploy.sh localhost
 ```
 
@@ -76,10 +76,10 @@ Replace the example domain. Caddy needs DNS to point at the host and access to T
 
 ### Use a GHCR image
 
-Run from the repository directory after verifying that the image tag was published and you have pull access.
+Earlier images remain under `ghcr.io/simple-yu-268/fermentation-notes`. New builds use `ghcr.io/simple-yu-268/labgrid`. Verify the tag and pull access before running these commands in the original deployment directory.
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/fermentation-notes:latest
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v5.15.1
 docker pull "$LAB_IMAGE"
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
@@ -151,7 +151,7 @@ bash scripts/smoke-docker.sh fermentation-notes:check
 | Multi-architecture publishing | Workflow builds and verifies amd64 and arm64 after checks pass |
 <!-- readme-gen:end:health -->
 
-Report problems through [Issues](https://github.com/Simple-YU-268/fermentation-notes/issues) or submit a pull request. Include reproduction steps, version information and sanitized logs. Never upload private experiment records, databases, backups, calendar URLs or credentials.
+Report problems through [Issues](https://github.com/Simple-YU-268/LabGrid/issues) or submit a pull request. Include reproduction steps, version information and sanitized logs. Never upload private experiment records, databases, backups, calendar URLs or credentials.
 
 ## Documentation
 
