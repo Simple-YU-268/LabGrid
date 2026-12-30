@@ -31,7 +31,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const pending=steps.filter(i=>!i.done),focus=pending[0];
   const decisions=steps.filter(i=>i.done&&i.needsDecision);
   const decisionLink=i=>'/editor.html?experiment='+encodeURIComponent(i.run.id)+'&decision='+encodeURIComponent(i.step);
-  const items=steps.filter(i=>view==='all'||(view==='todo'?!i.done:view==='flag'?i.flagged:i.done));
+  const items=steps.filter(i=>view==='all'||(view==='todo'?!i.done&&i!==focus:view==='flag'?i.flagged:i.done));
   const guides=runs.filter(x=>x.record&&x.position!==11&&!x.guidePaused);
   const controls=`<div class="between page-title"><h1>执行工作台</h1><div class="row"><a class="btn" href="/field.html">${icon('save')}离线记录</a>
    ${navigator.wakeLock?btn('awake',awake()?'关闭常亮':'保持常亮','',awake()?'btn primary':'btn',`aria-pressed="${!!awake()}"`):''}</div></div>
@@ -40,24 +40,27 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   if(!list.length)return controls+`<div class="panel dash-box">暂无进行中的实验。${btn('new','新建实验','plus','btn primary')}</div>`;
   const queue=decisions.length?`<section class="panel dash-box exec-decide"><h2>待判定 · ${decisions.length} 项</h2>
    ${decisions.map(i=>`<a href="${decisionLink(i)}"><span>${safe(i.title)}<small>${safe(i.run.name)} · 已有记录</small></span><b>判定 ›</b></a>`).join('')}</section>`:'';
-  const hero=focus?`<div class="exec-focus"><div class="between"><span>${focus.start<=now()?'当前待办':'接下来'} · ${stamp(focus.start)}</span><span>${steps.length-pending.length} / ${steps.length} 已处理</span></div>
-   <h2>${safe(focus.title)}</h2><p>${safe(focus.run.name)} · ${focus.fieldCount?focus.fieldCount+' 个字段':'可快速记录'}${focus.deferred?' · 已延期':''}</p>
-   <div class="row">${btn('fill','填写记录','note','btn',ref(focus.run,focus))}
-    ${focus.needsDecision?`<a class="btn" href="/editor.html?experiment=${focus.run.id}&decision=${focus.step}">条件判定</a>`:!focus.fieldCount?btn('mark','完成','tick','btn',ref(focus.run,focus)):''}
-    ${canShift(focus)?btn('shift','延期','cal','btn',ref(focus.run,focus)):''}
-    <button class="btn" data-tc="new" data-experiment="${focus.run.id}">${icon('clock')}计时</button></div>
-    ${pending[1]?`<small>下一项　${label(pending[1].start)} ${time(pending[1].start)} · ${safe(pending[1].run.name)} / ${safe(pending[1].title)}</small>`:''}</div>`:
+  const context=focus&&[focus.run.name,focus.fieldCount&&focus.fieldCount+' 个字段',focus.equipment,
+   focus.presence==='none'?'无需到场':focus.presence==='edges'?'起止到场':'',
+   focus.deferred&&'已延期',focus.flagged&&'异常'].filter(Boolean).join(' · ');
+  const hero=focus?`<div class="exec-focus"><div class="between"><span>${LabCalendar.late(focus,now())?'<span class="late-word">已逾期</span>':focus.start<=now()?'当前待办':'接下来'} · ${date(focus.start)===date(now())?'今天 '+time(focus.start):stamp(focus.start)}</span><span>${steps.length-pending.length} / ${steps.length} 已处理</span></div>
+   <h2>${safe(focus.title)}</h2><p>${safe(context)}</p>
+   <div class="exec-actions">${btn('fill','填写记录','note','btn primary',ref(focus.run,focus))}
+    ${focus.needsDecision?`<a class="btn" href="/editor.html?experiment=${focus.run.id}&decision=${focus.step}">条件判定</a>`:!focus.fieldCount?btn('mark','直接完成','tick','btn',ref(focus.run,focus)):''}
+    ${canShift(focus)?btn('shift','延期','cal','action shift-time',ref(focus.run,focus)):''}
+    <button class="action" data-tc="new" data-experiment="${focus.run.id}">${icon('clock')}计时</button></div>
+   </div>`:
     decisions.length?'':`<div class="panel dash-box"><h2>${steps.length?'当前步骤均已处理':'还没有流程步骤'}</h2>${runs.length===1&&runs[0].hasSamples&&steps.length?`<a class="btn tint" href="/?run=${runs[0].id}#data">${icon('chart')} 数据与图表</a>`:'<p class="sub">打开实验流程设置排期或继续批次引导。</p>'}</div>`;
   return controls+`<div class="dash-columns"><div class="stack">${queue}${hero}
-   <section class="panel dash-box">${head('流程任务',`<select id="exec-filter" aria-label="执行筛选">${options([['todo','待完成'],['done','已处理'],['flag','有异常'],['all','全部']],view)}</select>`)}
-   ${items.map(entry).join('')||empty('暂无匹配的任务')}</section></div>
+   <section class="panel dash-box">${head(view==='todo'&&focus?'后续任务':'流程任务',`<select id="exec-filter" aria-label="执行筛选">${options([['todo','待完成'],['done','已处理'],['flag','有异常'],['all','全部']],view)}</select>`)}
+   ${items.map(entry).join('')||empty(view==='todo'?'暂无其他待办':'暂无匹配的任务')}</section></div>
    <aside class="stack"><section class="panel dash-box" id="dash-clocks">${clocks(selected)}</section>
    <section class="panel dash-box">${head('实验入口',guides.length?btn('note','快速日志','plus','action',selected?`data-id="${selected}"`:''):'')}
     ${runs.map(x=>`<div class="exec-links"><b>${safe(x.name)}</b>
      ${x.timing?.timed?`<p class="sub">已记 ${x.timing.timed} 轮 · 用时 ${x.timing.actualMinutes} 分钟 · ${x.timing.delayed} 轮晚于原计划开始</p>`:''}
      <div class="row"><a href="/editor.html?experiment=${x.id}">编辑流程</a><a href="/?run=${x.id}#data">数据与图表</a>
      ${btn('copy','再做一次','','action',`data-id="${x.id}"`)}${undo(x)}
-     <a href="${link(x)}">批次引导</a><a href="/archive.html?experiment=${x.id}#files">附件</a><a href="/archive.html?experiment=${x.id}#report">报告</a>${btn('records','历史版本','','action',`data-id="${x.id}"`)}</div></div>`).join('')}</section>
+     ${btn('manage','更多','more','action',`aria-haspopup="dialog" data-id="${x.id}"`)}</div></div>`).join('')}</section>
    </aside></div>`
  }
  $('board').addEventListener('change',e=>{

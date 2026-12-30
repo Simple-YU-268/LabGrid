@@ -1,6 +1,10 @@
 'use strict';
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ refresh:'M20 11a8 8 0 0 0-13.7-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 13.7 4l2.3-2m0 5v-5h-5',
+ left:'m15 5-7 7 7 7',
+ downArrow:'m5 9 7 7 7-7',
+ today:'M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v4m8-4v4M4 10h16m-11 5 2 2 4-4',
  samples:'M3 3h8m2 0h8M5 3v15a2 2 0 1 0 4 0V3m6 0v15a2 2 0 0 0 4 0V3M5 10h4m6 3h4',
  table:'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 9h18M3 15h18M10 9v11',
  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
@@ -31,7 +35,7 @@ const paths={
  flag:'M5 21V4q4-2 8 0t7 0v10q-3 2-7 0t-8 0',
  pause:'M9 5v14M15 5v14',play:'M6 4l13 8-13 8z',grid:'M4 4h16v16H4zM4 10h16M10 4v16m5-10v10M4 15h16',note:'M5 4h14v16H5zM9 9h6m-6 4h4',redo:'M3 5v6h6m-6 0a9 9 0 1 1 3 8',
 };
-const icon=name=>name?`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"${name==='more'?' style="stroke-width:3.8"':''}/></svg>`:'';
+const icon=name=>name&&Object.hasOwn(paths,name)?`<svg class="lab-icon" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"${name==='more'?' style="stroke-width:3.8"':''}/></svg>`:'';
 const btn=(a,t,i='',cls='btn',disabled=false)=>`<button type="button" class="${cls}" data-a="${a}" ${disabled?'disabled':''}>${icon(i)}${t}</button>`;
 
 function miniTimer(){return '<button class="tc-mini" type="button" data-tc="full" aria-label="放大当前计时">'+icon('clock')+'<span></span><strong></strong></button>'}
@@ -92,9 +96,9 @@ const LabMotion=(()=>{
   }
  }
  function calendar(el,direction){
-  // Narrow calendars have only 6px of space outside the date grid.
-  const distance=globalThis.innerWidth<=370?5:8;
-  const translate=direction?Math.sign(direction)*distance+'px 0':'0 3px';
+  // Narrow calendars have only 5px of space outside the date grid.
+  const distance=globalThis.innerWidth<=370?4:8;
+  const translate=direction?Math.sign(direction)*distance+'px 0':'0 4px';
   play(el,[{opacity:.5,translate},{opacity:1,translate:'none'}],180,'lab-calendar')
  }
  function chart(el){
@@ -102,7 +106,7 @@ const LabMotion=(()=>{
   play(el,[{opacity:.28},{opacity:1}],220,'lab-chart')
  }
  function enter(el){
-  play(el,[{opacity:.35,translate:'0 -5px'},{opacity:1,translate:'none'}],150)
+  play(el,[{opacity:.35,translate:'0 -4px'},{opacity:1,translate:'none'}],150)
  }
  // FLIP by step key. The editor rebuilds the nodes, while the quick list
  // moves existing ones. Measure relative to the list to exclude scrolling.
@@ -160,6 +164,49 @@ const modalGuard=(()=>{
    else form.querySelector('input:not([type=hidden]),textarea,select,[data-a=close]')?.focus();
    form.scrollTop=0;
  }};
+})();
+
+// A mobile browser can pan the visual viewport without resizing the layout.
+// Keep the field above sticky actions, without scrolling the page behind a sheet.
+(()=>{
+ const view=window.visualViewport;
+ if(!view||!matchMedia('(pointer:coarse)').matches)return;
+ const root=document.documentElement;
+ let frame;
+ function align(){
+  const field=document.activeElement;
+  const panel=field?.matches('input,textarea,select')&&
+    field.closest('#run-form[open],#modal[open],#ws-panel[open],#lab-settings[open],#file-pop[open],.show-inspector #inspector');
+  const editing=panel&&Math.abs(view.scale-1)<.02;
+  const keyboard=!!editing&&innerHeight-view.height>80;
+  root.toggleAttribute('data-short-sheet',!!editing&&view.height<320);
+  if(root.toggleAttribute('data-keyboard',keyboard)){
+   root.style.setProperty('--keyboard-view',view.height+'px');
+   root.style.setProperty('--keyboard-bottom',Math.max(0,innerHeight-view.height-view.offsetTop)+'px')
+  }else{
+   root.style.removeProperty('--keyboard-view');
+   root.style.removeProperty('--keyboard-bottom')
+  }
+  if(!editing||!field.getClientRects().length)return;
+  const scroller=field.closest('.modal-body,.lab-body');
+  const box=scroller&&scroller.scrollHeight>scroller.clientHeight&&getComputedStyle(scroller).overflowY!=='visible'?scroller:panel;
+  const r=box.getBoundingClientRect(),target=field.getBoundingClientRect();
+  let top=Math.max(r.top,view.offsetTop),bottom=Math.min(r.bottom,view.offsetTop+view.height);
+  const title=panel.querySelector('form>.between:first-child,.insTitle');
+  const actions=panel.querySelector('.form-actions,.insFoot');
+  if(title&&getComputedStyle(title).position==='sticky')top=Math.max(top,title.getBoundingClientRect().bottom);
+  if(actions&&getComputedStyle(actions).position==='sticky')bottom=Math.min(bottom,actions.getBoundingClientRect().top);
+  if(target.top<top)box.scrollTop+=target.top-top-8;
+  else if(target.bottom>bottom)box.scrollTop+=Math.min(target.top-top,target.bottom-bottom+8)
+ }
+ function update(){
+  cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(align)
+ }
+ document.addEventListener('focusin',update);
+ document.addEventListener('focusout',update);
+ view.addEventListener('resize',update);
+ view.addEventListener('scroll',update);
 })();
 
 // Bind every API call to the workspace that rendered this page, even after another tab logs in.

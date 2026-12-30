@@ -74,45 +74,50 @@ const dataCenter=(()=>{
  function catalog(){
   const items=list.filter(d=>!!d.deleted===trash&&(!filter||d.links.includes(filter))&&
     [d.name,...d.links.map(runName)].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
-  return items.map(d=>`<article class="dc-item"><button class="dc-name" data-dc="open" data-id="${d.id}">
-    <strong>${safe(d.name)}</strong><small>${safe(d.links.map(runName).join('、')||'独立数据集')}</small></button>
-    <span>${d.row_count} 行 · ${d.col_count} 列</span><small>v${d.version}　${date(d.stamp)}</small>
-    <div class="row dc-item-actions">${trash?'':button('analyze','分析','tint','chart',`data-id="${d.id}"`)}
-    ${button('open',trash?'查看与恢复':'打开','','',`data-id="${d.id}"`)}</div></article>`).join('')||
-    `<div class="dash-empty">${trash?'回收站中没有匹配的数据集':search||filter?'没有匹配的数据集':'还没有数据集。新建表格，或从 Excel 复制数据开始。'}</div>`
+  return items.map(d=>`<article class="dc-item">
+    <button class="dc-name" type="button" data-dc="open" data-id="${d.id}" aria-label="${trash?'查看与恢复':'打开'} · ${safe(d.name)}">
+     <span><strong>${safe(d.name)}</strong><small>${d.row_count} 行 · ${d.col_count} 列${d.links.length?' · '+safe(d.links.map(runName).join('、')):''}</small></span>
+     <small>v${d.version} · ${date(d.stamp)}</small>${icon('chevron')}</button>
+    ${trash?'':button('analyze','分析','tint','chart',`data-id="${d.id}" aria-label="分析 · ${safe(d.name)}"`)}
+   </article>`).join('')||
+    `<div class="dash-empty">${trash?'回收站中没有匹配的数据集':search||filter?'没有匹配的数据集':'还没有数据集。新建表格或从 Excel 导入。'}</div>`
  }
  function index(){
-  return `<div class="between dash-actions"><div><p class="sub">个人工作区 · ${list.filter(d=>!d.deleted).length} 个数据集</p><h1>实验数据中心</h1></div>
-   <div class="row"><a class="btn ghost" href="/office.html">${icon('table')} 表格与文档</a>${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}${button('new','新建数据集','primary','plus')}</div></div>
-   <div class="panel dc-source"><div><h2>${icon('chart')} 执行记录汇总</h2><p class="sub">每轮保留最新值</p></div>
-    <div class="row"><select id="dc-filter" aria-label="按关联实验筛选">${runOptions()}</select>${button('source','查看汇总','tint')}</div></div>
-   <section class="panel dc-box"><div class="between"><div class="row">${['数据集','回收站'].map((t,i)=>button('trashTab',t,trash===!!i?'tint':'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
-    <div class="row"><input type="search" id="dc-search" placeholder="搜索名称或实验" aria-label="搜索数据集" value="${safe(search)}">${tool('reload','刷新','redo')}</div></div>
+  const count=list.filter(d=>!d.deleted).length;
+  return `<div class="dc-library-head">
+   <h1>实验数据中心</h1>
+   <div class="row"><a class="btn ghost" href="/office.html">${icon('table')} 表格与文档</a>${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}</div>
+   ${button('new','新建数据集','primary','plus')}</div>
+   <div class="panel dc-source"><h2>执行记录汇总</h2>
+    <div class="row"><select id="dc-filter" aria-label="按关联实验筛选记录和数据集">${runOptions()}</select>${button('source','查看汇总','tint','chart','title="每轮取最新记录"')}</div></div>
+   <section class="panel dc-box"><div class="between dc-catalog-bar">
+    <div role="group" aria-label="数据集范围" class="row dc-tabs">${['数据集 '+count,'回收站'].map((t,i)=>button('trashTab',t,'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
+    <div class="row"><input type="search" id="dc-search" placeholder="搜索名称或实验" aria-label="搜索数据集" value="${safe(search)}">${tool('reload','刷新','refresh')}</div></div>
     <div id="dc-list">${catalog()}</div></section>`
  }
  const filtersNow=()=>({query,matchColumn,matchValue,sort,asc});
  const subset=()=>LabResults.subset(data,filtersNow());
  const filtered=()=>!!query||matchColumn>=0||sort>=0;
  const doneOnly=()=>data.runId&&matchColumn===3&&matchValue==='已完成'&&!query&&sort<0;
- const filterTitle=()=>'表格筛选与导出'+(doneOnly()?' · 仅已完成':filtered()?' · 已应用':'');
+ const filterTitle=()=>doneOnly()?'仅已完成 · 筛选与导出':filtered()?'筛选与导出 · 已应用':'筛选与导出';
  function filters(){
   if(data.runId&&!data.rows.length)return '';
   const values=matchColumn<0?[]:[...new Set(data.rows.map(r=>r[matchColumn]))];
   if(matchColumn>=0&&!values.includes(matchValue))values.unshift(matchValue);
-  const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找表格内容" aria-label="查找表格内容" value="${safe(query)}">
+  const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找" aria-label="查找表格内容" value="${safe(query)}">
     <select id="dc-match" aria-label="筛选列">${options([[-1,'全部行'],...data.columns.map((c,i)=>[i,label(c)])],matchColumn)}</select>
     ${matchColumn<0?'':`<select id="dc-value" aria-label="筛选值">${options(values.map((v,i)=>[i,v||'空值']),values.indexOf(matchValue))}</select>`}
-    ${tool('clear','重置筛选','reset')}${button('export','导出 CSV','','down')}</div>`;
+    ${tool('clear','重置筛选和排序','reset')}${button('export','<span>导出 CSV</span>','','down','aria-label="导出 CSV" title="导出 CSV"')}</div>`;
   if(view!=='plot'&&view!=='samples')return tools;
   return `<details class="dc-filter-panel" ${filtered()&&!doneOnly()?'open':''}><summary id="dc-filter-title">${filterTitle()}</summary>${tools}</details>`
  }
- function cell(v,i,j){
+ function cell(v,i,j,hasNext=false){
   const c=data.columns[j],title='第 '+(i+1)+' 行 '+label(c);
   if(readonly()&&view!=='row')return `<span>${safe(v)}</span>`;
   const attrs=`data-r="${i}" data-c="${j}" aria-label="${safe(title)}" aria-invalid="${!valid(v,c.type)}" ${readonly()?'readonly':''}`;
   if(c.type==='text'||/[\n\r]/.test(v))return `<textarea rows="${view==='row'?3:1}" ${attrs}>${safe(v)}</textarea>`;
   const type=!valid(v,c.type)?'text':c.type==='date'?'date':c.type==='time'?'datetime-local':'text';
-  return `<input type="${type}" value="${safe(v)}" ${attrs}>`
+  return `<input type="${type}" value="${safe(v)}" ${attrs}${hasNext&&type==='text'?' enterkeyhint="next"':''}>`
  }
  function displayOrder(){
   const ids=data.columns.map((_,i)=>i);
@@ -130,13 +135,13 @@ const dataCenter=(()=>{
   const total=Math.max(1,Math.ceil(indices.length/pageSize));
   page=Math.min(page,total-1);
   const rows=indices.slice(page*pageSize,(page+1)*pageSize);
-  return `<div class="between"><span class="sub">${indices.length} / ${data.rows.length} 行 · ${data.columns.length} 列</span>
+  return `<div class="between"><span class="sub">${indices.length===data.rows.length?indices.length:indices.length+' / '+data.rows.length} 行 · ${data.columns.length} 列</span>
     <div class="row">${readonly()?'':button('append','新增行','tint','plus')+button('import','粘贴 / 导入')}
     ${total>1?button('prev','上一页','','',page?'':'disabled')+(page+1)+' / '+total+button('next','下一页','','',page+1<total?'':'disabled'):''}</div></div>
-   <div class="dc-scroll dc-grid" tabindex="0" aria-label="数据表格"><table><thead><tr><th>行号</th>${order.map(j=>`<th scope="col"><button data-dc="sort" data-index="${j}">${safe(label(data.columns[j]))} ${sort===j?asc?'↑':'↓':'↕'}<small>${types[data.columns[j].type]}</small></button></th>`).join('')}</tr></thead>
-   <tbody>${rows.map(i=>`<tr><th scope="row">${button('row',(i+1)+' ›','ghost','','data-index="'+i+'" aria-label="查看第 '+(i+1)+' 行"')}</th>${order.map(j=>`<td>${cell(data.rows[i][j],i,j)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+   <div class="dc-scroll dc-grid" tabindex="0" aria-label="数据表格"><table><thead><tr><th>行号</th>${order.map(j=>`<th scope="col" ${sort===j?'aria-sort="'+(asc?'ascending':'descending')+'"':''}><button data-dc="sort" data-index="${j}" title="按此列排序">${safe(label(data.columns[j]))} <span aria-hidden="true">${sort===j?asc?'↑':'↓':'↕'}</span><small>${types[data.columns[j].type]}</small></button></th>`).join('')}</tr></thead>
+   <tbody>${rows.map((i,index)=>`<tr><th scope="row">${button('row',(i+1)+icon('chevron'),'ghost','','data-index="'+i+'" aria-label="查看第 '+(i+1)+' 行"')}</th>${order.map(j=>`<td>${cell(data.rows[i][j],i,j,index+1<rows.length)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
    ${!rows.length?'<p class="dash-empty">'+(doneOnly()?'目前只显示已完成记录。重置筛选可查看草稿和已跳过的记录。':'没有符合条件的行。')+'</p>':''}
-   <p class="sub">点行号逐行查看${readonly()?'':'或编辑'}。点列标题排序，筛选与排序仅影响视图和导出。</p>`
+   ${filtered()?'<p class="sub">筛选与排序只影响当前视图和导出。</p>':''}`
  }
  function content(){
   if(view==='settings')return settings();
@@ -153,34 +158,53 @@ const dataCenter=(()=>{
    <label class="field">说明<textarea id="dc-description" rows="1" maxlength="1000">${safe(data.description)}</textarea></label></div>
    <details ${data.id?'':'open'}><summary>关联实验 · ${data.links.length} 个</summary><div class="dc-links">${runs.filter(r=>!r.deleted||data.links.includes(r.id)).map(r=>`<label><input type="checkbox" data-link="${safe(r.id)}" ${data.links.includes(r.id)?'checked':''}>${safe(r.project+' / '+r.name)}${r.deleted?'（回收站）':''}</label>`).join('')}</div></details>
    <div class="between"><h2>列设置</h2><div class="row">${button('metrics','复用指标')}${button('column','添加列','','plus')}</div></div>
-   <div id="dc-metrics"></div>
-   <p class="sub">可自定义指标和单位。修改单位仅更新标签，不换算数值。</p>
+   <div id="dc-metrics" role="status"></div>
+   <p class="sub">修改单位仅更新标签，不换算数值。</p>
    ${data.columns.map((c,i)=>`<div class="dc-column">
    <label class="field">列 ${i+1}<input data-field="name" data-index="${i}" maxlength="100" value="${safe(c.name)}"></label>
    <label class="field">类型<select data-field="type" data-index="${i}">${options(Object.entries(types),c.type)}</select></label>
    <label class="field">单位<input data-field="unit" data-index="${i}" maxlength="32" value="${safe(c.unit)}"></label>
    ${button('drop','删除','ghost danger','','data-index="'+i+'" '+(data.columns.length===1?'disabled':''))}</div>`).join('')}
-   <div class="row end">${button('table','进入表格','tint')}</div>`
+   ${!data.id?'<div class="row end">'+button('table','进入表格','tint')+'</div>':''}`
  }
  function editor(){
   const ro=readonly();
-  const tabs=[['table','数据表'],...(data.samples?[['samples','样品'],['plot','分析']]:[['plot','可视化分析']]),...(!ro?[['settings','列与关联']]:[]),...(data.id&&!data.source?[['history','历史版本']]:[])];
+  const tabs=[['table','数据表','表格'],...(data.samples?[['samples','样品','样品']]:[]),['plot','可视化分析','分析'],...(!ro?[['settings','列与关联','设置']]:[]),...(data.id&&!data.source?[['history','历史版本','历史']]:[])];
   const status=data.runId?'自动记录表':data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
   const run=runs.find(x=>x.id===data.runId&&!x.deleted);
   const active=run?.state==='active';
   const hasNumbers=data.columns.some(c=>c.type==='number');
   const info=data.runId&&!data.rows.length?(hasNumbers?'填写第一条数值记录后，这里会自动推荐图表。':'提交执行记录后会自动成表。在流程中添加数值字段还可生成图表。'):data.description;
-  return `<div class="between">${button('back','‹ 数据中心','ghost')}<div class="row"><span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
-   ${!ro?button('save','保存数据集',view==='plot'?'':'primary','save',view==='plot'&&data.id&&!dirty?'disabled':''):revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):tool('reload','刷新汇总','redo')}
-   ${!dirty&&!revision&&!data.deleted&&data.id?tool('workbook','在工作簿中打开完整副本','table'):''}
-   ${data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本','','copy')}
-   ${data.id&&!ro?button('trash','回收','ghost danger','trash'):''}</div></div>
-   <div class="dc-title"><small>${status} · ${data.runId?data.rows.length+' 条记录':safe(data.links.map(runName).join('、')||'未关联实验')}</small>
-    <h1>${safe(data.name||'未命名数据集')}</h1><div class="between"><p class="sub">${safe(info)}</p>
-    ${active?`<a class="action dc-execute" href="/?run=${encodeURIComponent(run.id)}#execute">${icon('edit')} 去记录</a>`:''}</div></div>
-   ${revision?button('latest','返回当前版本'):''}
-   <section class="panel dc-box"><div class="row dc-tabs${data.samples?' has-samples':''}">${tabs.map(([cmd,t])=>button(cmd,t,cmd===view?'tint':'ghost',({table:'table',samples:'samples',plot:'chart',history:'history',settings:'columns'})[cmd],'aria-pressed="'+(cmd===view)+'"')).join('')}</div>
-   ${['table','plot','samples'].includes(view)?filters():''}<div id="dc-content" class="stack">${content()}</div></section>`
+  const more=[
+   !dirty&&!revision&&!data.deleted&&data.id?button('workbook','在工作簿中打开副本','ghost','table'):'',
+   data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本','ghost','copy'),
+   data.id&&!ro?button('trash','移入回收站','ghost danger','trash'):''
+  ].filter(Boolean);
+  const primary=!ro?(view==='plot'?'':button('save','保存数据集','primary','save')):
+   revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):tool('reload','刷新汇总','refresh');
+  const detail=data.runId?data.rows.length+' 条记录':data.links.map(runName).join('、');
+  const tools=['table','plot','samples'].includes(view)?filters():'';
+  return `<div class="dc-editor-head">
+   ${button('back','数据中心','ghost','chevron')}
+   <div class="row dc-actions">
+    <span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
+    ${active?`<a class="action dc-execute" href="/?run=${encodeURIComponent(run.id)}#execute">${icon('edit')} 去记录</a>`:''}
+    ${revision?button('latest','返回当前版本'):''}${primary}
+    ${more.length?`<details class="dc-more"><summary class="btn only" title="更多数据集操作" aria-label="更多数据集操作">${icon('more')}</summary>
+      <div class="panel">${more.join('')}</div></details>`:''}
+   </div>
+   <div class="dc-title">
+    <h1 id="dc-heading">${safe(data.name||'未命名数据集')}</h1>
+    ${info?`<details ${data.runId&&!data.rows.length?'open':''}><summary>${safe(status)}${detail?' · '+safe(detail):''}</summary><p class="sub">${safe(info)}</p></details>`:
+     `<small>${safe(status)}${detail?' · '+safe(detail):''}</small>`}
+   </div>
+   </div>
+   <section class="panel dc-box">
+   <div class="dc-navigation">
+    <div role="group" aria-label="数据集视图" class="row dc-tabs${data.samples?' has-samples':''}">${tabs.map(([cmd,t,short])=>button(cmd,`<span>${t}</span><span>${short}</span>`,'ghost',({table:'table',samples:'samples',plot:'chart',history:'history',settings:'columns'})[cmd],`aria-label="${t}" aria-pressed="${cmd===(view==='row'?'table':view)}"`)).join('')}</div>
+    ${tools}
+   </div>
+   <div id="dc-content" class="stack">${content()}</div></section>`
  }
  function single(){
   return `<div class="between"><h2>第 ${rowIndex+1} 行</h2>${readonly()?'':button('delete','删除行','ghost danger','trash')}</div>
@@ -348,12 +372,30 @@ const dataCenter=(()=>{
     data.rows.push(...preview.rows);mark();reset();preview=null;view='table';break
   }
   render();
-  if((cmd==='plot'||cmd==='analyze')&&window.innerWidth<=960)
-   root.querySelector('.dc-chart-head')?.scrollIntoView({block:'start'});
-  if(cmd==='append'||cmd==='column')setTimeout(()=>{
+  if(cmd==='append'||cmd==='column'||cmd==='reuse')setTimeout(()=>{
    const el=cmd==='append'?root.querySelector(`[data-r="${rowIndex}"]`):root.querySelector('[data-field="name"]:last-of-type[data-index="'+(data.columns.length-1)+'"]');
    el?.focus()
   },0)
+ }
+ function keydown(e){
+  if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+  // Navigate the displayed rows so filtering or sorting never changes direction.
+  if(e.key==='Enter'&&e.target.matches('.dc-grid input[type=text][data-c]')){
+   const row=e.target.closest('tr');
+   const adjacent=e.shiftKey?row.previousElementSibling:row.nextElementSibling;
+   const next=adjacent?.querySelector(`[data-c="${e.target.dataset.c}"]`);
+   if(next){e.preventDefault();next.focus()}
+   return
+  }
+  if(e.target.matches('[data-kind]')&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+   const items=[...root.querySelectorAll('[data-kind]:enabled')];
+   const index=items.indexOf(e.target)+(e.key==='ArrowLeft'?-1:1);
+   const next=e.key==='Home'?items[0]:e.key==='End'?items.at(-1):items[(index+items.length)%items.length];
+   e.preventDefault();next.focus();next.click();return
+  }
+  if(e.key!=='Escape')return;
+  const menu=root.querySelector('.dc-more[open]');
+  if(menu){e.preventDefault();menu.open=false;menu.querySelector('summary').focus()}
  }
  function input(e){
   const t=e.target,{r,c,index,field,link}=t.dataset;
@@ -371,7 +413,9 @@ const dataCenter=(()=>{
   }else if(field){
    const column=data.columns[index],oldType=column.type;
    column[field]=t.value;workbench.editColumn(Number(index),column,oldType);reset()
-  }else if(t===$('name'))data.name=t.value;
+  }else if(t===$('name')){
+   data.name=t.value;$('heading').textContent=t.value.trim()||'未命名数据集'
+  }
   else if(t===$('description'))data.description=t.value;
   else if(link)data.links=t.checked?[...data.links,link]:data.links.filter(id=>id!==link);
   else return;
@@ -381,10 +425,12 @@ const dataCenter=(()=>{
   // A preview can appear or disappear above the phone controls. Keep the
   // edited field in place when changing a group or resolving a missing axis.
   const field=root.querySelector(selector);
+  const scrollTop=$('chart-controls')?.scrollTop;
   const reveal=animate&&workbench.plotChanged();
   const anchor=window.innerWidth<=960&&field?.closest('.dc-inspector')?field.getBoundingClientRect().top:null;
   $('error').textContent='';
   $('content').innerHTML=content();
+  if(scrollTop&&$('chart-controls'))$('chart-controls').scrollTop=scrollTop;
   if(reveal)revealChart();
   const next=root.querySelector(selector+':not(:disabled)')||
     (selector==='#dc-group-pick'&&$('group-all'))||
@@ -420,7 +466,11 @@ const dataCenter=(()=>{
    if(!values.includes(matchValue))values.unshift(matchValue);
    matchValue=values[Number(t.value)]
   }else return;
-  page=0;render()
+  const wasOpen=root.querySelector('.dc-filter-panel')?.open;
+  page=0;render();
+  const filters=root.querySelector('.dc-filter-panel');
+  if(wasOpen&&filters)filters.open=true;
+  document.getElementById(t.id)?.focus({preventScroll:true})
  }
  // Poll only summaries. A remote change must never replace an open editor.
  let checking=false;
@@ -467,6 +517,39 @@ const dataCenter=(()=>{
    data.rows=rows;mark();render()
   }catch(err){warn(err.message)}
  }
+ // These controls replace their own DOM. Keep keyboard focus on the matching
+ // command after the async handler removes inert, including horizontally scrolled tables.
+ async function activate(b){
+  if(busy)return;
+  const mounted=root,{dc:cmd,index}=b.dataset;
+  const more=b.closest('.dc-more'),grid=b.closest('.dc-grid');
+  const previousLeft=grid?.scrollLeft;
+  if(more)more.open=false;
+  await perform(()=>action(b));
+  if(root!==mounted||!root.isConnected||document.activeElement!==document.body)return;
+  let next;
+  if(more?.isConnected)next=more.querySelector('summary');
+  else if(b.isConnected)next=b;
+  else if(cmd==='sort'){
+   const table=root.querySelector('.dc-grid');
+   if(table)table.scrollLeft=previousLeft;
+   next=table?.querySelector('[data-dc=sort][data-index="'+index+'"]')
+  }else if(cmd==='trashTab')next=root.querySelector('.dc-catalog-bar [aria-pressed=true]');
+  else if(cmd==='new')next=$('name');
+  else if(cmd==='import')next=$('raw');
+  else if(cmd==='back')next=$('search');
+  else if(cmd==='row')next=root.querySelector('[data-r]');
+  else if(cmd==='clear')next=root.querySelector('#dc-filter-title,#dc-query');
+  else if(cmd==='prev'||cmd==='next')next=root.querySelector('[data-dc="'+cmd+'"]:enabled')||root.querySelector('.dc-grid');
+  else if(!['column','append','reuse'].includes(cmd))next=root.querySelector('.dc-navigation [aria-pressed=true]');
+  next?.focus({preventScroll:true})
+ }
+ function closeMenu(e){
+  const menu=root?.querySelector('.dc-more[open]');
+  if(menu&&!menu.contains(e.target))menu.open=false
+ }
+ document.addEventListener('pointerdown',closeMenu);
+ document.addEventListener('focusin',closeMenu);
  let route='';
  function mount(board,items,runId=''){
   runs=items;
@@ -480,6 +563,7 @@ const dataCenter=(()=>{
   root=document.createElement('section');root.id='data-center';board.replaceChildren(root);
   root.addEventListener('paste',paste);root.addEventListener('input',input);root.addEventListener('change',change);
   root.addEventListener('keydown',dataChart.inspect);
+  root.addEventListener('keydown',keydown);
   root.addEventListener('click',dataChart.inspect);
   root.addEventListener('chart-source',e=>{
    sampleLedger.show(data,e.detail,Number(e.target.dataset.metric),e.target)
@@ -512,7 +596,7 @@ const dataCenter=(()=>{
     const target=$(jump.dataset.jump);
     target.focus({preventScroll:true});target.scrollIntoView({block:'start'});return
    }
-   const b=e.target.closest('[data-dc]');if(b)perform(()=>action(b))
+   const b=e.target.closest('[data-dc]');if(b)activate(b)
   });
   if(view==='import')view=data?'table':'list';
   if((direct||changed)&&!busy&&!dirty&&!workbench.pending()){

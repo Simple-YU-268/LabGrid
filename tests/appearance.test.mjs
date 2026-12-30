@@ -28,10 +28,14 @@ test('semantic colors maintain text and control contrast in both themes',()=>{
   for(const bg of ['bg','surface','soft','track']){
    for(const role of ['ink','muted','primary','warning','error','success','purple','teal'])text(role,bg)
   }
+  for(const bg of ['field-fill','field-raised']){
+   for(const role of ['ink','muted','primary','error'])text(role,bg);
+   assert.ok(ratio(colors.focus,colors[bg])>=3,'focus on '+bg);
+  }
   for(const role of ['primary','success','warning','error','purple','teal']){
    text(role,role+'-bg');text('ink',role+'-bg');text('muted',role+'-bg')
   }
-  text('on-primary','primary');
+  for(const fill of ['primary','primary-hover','primary-pressed'])text('on-primary',fill);
   for(const role of ['focus','control-line']){
    for(const bg of ['bg','surface','soft'])assert.ok(ratio(colors[role],colors[bg])>=3,role+' on '+bg)
   }

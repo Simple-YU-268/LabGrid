@@ -1,20 +1,46 @@
 #plan-picker{min-width:0}
-#plan-open{min-height:44px;padding-inline:0}
-#plan-content{border-top:1px solid var(--line);padding-top:12px}
-#plan-content .plan-inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
-#plan-content label:last-child{grid-column:1/-1}
+#plan-open{width:100%;text-align:left}
+#plan-open[aria-expanded=true],#plan-open[aria-expanded=true] svg:first-child{color:var(--primary)}
+#plan-content{padding-block:var(--space-4) var(--space-8)}
+.plan-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-12) var(--space-8);padding-bottom:var(--space-12)}
+.plan-inputs label:first-child,#deadline-help{grid-column:1/-1}
+#deadline-help{margin-top:calc(-1 * var(--space-8))}
 #plan-content input,#plan-content label{min-width:0;max-width:100%;width:100%}
-#plan-message{margin:10px 0;font-size:.89rem;color:var(--muted)}
-#plan-options{display:grid;gap:7px}
-#plan-options button{background:var(--surface);padding:10px 13px;text-align:left;border:1px solid var(--line);border-radius:13px;min-height:48px;color:var(--ink);overflow-wrap:anywhere}
+#plan-message{font-size:var(--text-label);line-height:var(--leading-label);color:var(--muted)}
+#plan-message:not(:empty){padding-bottom:var(--space-12)}
+#plan-options{display:grid;gap:var(--space-8)}
+#plan-options button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-12);background:var(--surface);padding:var(--space-12);text-align:left;border:1px solid var(--line);border-radius:var(--radius-md);min-height:48px;color:var(--ink);overflow-wrap:anywhere;font-size:var(--text-body);line-height:var(--leading-body)}
+#plan-options button[aria-pressed=false]:is(:hover,:focus-visible){border-color:var(--primary)}
 #plan-options button[aria-pressed=true]{background:var(--primary-bg);border-color:var(--primary);color:var(--primary)}
-#plan-options small,#plan-detail span{display:block;font-size:.85rem;color:var(--muted)}
-#plan-detail details{padding-inline:0}
+.plan-label{display:flex;align-items:center;gap:var(--space-4)}
+.plan-label b{font-weight:var(--weight-semibold)}
+.plan-label svg{width:var(--icon-md);height:var(--icon-md)}
+#plan-options button[aria-pressed=false] svg{visibility:hidden}
+.plan-range{font-weight:var(--weight-medium);font-variant-numeric:tabular-nums}
+#plan-options small,#plan-detail li span,#plan-detail small{font-size:var(--text-label);line-height:var(--leading-label);color:var(--muted)}
+#plan-options small{flex-basis:100%}
+#plan-content .plan-risk{color:var(--warning);font-weight:var(--weight-medium)}
+#run-form #plan-detail summary{font-size:var(--text-label);line-height:var(--leading-label);color:var(--primary)}
 #plan-detail ol{list-style:none;padding:0;margin:0;max-height:36dvh;overflow:auto}
-#plan-detail li{border-top:1px solid var(--line);padding-block:8px;overflow-wrap:anywhere}
-#plan-detail small{color:var(--warning);margin-right:10px}
+#plan-detail li{border-top:1px solid var(--line);padding-block:var(--space-8);display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--space-4) var(--space-8);justify-content:space-between;overflow-wrap:anywhere}
+#plan-detail li strong{font-weight:var(--weight-medium)}
+#plan-detail li small{flex-basis:100%}
 #actual-time,.qr-history{min-width:0}
-#actual-time summary,.qr-history summary{cursor:pointer;line-height:1.5;padding:10px 0;min-height:44px}
-#actual-time summary span{margin-inline-start:6px}
-#actual-time .dash-pair{margin-bottom:6px}
+#actual-time summary,.qr-history summary{cursor:pointer;line-height:var(--leading-body);padding:var(--space-12) 0;min-height:48px}
+.qr-history summary{color:var(--primary);font-size:var(--text-label);line-height:var(--leading-label)}
+#actual-time summary span{margin-inline-start:var(--space-8)}
+#actual-time .dash-pair{margin-bottom:var(--space-8)}
+@container (min-width:38rem){
+ .plan-inputs{grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));column-gap:var(--space-12)}
+ .plan-inputs label:first-child{grid-column:auto}
+ #deadline-help{grid-row:2}
+ #plan-options:has(button+button){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media(max-width:620px){#actual-time .dash-pair{grid-template-columns:1fr}}
+@media(max-width:385px){
+ #plan-options button{font-size:var(--text-label);line-height:var(--leading-label);padding:var(--space-8)}
+ #run-form .plan-inputs input{padding-inline:var(--space-4)}
+}
+@container(max-width:17rem){
+ .plan-inputs{grid-template-columns:minmax(0,1fr)}
+}

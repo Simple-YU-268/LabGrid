@@ -1,14 +1,15 @@
-#result-dialog{width:min(92vw,820px);max-width:96vw;padding:22px;max-height:88dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
-#result-dialog h2{font-size:1.22rem;flex:1;margin:0}
+#result-dialog{width:min(92vw,820px);max-width:96vw;padding:var(--panel-pad);max-height:88dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#result-dialog h2{font-size:var(--text-heading);line-height:var(--leading-heading);flex:1;margin:0}
 #result-dialog:has(form){width:min(92vw,460px)}
 #result-dialog .result-body,#result-dialog .dc-output{min-width:0;grid-template-columns:minmax(0,1fr)}
 #result-dialog [hidden]{display:none}
-#result-dialog summary,#result-dialog .result-include{line-height:2;cursor:pointer;min-height:44px}
+#result-dialog summary,#result-dialog .result-include{line-height:var(--leading-body);cursor:pointer;min-height:var(--hit)}
 #result-dialog .result-include input{width:20px;height:20px;accent-color:var(--primary)}
-#result-dialog .result-link{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:14px;background:var(--soft);border:1px solid transparent;border-radius:13px;width:100%;color:var(--ink);font:inherit;cursor:pointer}
+#result-dialog .result-link{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:var(--space-16);background:var(--soft);border:1px solid transparent;border-radius:var(--radius-md);width:100%;color:var(--ink);font:inherit;cursor:pointer}
 #result-dialog .result-link:hover{border-color:var(--primary)}
-#result-dialog small{color:var(--muted);display:block;margin-top:4px}
-#result-dialog .result-link svg{width:18px;flex:none}
+#result-dialog .result-link:focus-visible{outline-offset:-2px}
+#result-dialog small{color:var(--muted);display:block;margin-top:var(--space-4)}
+#result-dialog .result-link svg{width:var(--icon-md);height:var(--icon-md);flex:none}
 #result-dialog .result-grid{max-height:50vh}
-#result-dialog .result-grid :is(td,th){padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
-@media(max-width:540px){#result-dialog{padding:14px;width:96vw}}
+#result-dialog .result-grid :is(td,th){padding:var(--space-8) var(--space-12);border-bottom:1px solid var(--line);white-space:nowrap}
+@media(max-width:540px){#result-dialog{width:96vw}}

@@ -160,11 +160,16 @@ function report(data){
  diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
  const images=files.filter(preview),fixed=groups.findIndex(s=>s.name==='固定结果');
  document.title=run.name+' · 实验报告';
- root.innerHTML=`<div class="panel file-upload export-box"><div class="row">
-  <a class="btn primary" href="/office.html?kind=doc&amp;run=${encodeURIComponent(current)}">${icon('edit')} 生成可编辑副本</a>
-  ${button('print','打印 / 存为 PDF')}${button('excel','Excel')}${button('markdown','Markdown')}${button('csv','字段 CSV')}${diagram?button('svg','流程图 SVG'):''}${button('bundle','报告与原件 ZIP')}</div>
-  <small>当前服务器快照，每轮取最新记录。ZIP 含报告、表格与所有未删除原件。模拟值会单独标注。</small>
-  ${images.length?button('photos','在打印报告中加入照片（'+images.length+'）','','action'):''}</div>
+ root.innerHTML=`<div class="export-box">
+  <a class="btn primary" href="/office.html?kind=doc&amp;run=${encodeURIComponent(current)}">${icon('edit')}生成可编辑副本</a>
+  <details class="export-formats">
+   <summary class="btn">${icon('down')}导出与打印${icon('downArrow')}</summary>
+   <div class="export-options">
+    ${button('print','打印 / 存为 PDF')}${button('excel','Excel')}${button('markdown','Markdown')}${button('csv','字段 CSV')}${diagram?button('svg','流程图 SVG'):''}${button('bundle','报告与原件 ZIP')}
+    ${images.length?button('photos','在打印报告中加入照片（'+images.length+'）','','action'):''}
+    <small>每轮使用最新记录。ZIP 含报告、表格和未删除的附件原件。</small>
+   </div>
+  </details></div>
   <article id="paper" class="panel"><p>实验报告　 /　${safe(run.project)}</p><h1>${safe(run.name)}</h1>
   <small>北京时间 · ${stamp(data.generated)}　｜　${data.records.length} 条执行记录 · ${files.length} 个附件</small>
   ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}

@@ -1,34 +1,35 @@
 body:has(#dc-group-dialog[open]){overflow:hidden}
-#dc-group-dialog[open]{display:flex;flex-direction:column;gap:8px;max-height:90dvh;padding:18px 22px;overscroll-behavior:contain}
+#dc-group-dialog[open]{display:flex;flex-direction:column;gap:var(--space-12);max-height:90dvh;padding:var(--panel-pad);overscroll-behavior:contain}
 #dc-group-dialog>*{flex:none;min-width:0}
-#dc-group-dialog button{min-height:44px}
-#dc-group-dialog .only{width:44px}
-#dc-group-count{font-size:.92rem}
-#dc-group-chosen{display:flex;flex-wrap:wrap;align-content:start;gap:6px;max-height:94px;overflow:auto}
+#dc-group-dialog button{min-width:var(--hit);min-height:var(--hit)}
+#dc-group-dialog .only{width:var(--hit)}
+#dc-group-count{font-size:var(--text-label);line-height:var(--leading-label)}
+#dc-group-chosen{display:flex;flex-wrap:wrap;align-content:start;gap:var(--space-8);max-height:96px;overflow:auto}
 #dc-group-chosen:empty{display:none}
-#dc-group-chosen button{display:flex;align-items:center;gap:6px;max-width:100%;padding:6px 9px;border-radius:10px;font-size:.9rem;color:var(--ink);background:var(--soft)}
+#dc-group-chosen button{display:flex;align-items:center;gap:var(--space-8);max-width:100%;padding:var(--space-4) var(--space-8);border-radius:var(--radius-md);font-size:var(--text-label);line-height:var(--leading-label);color:var(--ink);background:var(--soft)}
 #dc-group-chosen button.absent{color:var(--warning);background:var(--warning-bg)}
 #dc-group-chosen span{white-space:pre;overflow:hidden;text-overflow:ellipsis}
-#dc-group-chosen svg{width:16px;height:16px}
+#dc-group-chosen svg{width:var(--icon-sm);height:var(--icon-sm)}
 #dc-group-chosen svg:last-child{color:var(--muted)}
-#dc-group-dialog #dc-group-results{flex:1 1 auto;height:var(--list-height);min-height:min(96px,22dvh);max-height:42dvh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px}
-#dc-group-results label{display:flex;align-items:center;min-height:48px;gap:12px;cursor:pointer;padding:9px 12px}
+#dc-group-dialog #dc-group-results{flex:1 1 auto;height:var(--list-height);min-height:min(96px,22dvh);max-height:42dvh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--radius-md)}
+#dc-group-results label{display:flex;align-items:center;min-height:48px;gap:var(--space-12);cursor:pointer;padding:var(--space-8) var(--space-12)}
 #dc-group-results label+label{border-top:1px solid var(--line)}
-#dc-group-results label:has(:checked){background:var(--primary-bg);font-weight:600}
+#dc-group-results label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}
+#dc-group-results label:has(:checked){background:var(--primary-bg);font-weight:var(--weight-semibold)}
 #dc-group-results label:has(:disabled){cursor:default;color:var(--muted)}
 #dc-group-results input{margin:0;flex:none;width:20px;height:20px}
 #dc-group-results span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #dc-group-results small{flex:none;color:var(--muted)}
 #dc-group-dialog :is(#dc-group-chosen,#dc-group-results) button:focus-visible{outline-offset:-3px}
 #dc-group-more{width:100%}
-.dc-group-actions{padding-top:6px}
+.dc-group-actions{padding-top:var(--space-8)}
 .dc-group-actions button{min-width:96px}
 @media(max-width:520px){
- #dc-group-dialog[open]{padding:12px 14px}
+ #dc-group-dialog[open]{gap:var(--space-8)}
  .dc-group-actions button{flex:1}
 }
 @media(min-width:560px) and (max-height:490px){
- #dc-group-dialog[open]{display:grid;width:min(800px,94vw);height:94dvh;max-height:94dvh;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr auto;gap:4px 12px;padding:8px 14px}
+ #dc-group-dialog[open]{display:grid;width:min(800px,94vw);height:94dvh;max-height:94dvh;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr auto;gap:var(--space-4) var(--space-12);padding:var(--space-8) var(--space-16)}
  #dc-group-dialog #dc-group-results{grid-column:2;grid-row:1/-1;max-height:100%;height:auto}
  #dc-group-chosen{min-height:0}
  .dc-group-actions{grid-row:6}

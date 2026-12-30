@@ -36,6 +36,12 @@ const inferQuickKind=(()=>{
 function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
  const S=Schedule;
  const $=s=>dialog.querySelector(s);
+ const wrappedName=input=>`<span class="qr-name"><span aria-hidden="true"></span>${input}</span>`;
+ // Keep a native single-line editor and let the full name wrap while reading.
+ function showName(editor){
+  const label=editor.previousElementSibling;
+  if(label.textContent!==editor.value)label.textContent=editor.value
+ }
  const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
  const lead=[['0','开始时'],['15','提前 15 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['off','不提醒']];
  const unit=[['1','分钟'],['60','小时'],['1440','天']];
@@ -51,10 +57,10 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   row.dataset.key=S.id();
   row.innerHTML=`<div class="qr-line">
     <span class="qr-grip" draggable="true" aria-hidden="true" title="拖动排序"></span>
-    <input data-prop="name" type="text" maxlength="50" placeholder="步骤名称" autocomplete="off" value="${safe(name)}">
-    <label class="qr-type"><select class="qr-kind" data-prop="kind" aria-describedby="qr-kind-hint">${kindOptions}</select></label>
+    ${wrappedName(`<input data-prop="name" type="text" maxlength="50" placeholder="步骤名称" autocomplete="off" enterkeyhint="next" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" value="${safe(name)}">`)}
+    <label class="qr-type"><select class="qr-kind" data-prop="kind" aria-describedby="qr-kind-hint">${kindOptions}</select>${icon('chevron')}</label>
     <button type="button" class="qr-summary" data-quick="expand" aria-expanded="false" aria-controls="qr-${row.dataset.key}">
-     <span class="qr-slot"><span class="qr-clock"></span><span class="qr-duration"></span><span class="qr-count"></span></span>
+     <span class="qr-slot"><span class="qr-clock"></span><span class="qr-duration"></span><span class="qr-count"></span></span>${icon('chevron')}
     </button>
    </div>
    <div class="qr-props" id="qr-${row.dataset.key}" hidden>
@@ -62,7 +68,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
       ${measure('offset','等待时间',0,0,'1')}${measure('len','持续时间',0,15,'1')}
     </div>
     <details class="qr-options">
-     <summary>重复与提醒<span></span></summary>
+     <summary>重复与提醒<span></span>${icon('chevron')}</summary>
      <div class="dash-pair">
       <label class="field">执行次数${number('count','执行次数',1,99,1)}</label>
       <label class="field">开始提醒<select data-prop="lead">${alerts('default',true)}</select></label>
@@ -70,7 +76,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      </div>
     </details>
     <details class="qr-options qr-resource">
-     <summary>到场与设备<span></span></summary>
+     <summary>到场与设备<span></span>${icon('chevron')}</summary>
      <div class="dash-pair">
       <label class="field">到场方式<select data-prop="presence">${options([['full','全程到场'],['edges','起止各 5 分钟'],['none','无需到场']],'full')}</select></label>
       <label class="field">时间约束<select data-prop="timing">${options([['flexible','允许顺延'],['clock','锁定其他轮次'],['strict','严格间隔']],'flexible')}</select></label>
@@ -142,7 +148,10 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    <div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
    <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span>${palette.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['蓝色','紫色','橙色','玫红','青色','松绿'][i]||'原实验颜色'}" ${c===color?'checked':''}><span></span></label>`).join('')}</div>`
  }
- const title=name=>text('name','实验名称',name,60,'required placeholder="输入实验名称" autocomplete="off"');
+ function title(name,quick=false){
+  const input=`<input name="name" maxlength="60" value="${safe(name)}" required placeholder="例如批次复核" autocomplete="off">`;
+  return `<label class="field">实验名称${quick?wrappedName(input):input}</label>`
+ }
  function edit(x){
   showForm('编辑实验',title(x.name)+meta(x),data=>mutate({...data,action:'edit',id:x.id,version:x.version},'实验已更新'))
  }
@@ -162,26 +171,26 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    ${templates.length?`<optgroup label="已保存的模板">${options(templates.map((r,i)=>['tpl'+i,r.label]),'')}</optgroup>`:''}
    <option value="guide">仅使用内置批次引导</option></select>`;
   showForm(again?'再做一次':'新建实验',`
-    ${title(again?freshName(again,runs):'')}
-    ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3><label class="qr-use"><span aria-hidden="true">复用流程</span>${picker}</label></div>`}
+    ${title(again?freshName(again,runs):'',true)}
+    ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3><label class="qr-use"><span aria-hidden="true">复用流程</span>${picker}${icon('chevron')}</label></div>`}
     <div class="qr-source-info" hidden></div>
     <div id="qr-manual">
      <span id="qr-kind-hint" hidden>按步骤名称自动分类。未匹配时，有记录字段归为登记，否则归为操作。手动选择后保持不变，可选回自动。</span>
      <div id="qr-list"></div>
      <div class="between" id="qr-removed" hidden><small role="status">已移除步骤</small><button type="button" class="action" data-quick="undo">撤销移除</button></div>
-     <div class="between qr-add"><button class="action" type="button" data-quick="add">${icon('plus')} 添加步骤</button><small class="sub">回车新增，可粘贴多行</small></div>
+     <div class="between qr-add"><button class="action" type="button" data-quick="add">${icon('plus')} 添加步骤</button><small class="sub"><span>回车添加 · Alt + ↑↓ 排序 · </span>可粘贴多行</small></div>
     </div>
     <div class="qr-settings">
      <details class="qr-plan" name="qr-settings">
-      <summary>${icon('clock')}<b>开始时间</b><span></span></summary>
+      <summary>${icon('clock')}<b>开始时间</b><span></span>${icon('chevron')}</summary>
       <div class="qr-time">
-       <label class="field">开始时间 · 北京时间<input type="datetime-local" name="plan" required value="${wall(now())}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>
+       <label class="field">北京时间<input type="datetime-local" name="plan" aria-label="开始时间 · 北京时间" required value="${wall(now())}" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>
        <label class="field">统一提醒<select id="qr-remind">${alerts()}</select></label>
       </div>
-      <div id="plan-picker"></div>
      </details>
+     <div id="plan-picker"></div>
      <details class="run-extras" name="qr-settings">
-      <summary>${icon('more')}<b>更多设置</b><span>项目、负责人、标签、颜色</span></summary>
+      <summary>${icon('more')}<b>更多设置</b><span></span>${icon('chevron')}</summary>
       <div class="stack">${meta(again,project,runs.length)}
        <label class="qr-check"><input type="checkbox" id="qr-guide">同时启用内置批次日程</label>
       </div>
@@ -191,6 +200,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   const form=$('form'),list=$('#qr-list'),source=$('#qr-source'),manual=$('#qr-manual'),plan=$('[name=plan]');
   const info=$('.qr-source-info'),button=$('[type=submit]'),message=$('#run-error'),estimate=$('#qr-estimate');
   const heading=$('[name=name]'),guide=$('#qr-guide'),remind=$('#qr-remind');
+  heading.enterKeyHint='next';
   // Keep validation beside the action even when its field is far up the list.
   estimate.before(message);
   const rows=()=>Array.from(list.children);
@@ -206,7 +216,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   }
   form.noValidate=true;
   list.append(step());
-  const updatePlan=planPicker({form,plan,compose,refresh:preview});
+  const updatePlan=planPicker({form,plan,compose,estimate,refresh(keep){clearError();preview(keep)}});
   function appointmentChoices(detail){
    const entries=detail?.appointments||[];
    if(!entries.length)return '';
@@ -240,16 +250,25 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   });
   function preview(keepChoice=false){
    updateFixed();
+   showName(heading);
    if(keepChoice!==true)updatePlan();
    const all=rows(),used=steps();
    const date=plan.value.replace('T',' ');
    const when=date.startsWith(wall(now()).slice(0,4))?date.slice(5):date;
    const reminder=remind.selectedOptions[0].text+(remind.value==='off'?'':'提醒');
    $('.qr-plan summary span').textContent=(when||'请选择时间')+(manual.hidden?'':' · '+reminder);
-   if(manual.hidden){estimate.hidden=true;return}
+   $('.run-extras summary span').textContent=$('[name=project]').value.trim()||'请选择项目';
+   if(manual.hidden){
+    estimate.hidden=false;
+    estimate.classList.remove('amber');
+    estimate.textContent=when?'开始于 '+when:'请选择开始时间';
+    return
+   }
    let start=S.fixed(plan.value)?S.minute(plan.value):NaN,rounds=0,overlap=false;
    all.forEach((row,i)=>{
     const name=val(row,'name');
+    showName(prop(row,'name'));
+    row.classList.toggle('qr-long',name.length>5);
     const count=Number(val(row,'count')),len=minutes(row,'len'),gap=minutes(row,'gap');
     const summary=row.querySelector('.qr-summary');
     row.querySelector('.qr-grip').textContent=i+1;
@@ -273,7 +292,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     kind.setAttribute('aria-label','步骤 '+(i+1)+' 类型');
     // Update the automatic option only. The current selection belongs to this row.
     if(kind.options[0].text!==autoLabel)kind.options[0].text=autoLabel;
-    row.querySelector('[data-quick=field]').disabled=fields>=20;
+    const addFieldButton=row.querySelector('[data-quick=field]');
+    addFieldButton.disabled=fields>=20;
+    addFieldButton.lastChild.textContent=fields>=20?' 已达 20 个字段':' 添加记录字段';
     start+=minutes(row,'offset');
     const ok=Number.isFinite(start)&&start>0&&start<70000000;
     const time=ok?S.time(start):'';
@@ -294,7 +315,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const validEnd=Number.isFinite(start)&&start>0&&start<70000000;
    const end=validEnd?S.time(start):'';
    const finish=end.slice(0,10)===plan.value.slice(0,10)?end.slice(11):end.slice(5).replace('T',' ');
-   estimate.textContent=(empty?'步骤可稍后添加':rounds+' 项日程'+(validEnd?' · 预计 '+finish+' 结束':''))+
+   estimate.textContent=(empty?'步骤可稍后添加':rounds>500?'日程超过 500 项，请减少轮次':rounds+' 项日程'+(validEnd?' · 预计 '+finish+' 结束':''))+
     (guide.checked?' · 含批次引导':'')+(overlap?' · 轮次有重叠':'');
    estimate.classList.toggle('amber',overlap||rounds>500)
   }
@@ -314,7 +335,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    $('.qr-time').classList.toggle('single',reuse);
    info.innerHTML=guideOnly?'<b>批次引导</b><p>从文档核对开始，默认次日启动批次。</p>':
     `<b>${safe(original?.name||template?.label)}</b>
-     <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段 · ':''}${original?original.hasSamples?'沿用流程、样品清单和图表。读数与观测时间留空。':'沿用分组、流程、提醒和图表设置。原记录保留在原实验。':'套用模板，清空判定结果。'}</p>
+     <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段':''}</p>
+     <small>${original?original.hasSamples?'保留样品清单和图表，读数与观测时间留空。':'保留分组、提醒和图表，记录留在原实验。':'按模板创建，清空判定结果。'}</small>
      ${original?.timing?.reusable?`<label class="qr-check"><input type="checkbox" id="qr-actual">参考实际耗时 · ${original.timing.reusable} 步</label>
       <details class="qr-history"><summary>查看耗时中位数</summary>
        ${original.timing.steps.filter(t=>t.reusable).map(t=>`<p>${safe(t.title)} · ${t.planned} → ${t.median} 分钟（${t.count} 轮）</p>`).join('')}
@@ -323,12 +345,22 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      ${original&&!original.customOnly?'<small>保留原有批次引导日程。</small>':''}`;
    button.textContent='开始实验';preview()
   }
+  function clearError(){
+   message.textContent='';
+   const field=form.querySelector('[aria-errormessage="run-error"]');
+   field?.removeAttribute('aria-invalid');field?.removeAttribute('aria-errormessage')
+  }
   function fail(reason,el){
+   clearError();
    message.textContent=reason;
+   if(el){
+    el.setAttribute('aria-invalid','true');
+    el.setAttribute('aria-errormessage','run-error')
+   }
    const row=el?.closest('.qr-row');
    if(row&&el.closest('.qr-props'))expand(row,true);
    if(el?.closest('details'))el.closest('details').open=true;
-   el?.focus({preventScroll:true});el?.scrollIntoView({block:'center'})
+   el?.focus({preventScroll:true});el?.scrollIntoView({block:'nearest'})
   }
   function add(after,names=['']){
    if(list.children.length+names.length>80)return fail('每份流程最多 80 步。');
@@ -338,7 +370,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    after.after(...added);preview();prop(added.at(-1),'name').focus();
    if(added.length===1)LabMotion.enter(added[0])
   }
-  function move(row,target){
+  function move(row,target,editor){
    if(!target||target===row)return;
    // Reinserting an open panel would otherwise replay its entry transition.
    row.querySelector('.qr-props').removeAttribute('data-fold');
@@ -347,7 +379,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const offsets=rows().map(r=>[val(r,'offset'),val(r,'offsetUnit')]);
    if(rows().indexOf(row)<rows().indexOf(target))target.after(row);else target.before(row);
    rows().forEach((r,i)=>{prop(r,'offset').value=offsets[i][0];prop(r,'offsetUnit').value=offsets[i][1]});
-   preview();row.querySelector('.qr-summary').focus();finishMove()
+   preview();(editor||row.querySelector('.qr-summary')).focus();finishMove()
   }
   form.addEventListener('click',e=>{
    const el=e.target.closest('[data-quick]');if(!el)return;
@@ -387,10 +419,16 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      expand(row,false);row.after(copy);prop(copy,'name').select();LabMotion.enter(copy);break
     }
    }
-   message.textContent='';preview()
+   clearError();preview()
   });
   list.addEventListener('keydown',e=>{
-   if(e.key!=='Enter'||e.isComposing||!e.target.matches('input'))return;
+   if(e.isComposing||!e.target.matches('input'))return;
+   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.target.dataset.prop==='name'&&['ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault();
+    const row=e.target.closest('.qr-row');
+    return move(row,e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling,e.target)
+   }
+   if(e.key!=='Enter')return;
    e.preventDefault();
    if(e.target.dataset.prop==='name'&&e.target.value.trim())add(e.target.closest('.qr-row'))
   });
@@ -413,7 +451,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   list.addEventListener('drop',e=>{if(dragged){e.preventDefault();move(dragged,e.target.closest('.qr-row'));dragged=null}});
   list.addEventListener('dragend',()=>{dragged=null});
   form.addEventListener('input',e=>{
-   message.textContent='';
+   clearError();
    if(e.target.dataset.prop==='type'){
     const field=e.target.closest('.qr-field');
     prop(field,'unit').hidden=!['number','samples'].includes(e.target.value);
@@ -428,11 +466,17 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    if(manual.hidden)plan.closest('details').open=true;
    (manual.hidden?plan:prop(list.firstElementChild,'name')).focus()
   });
-  function compose(data,previewOnly=false){
-   const invalid=Array.from(form.querySelectorAll('input,select')).find(el=>!(manual.hidden&&manual.contains(el))&&!el.closest('#plan-picker')&&!(previewOnly&&el===heading)&&!el.checkValidity());
-   if(invalid)return fail('请检查标记的必填项、时间或数字范围。',invalid);
-   if(!data.name.trim())return fail('请填写实验名称。',heading);
-   if(!data.project.trim())return fail('请填写所属项目。',$('[name=project]'));
+  function compose(data,previewError){
+   const reject=previewError||fail;
+   const invalid=Array.from(form.querySelectorAll('input,select')).find(el=>!(manual.hidden&&manual.contains(el))&&!el.closest('#plan-picker')&&!(previewError&&el===heading)&&!el.checkValidity());
+   if(invalid){
+    const label={name:'实验名称',project:'所属项目'}[invalid.name]||invalid.getAttribute('aria-label')||invalid.placeholder;
+    const message=invalid.validity.valueMissing?'请填写'+(label||'必填项')+'。':
+     invalid.type==='number'?'请将'+label+'设为 '+invalid.min+' 至 '+invalid.max+' 的整数。':'请检查时间或填写内容。';
+    return reject(message,invalid)
+   }
+   if(!data.name.trim())return reject('请填写实验名称。',heading);
+   if(!data.project.trim())return reject('请填写所属项目。',$('[name=project]'));
    const body={...data,action:'create'};
    if(original){
     Object.assign(body,{again:true,source:original.id,sourceVersion:original.draftVersion,sourceGuideVersion:original.docsVersion,shiftFixed:!!$('#qr-shift')?.checked})
@@ -444,11 +488,11 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     const defaults=alertValue(remind.value),all=steps(),nodes=[];
     for(const [i,row] of all.entries()){
      const node=definition(row,all[i-1],data.plan,defaults);
-     if(!node.name)return fail('请填写第 '+(i+1)+' 步的名称，或移除空白步骤。',prop(row,'name'));
-     try{S.checkFields(node.recordFields)}catch(e){return fail(e.message,row.querySelector('[data-prop=label]'))}
+     if(!node.name)return reject('请填写第 '+(i+1)+' 步的名称，或移除空白步骤。',prop(row,'name'));
+     try{S.checkFields(node.recordFields)}catch(e){return reject(e.message,row.querySelector('[data-prop=label]'))}
      nodes.push(node)
     }
-    try{S.calc({title:'预览',id:'preview',revision:1,t0:data.plan,nodes,defaultAlerts:defaults})}catch(e){return fail(e.message)}
+    try{S.calc({title:'预览',id:'preview',revision:1,t0:data.plan,nodes,defaultAlerts:defaults})}catch(e){return reject(e.message)}
     body.workflow={nodes,defaultAlerts:defaults};body.customOnly=!guide.checked
    }
    if($('#qr-shift')?.indeterminate)
@@ -459,9 +503,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const body=compose(data);
    if(!body)return;
    const deadline=$('#plan-end');
-   if(!$('#plan-content').hidden&&deadline.value){
+   if(!$('#plan-content').hidden){
     if(!deadline.checkValidity())return fail('请检查最晚完成时间。',deadline);
-    body.deadline=deadline.value
+    if(deadline.value)body.deadline=deadline.value
    }
    const count=original?.stepCount??template?.info?.stepCount??body.workflow?.nodes.length;
    const customOnly=original?.customOnly??body.customOnly;

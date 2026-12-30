@@ -148,18 +148,19 @@ function createChartWorkbench({button,options,request}){
   for(let i=2;taken.has(value);i++)value=title+' '+i;
   return value
  }
- function toolbar(){
-  const paths={line:'M3 17l6-8 5 4 7-9',bar:'M5 20V11h2v9zM11 20V4h2v16zM17 20V9h2v11z',
+ function toolbar(showRecommend){
+  const paths={line:'M3 17l6-8 5 4 7-9',bar:'M3 20h18M6 16V9m6 7V4m6 12v-5',
    scatter:'M4 16h1m3-7h1m3 5h1m2-9h1m3 5h1'};
   const buttons=kinds.map(([kind,title])=>`<button type="button" data-kind="${kind}" aria-pressed="${kind===config.kind}" aria-label="${title}">
-   <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-linecap="round" stroke-width="${kind==='scatter'?3.7:2}" fill="none"><path d="${paths[kind]}"/></svg>${title.slice(0,2)}</button>`).join('');
+   <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${kind==='scatter'?3.5:1.75}" fill="none"><path d="${paths[kind]}"/></svg>${title.slice(0,2)}</button>`).join('');
   return `<div class="dc-chart-toolbar">
     <div class="dc-kinds" role="group" aria-label="图表类型">${buttons}</div>
-    <button type="button" class="btn only" data-chart-undo aria-label="撤销图表设置" title="撤销图表设置" ${past.length?'':'disabled'}>${icon('redo')}</button>
-    <button type="button" class="btn only" data-chart-redo aria-label="重做图表设置" title="重做图表设置" ${future.length?'':'disabled'}>${icon('redo')}</button>
+    ${showRecommend?'<button type="button" class="action" title="根据当前有值的列重新选图" data-chart-recommend>自动选图</button>':''}
+    <button type="button" class="btn only ghost" data-chart-undo aria-label="撤销图表设置" title="撤销图表设置" ${past.length?'':'disabled'}>${icon('redo')}</button>
+    <button type="button" class="btn only ghost" data-chart-redo aria-label="重做图表设置" title="重做图表设置" ${future.length?'':'disabled'}>${icon('redo')}</button>
    </div>`
  }
- function library(data,datasets){
+ function library(data,datasets,canRecommend){
   const labels=new Map(datasets.map(d=>[d.id,d.name]));
   const local=[],other=[];
   for(const c of charts||[]){
@@ -167,12 +168,12 @@ function createChartWorkbench({button,options,request}){
    else other.push([c.id,(labels.get(c.datasetId)||'其他数据集')+' / '+c.name])
   }
   const group=(title,items)=>items.length?`<optgroup label="${title}">${options(items,selected?.id)}</optgroup>`:'';
-  return `<div class="between dc-chart-head"><h2>${icon('chart')} 可视化分析工作台</h2>
-    <button class="action dc-jump" type="button" data-jump="chart-controls">调整图表 ↓</button>
-    <div class="row"><select id="dc-chart-list" aria-label="打开已保存图表或复用其他数据集的图表">
-     <option value="">${charts?.length?'新图表':'新图表 · 暂无已保存图表'}</option>
+  return `<div class="dc-chart-head">
+    <div class="row dc-chart-library"><select id="dc-chart-list" aria-label="打开已保存图表或复用其他数据集的图表">
+     <option value="">新图表</option>
      ${group('当前数据集',local)}${group('复用其他数据集的配置',other)}</select>
-     ${button('chartRefresh','','only','redo','aria-label="刷新图表列表" title="刷新图表列表"')}</div></div>`
+     ${button('chartRefresh','','only ghost','refresh','aria-label="刷新图表列表" title="刷新图表列表"')}</div>
+    ${toolbar(canRecommend)}</div>`
  }
  // Build the picker from the whole dataset so temporary table filters cannot
  // erase a saved comparison. Only the matching rows feed the chart and tables.
@@ -189,7 +190,7 @@ function createChartWorkbench({button,options,request}){
   available=[];
   for(const [k,value] of groups)if(!picked.has(k))available.push(value);
   const selected=groupValues.length,full=selected===8;
-  const hint=full?'已选满 8 组':!available.length?'没有更多分组':selected?'继续添加分组':'全部分组 · 选择要对比的组';
+  const hint=full?'已选满 8 组':!available.length?'没有更多分组':selected?'添加分组':'全部分组';
   const tags=groupValues.map((v,i)=>{
    const missing=!groups.has(key(v)),title=display(v)+(missing?'（本表缺失）':'');
    return `<button type="button" class="dc-picked${missing?' dc-absent':''}" data-unpick="${i}" aria-label="移除分组 ${safe(title)}" title="${safe(title)}">
@@ -241,24 +242,24 @@ function createChartWorkbench({button,options,request}){
     ${options(items,config[key])}</select></label>`;
   const own=owns(data)&&!readonly;
   const disabled=dirty||!data.id||readonly||unbound||!numbers.length||Object.keys(missing).length?'disabled':'';
-  const hint=data.runId?'图表跟随本实验的执行记录更新。筛选和排序仅影响当前视图。':data.source?'先另存筛选结果并保存数据集，即可保存图表。':readonly?'只读预览。请在当前版本中保存图表。':
-   dirty||!data.id?'请先保存数据集，再保存图表。':'对比分组随图表保存。表格筛选和排序仅影响当前视图。';
+  const hint=readonly?(data.source?'将筛选结果另存为数据集后可保存图表。':'只读预览。请在当前版本中保存图表。'):
+    dirty||!data.id?'先保存数据集，再保存图表。':data.runId?'图表随执行记录更新。':'图表保留对比分组，不保存临时筛选。';
   return `<div class="dc-inspector" id="dc-chart-controls" tabindex="-1">
    <div class="dc-axis">
     ${input('x','横轴',[[-1,config.aggregate==='raw'?'行序':'整体汇总'],...cols])}${input('y','纵轴',numbers)}
-    ${input('aggregate','显示方式',modes)}${input('error','误差棒',errors)}
+    ${input('aggregate','统计方式',modes)}${input('error','误差棒',errors)}
    </div>
-   <p class="sub">${config.aggregate==='sample'?'同一样品先取均值，再按样品统计。':config.aggregate==='raw'?(sample&&data.source?'选择误差棒时按样品计算。可切换到按行均值。':'选择误差棒会自动切换到均值。'):config.x<0?'每组汇总为一个均值。':'合并同组中横轴相同的有效读数。'}</p>
+   <p class="sub" role="status">${config.aggregate==='sample'?'先对同一样品取均值，再按样品统计。':config.aggregate==='raw'?(sample&&data.source?'选误差棒后按样品计算均值。':'选误差棒后自动计算均值。'):config.x<0?'每组汇总为一个均值。':'组内横轴相同的读数取均值。'}</p>
    ${input('group','分组依据',[[-1,'不分组'],...cols])}
    ${groups}
    <div class="dc-chart-save">
     <label class="field">图表名称<input id="dc-chart-name" maxlength="100" placeholder="${safe(suggested(data))}" value="${safe(name)}"></label>
     <div class="sub" id="dc-chart-state" role="status">${safe(status(data))}</div>
     <div class="row dc-chart-buttons">
-     ${!readonly&&(dirty||!data.id)?button('save','先保存数据集','tint','save'):''}
-     ${data.source||(!dirty&&data.id&&!readonly)?button('freeze','保存本次结果','tint','history',unbound||config.y<0||Object.keys(missing).length?'disabled':''):''}
-     ${button('chartSave',own?'更新图表':selected?'保存到本表':'保存图表','primary','save',disabled)}
-     ${own?button('chartCopy','另存为','','',disabled)+button('chartDelete','','only danger','trash','aria-label="删除图表" title="删除图表"'):''}
+     ${!readonly&&(dirty||!data.id)?button('save','保存数据集','primary','save'):''}
+     ${data.source||(!dirty&&data.id&&!readonly)?button('freeze','保存本次结果',readonly?'primary':'tint','history',unbound||config.y<0||Object.keys(missing).length?'disabled':''):''}
+     ${!readonly&&data.id&&!dirty?button('chartSave',own?'更新图表':selected?'保存到本表':'保存图表','primary','save',disabled):''}
+     ${own&&!dirty?button('chartCopy','另存为','','copy',disabled)+button('chartDelete','','only ghost danger','trash','aria-label="删除图表" title="删除图表"'):''}
     </div>
     <p class="bad" id="dc-chart-alert" role="alert"></p>
     <p class="sub">${hint}</p>
@@ -268,7 +269,7 @@ function createChartWorkbench({button,options,request}){
  }
  function status(data){
   if(selected&&!owns(data))return '复用配置，原图表保持不变。';
-  if(!selected)return message||(!name.trim()?(changed()?'未保存 · ':'')+'留空时使用建议名称':'图表设置尚未保存');
+  if(!selected)return message||(changed()?'图表设置尚未保存':'');
   return changed()?'图表设置尚未保存':'已保存 · v'+selected.version
  }
  function render(data,rows,datasets,dirty,readonly){
@@ -284,7 +285,7 @@ function createChartWorkbench({button,options,request}){
    }
   }
   rendered=snapshot();
-  const head=library(data,datasets);
+  const head=library(data,datasets,!Object.keys(missing).length&&config.y>=0);
   const comparisonView=comparison(data,rows);
   const sample=sampleAxes(data,config.y);
   const unbound=config.aggregate==='sample'&&(!sample||config.sample&&!match(data.columns[sample.sample],config.sample));
@@ -306,12 +307,11 @@ function createChartWorkbench({button,options,request}){
      plot='<p class="notice warn" role="status">同名实验将合并。要分开比较，请按「实验 ID」分组。</p>'+plot
    }
   }
-  const suggestion=!invalid.length&&config.y>=0?`<div class="dc-recommend">
-    ${!selected&&rendered===baseline?'<span class="sub">推荐 · '+(config.aggregate==='mean'?'按组别比较均值':sample?'按样品查看读数':config.kind==='scatter'?'比较两列数值':config.x>=0?'按时间查看变化':'按行查看读数')+'</span>':''}
-    <button type="button" class="action" data-chart-recommend>自动选图</button></div>`:'';
-  return head+`<div class="between dc-chart-actions">${toolbar()}${suggestion}</div><div class="dc-workbench">${controls}
+  return head+`<div class="dc-workbench">${controls}
    <section class="stack dc-output" aria-label="图表预览与统计">
-    <div class="between"><h3 id="dc-chart-title" tabindex="-1">${safe(name.trim()||suggested(data))}</h3><span class="tag neutral">${comparisonView.count} / ${data.rows.length} 行</span></div>
+    <div class="between dc-plot-heading"><h2 id="dc-chart-title" tabindex="-1">${safe(name.trim()||suggested(data))}</h2>
+     ${comparisonView.count!==data.rows.length?`<span class="sub">${comparisonView.count} / ${data.rows.length} 行</span>`:''}
+     <button class="action dc-jump" type="button" data-jump="chart-controls">调整图表 ↓</button></div>
     ${comparisonView.notice}${plot}
    </section></div>`
  }

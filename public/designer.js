@@ -67,14 +67,14 @@ function shell(){
  $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>
  ${mainNavigation('studio')}
  <div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}${iconBtn('help','使用说明','info')}</div></div>`;
- $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button>${btn('empty','替换当前流程','','action')}</div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btn('save','保存为模板','save')+btnMain('run','试运行','play')}</div></div>`
+ $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button></div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btnMain('run','试运行','play')}</div></div>`
 }
 const showPage=LabMotion.route();
 function render(rep='all'){
  const blank=!d.nodes.length;
  $('top').closest('.studio').classList.toggle('blank-draft',blank);
  $('doc-name').textContent=d.title;
- $('totals').textContent=`${d.nodes.length} 个步骤　·　${ex.list.length} 项日程　·　${ex.alerts.length} 次提醒`;
+ $('totals').textContent=`${d.nodes.length} 步 · ${ex.list.length} 项日程 · ${ex.alerts.length} 次提醒`;
  setViewHash(tab==='agenda'?'schedule':tab==='design'?'design':location.hash?'list':'');
  const historyControls=iconBtn('undo','撤销','undo','',!historyStack.length)+iconBtn('redo','重做','redo','',!future.length);
  const defaults=StepList.defaults(d);
@@ -84,7 +84,7 @@ function render(rep='all'){
  <div class="switcher">${btn('list','清单','grid',tab==='list'?'on':'')+btn('design','流程图','board',tab==='design'?'on':'')+btn('agenda','日程','cal',tab==='agenda'?'on':'')}</div>
  <div class="flex edits">${historyControls}<span class="divider"></span>${btnMain('add','添加步骤','plus')}</div></div>
  <div class="between timebar">${startTime}
- ${ex.pairs.length?btn('conflicts',ex.pairs.length+' 处重叠','flag','alert-link'):badge('时间无重叠')}</div>`;
+ ${ex.pairs.length?btn('conflicts',ex.pairs.length+' 处重叠','flag','alert-link'):''}</div>`;
  for(const button of $('bar').querySelectorAll('.switcher button'))button.setAttribute('aria-pressed',String(button.dataset.a===tab));
  const canvas=$('view').querySelector('.flow-stage'),previous=$('view').querySelector('.gt-scroll');
  $('view').innerHTML=blank?design():tab==='design'?FlowUI.graph():tab==='list'?design():agenda();
@@ -132,7 +132,7 @@ function agenda(){
  const gantt=showGantt&&!showAlerts;
  const set=showAlerts?ex.alerts.map(a=>({x:a.event,t:a.when,detail:lead(a.lead)+' · '+fmt(a.event.at)+' 开始'})):ex.list.map(x=>({x,t:x.at,detail:(x.at===x.until?'时间点':'至 '+(x.start.slice(0,10)===x.end.slice(0,10)?x.end.slice(11):fmt(x.end)))+' · '+(x.alerts.length?x.alerts.map(lead).join('、'):'无提醒')}));
  let day='';
- const toolbar=`<div class="agenda"><div class="between draft-source"><strong>当前流程 · 已接入统一日历</strong><a class="action" href="/#calendar">查看统一日历</a></div><div class="between"><div class="row">${btn('gantt','甘特图','','chip '+(gantt?'selected':''))+btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts||gantt?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div>`;
+ const toolbar=`<div class="agenda"><div class="between draft-source"><strong>流程日程</strong><a class="action" href="/#calendar">查看统一日历</a></div><div class="between"><div class="row">${btn('gantt','甘特图','','chip '+(gantt?'selected':''))+btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts||gantt?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div>`;
  if(gantt)return toolbar+'<div id="gantt"></div></div>';
  return toolbar+`<div class="sub top8">${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
  ${set.length?set.map(({x,t,detail})=>{const date=S.time(t).slice(0,10),newDay=date!==day;day=date;return `${newDay?`<h3 class="dayHead">${date.replaceAll('-','/')}　周${'日一二三四五六'[new Date(date+'T00:00:00Z').getUTCDay()]}</h3>`:''}<button type="button" class="entry ${sel===x.key?'curr':''}" data-a="open:${x.key}"><span class="eventTime">${S.time(t).slice(-5)}</span>${kindImage(x.kind)}<span class="grow"><b>${safe(x.title)}</b><span class="desc">${detail}</span></span>${ex.overlap.has(x.uid)&&!showAlerts?badge('重叠','warm'):''}</button>`}).join(''):'<div class="empty">暂无记录</div>'}</div>`
@@ -280,8 +280,8 @@ function dropOn(a,b){
 
 function templates(){
  const lib=read(LIB,[]);
- box('模板库',`<div class="sub">载入后替换当前草稿，可撤销。已启动的试运行保持原版本。</div>${menu([['standard','批次记录与归档','内置模板 · 8 步 · 5 轮登记','flask'],['empty','替换为空白流程','保留当前起点和默认提醒','plus']])}
- <div class="between top"><h3>我的模板</h3>${btn('import','导入 JSON','up','action')}</div>
+ box('模板库',`<div class="row bottom">${btn('save','保存为模板','save','btn primary')}${btn('import','导入 JSON','up','btn')}</div><div class="sub">载入后替换当前草稿，可撤销。已启动的试运行保持原版本。</div>${menu([['standard','批次记录与归档','内置模板 · 8 步 · 5 轮登记','flask'],['empty','替换为空白流程','保留当前起点和默认提醒','plus']])}
+ <h3 class="top">我的模板</h3>
  ${lib.length?lib.map((v,i)=>`<div class="lib-row"><button class="grow" data-a="load:${i}"><b>${safe(v.title)}</b><span class="desc">${v.nodes.length} 步 · T0 ${fmt(v.t0,true)}</span></button>${iconBtn('delLib:'+i,'删除已保存的模板','trash')}</div>`).join(''):'<p class="sub top8">保存的模板会自动同步到同一账号的其他设备。</p>'}<input type="file" hidden id="fileInput" accept=".json,application/json">`)
 }
 let blankTarget;

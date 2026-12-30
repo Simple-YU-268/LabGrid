@@ -1,20 +1,21 @@
 'use strict';
-// An optional preview. The selected start is the only value written into the
-// original creation form. Reading a preview never creates or edits a run.
-function planPicker({form,plan,compose,refresh}){
- const panel=form.querySelector('#plan-picker');
+// Previewing and comparing alternatives never writes a run. Only the selected
+// start goes back to the creation form. A collapsed preview ignores the deadline.
+function planPicker({form,plan,compose,refresh,estimate}){
+ const panel=form.querySelector('#plan-picker'),dialog=form.closest('dialog');
  const find=s=>panel.querySelector(s);
  const scope='planning-hours:'+labAccount.scope;
- let version=0,request,delay,choices=[];
- panel.innerHTML=`<button type="button" class="action" aria-expanded="false" aria-controls="plan-content" id="plan-open">${icon('cal')} 排期预览与倒排</button>
+ let version=0,request,delay,reveal,choices=[],notice='',pending='';
+ panel.innerHTML=`<button type="button" aria-expanded="false" aria-controls="plan-content" id="plan-open">${icon('cal')}排期预览与倒排${icon('chevron')}</button>
   <div id="plan-content" hidden>
    <div class="plan-inputs">
-    <label class="field">可到场时间<input id="plan-from" type="time" value="08:00"></label>
-    <label class="field">至<input id="plan-to" type="time" value="18:00"></label>
-    <label class="field">最晚完成（选填）<input id="plan-end" type="datetime-local" min="2020-01-01T00:00" max="2099-12-31T23:59"></label>
+    <label class="field">最晚完成（选填）<input id="plan-end" type="datetime-local" min="2020-01-01T00:00" max="2099-12-31T23:59" aria-describedby="deadline-help"></label>
+    <small id="deadline-help" class="sub">填写后倒排，收起预览后忽略截止时间。</small>
+    <label class="field">最早到场<input id="plan-from" type="time" value="08:00"></label>
+    <label class="field">最晚离场<input id="plan-to" type="time" value="18:00"></label>
    </div>
-   <small class="sub">不填截止时间时，从所选起点起向后找。填写后从截止时间向前倒排。</small>
-   <div id="plan-message" role="status"></div><div id="plan-options"></div>
+   <div id="plan-message" role="status"></div>
+   <div id="plan-options" role="group" aria-label="选择开始时间"></div>
    <div id="plan-detail"></div>
   </div>`;
  const toggle=find('#plan-open'),content=find('#plan-content'),msg=find('#plan-message'),box=find('#plan-options'),detail=find('#plan-detail');
@@ -25,40 +26,64 @@ function planPicker({form,plan,compose,refresh}){
  }catch{}
  const pretty=t=>t.slice(5).replace('T',' ');
  const range=(s,e)=>pretty(s)+' – '+(s.slice(0,10)===e.slice(0,10)?e.slice(11):pretty(e));
- const stats=c=>[c.conflicts?c.conflicts+' 项重叠':'',c.night?c.night+' 项在时段外':'',deadline.value&&c.end>deadline.value?'超过截止时间':''].filter(Boolean).join(' · ')||'时段内，无重叠';
+ const late=c=>deadline.value&&c.end>deadline.value;
+ const risks=c=>[late(c)?'超过截止时间':'',c.conflicts?c.conflicts+' 项重叠':'',c.night?c.night+' 项在时段外':''].filter(Boolean).join(' · ');
  function draw(index){
   const c=choices[index];if(!c)return;
-  box.innerHTML=choices.map((v,i)=>`<button type="button" data-candidate="${i}" aria-pressed="${i===index}">
-   <span><b>${safe(i?v.label:'原选时间')}</b>　${safe(range(v.start,v.end))}</span>
-   <small>${safe(stats(v))} · ${v.visits?'到场 '+v.visits+' 次':'无需到场'}</small></button>`).join('');
-  const events=c.events||[];
-  detail.innerHTML=`<details><summary>查看 ${events.length} 项安排</summary><ol>${events.map(e=>`<li>
+  msg.textContent=index?pending:notice;
+  if(!box.childElementCount){
+   box.innerHTML=choices.map((v,i)=>`<button type="button" data-candidate="${i}">
+    <span class="plan-label"><b>${safe(i?v.label:'原选时间')}</b>${icon('tick')}</span>
+    <span class="plan-range">${safe(range(v.start,v.end))}</span>
+    <small>${risks(v)?'<span class="plan-risk">'+safe(risks(v))+'</span> · ':''}${v.visits?'到场 '+v.visits+' 次':'无需到场'}</small>
+   </button>`).join('')
+  }
+  Array.from(box.children).forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+  const events=c.events||[],expanded=detail.querySelector('details')?.open;
+  detail.innerHTML=`<details ${expanded?'open':''}><summary>查看 ${events.length} 项安排${icon('chevron')}</summary>
+   <ol role="list" tabindex="0" aria-label="所选安排">${events.map(e=>`<li>
     <strong>${safe(e.title)}</strong><span>${safe(range(e.start,e.end))}</span>
-    ${e.fixed?'<small>固定时刻</small>':''}${e.night?'<small>时段外</small>':''}${e.conflict?'<small>重叠 · '+safe(e.conflict)+'</small>':''}
-    </li>`).join('')}</ol></details>`
+    ${e.fixed?'<small>固定时刻</small>':''}${e.night?'<small class="plan-risk">时段外</small>':''}${e.conflict?'<small class="plan-risk">重叠 · '+safe(e.conflict)+'</small>':''}
+    </li>`).join('')}</ol></details>`;
+  estimate.hidden=false;
+  estimate.classList.toggle('amber',!!(late(c)||c.conflicts));
+  estimate.textContent=(late(c)?'超过截止时间':c.conflicts?c.conflicts+' 项重叠':events.length+' 项日程')+' · 预计 '+
+    (c.start.slice(0,10)===c.end.slice(0,10)?c.end.slice(11):pretty(c.end))+' 结束'
  }
  box.onclick=e=>{
   const button=e.target.closest('[data-candidate]');if(!button)return;
   const i=Number(button.dataset.candidate),choice=choices[i];
   if(!choice)return;
-  plan.value=choice.start;refresh(true);
-  draw(i);box.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+  plan.value=choice.start;refresh(true);draw(i)
  };
  function invalidate(){
-  ++version;clearTimeout(delay);request?.abort();choices=[];box.textContent=detail.textContent=msg.textContent=''
+  ++version;reveal=null;clearTimeout(delay);request?.abort();choices=[];box.textContent=detail.textContent=msg.textContent='';
+  content.removeAttribute('aria-busy');
+  msg.classList.remove('plan-risk');
+  for(const field of [from,to,deadline])field.removeAttribute('aria-invalid')
+ }
+ function warn(message){
+  msg.classList.add('plan-risk');
+  msg.textContent=message
  }
  async function load(n){
   if(n!==version||!panel.isConnected||content.hidden)return;
   const preferences={from:from.value,to:to.value,...(deadline.value?{deadline:deadline.value}:{})};
-  if(!from.value||!to.value||from.value===to.value||!deadline.validity.valid){
-   msg.textContent='请检查到场时段与截止时间。';return
+  if(!from.value||!to.value||from.value===to.value){
+   for(const field of [from,to])if(!field.value||from.value===to.value)field.setAttribute('aria-invalid','true');
+   return warn('请检查到场时段，起止时间不能相同。')
+  }
+  if(!deadline.validity.valid){
+   deadline.setAttribute('aria-invalid','true');return warn('请检查最晚完成时间。')
   }
   const data=Object.fromEntries(new FormData(form));
   data.name=data.name?.trim()||'排期预览';
-  const body=compose(data,true);
-  if(!body){msg.textContent='请先核对步骤和起点。';return}
+  // An automatic preview must never move the cursor to an incomplete field.
+  const body=compose(data,reason=>warn(reason));
+  if(!body)return;
   const abort=new AbortController();request=abort;
   const timer=setTimeout(()=>abort.abort(),15000);
+  content.setAttribute('aria-busy','true');
   try{
    const r=await labFetch('/api/experiments',{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json','X-Lab-Action':'experiments'},
     body:JSON.stringify({...body,action:'plan',preferences})});
@@ -68,21 +93,30 @@ function planPicker({form,plan,compose,refresh}){
    if(!value.current?.events?.length){msg.textContent='请先添加步骤或选择流程。';return}
    try{localStorage.setItem(scope,JSON.stringify({from:from.value,to:to.value}))}catch{}
    choices=[value.current,...value.candidates.filter(c=>c.start!==value.current.start)];
-   msg.textContent=[value.notice,value.pending&&!value.notice?value.pending+' 个分支待判定':'',choices.length>1?'点选即更新开始时间':''].filter(Boolean).join(' · ');
-   draw(0)
-  }catch(error){if(n===version)msg.textContent=error.name==='AbortError'?'预览超时，请重试。':error.message}
-  finally{clearTimeout(timer)}
+   pending=value.pending?value.pending+' 个分支待判定':'';
+   notice=value.notice||pending;
+   draw(0);
+   // Results arrive after the initial disclosure. Do not interrupt someone
+   // who has already scrolled or started editing the time window.
+   if(reveal&&dialog.scrollTop===reveal.top&&document.activeElement===reveal.focus)toggle.scrollIntoView({block:'start'});
+   reveal=null
+  }catch(error){if(n===version)warn(error.name==='AbortError'?'预览超时，请重试。':error.message)}
+  finally{clearTimeout(timer);if(n===version)content.removeAttribute('aria-busy')}
  }
  function update(){
   invalidate();
-  if(content.hidden||!panel.closest('details').open)return;
+  if(content.hidden)return;
   msg.textContent='正在核对日程…';const n=version;
   delay=setTimeout(()=>load(n),240)
  }
  toggle.onclick=()=>{
-  content.hidden=!content.hidden;toggle.setAttribute('aria-expanded',String(!content.hidden));update()
+  content.hidden=!content.hidden;toggle.setAttribute('aria-expanded',String(!content.hidden));
+  refresh();
+  if(!content.hidden){
+   toggle.scrollIntoView({block:'start'});
+   reveal={top:dialog.scrollTop,focus:document.activeElement}
+  }
  };
- panel.closest('details').addEventListener('toggle',update);
- form.closest('dialog').addEventListener('close',invalidate,{once:true});
+ dialog.addEventListener('close',invalidate,{once:true});
  return update
 }

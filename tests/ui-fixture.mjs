@@ -5,7 +5,7 @@ const read=path=>readFileSync(new URL('../public/'+path,import.meta.url),'utf8')
 export function fixturePage(){
  const setup=`<script>
  const run={id:'demo',name:'示例批次 · 一组较长的实验名称用于检查换行与焦点',project:'样例项目',record:'A-01',
-   items:[{step:'a',group:'步骤',start:Date.now(),key:'a',title:'核对记录',fieldCount:1}],
+   items:[{step:'a',group:'步骤',start:Date.now(),key:'a',title:'核对记录',fieldCount:1,equipment:'工作台 A',presence:'edges'}],
    state:'active',color:'#097563',samples:3,notes:2,library:[],draftVersion:1,docsVersion:1,stepCount:1,fieldCount:1,fixedCount:0,customOnly:true};
  let dataset;
  const savedCharts=new Map();
@@ -81,6 +81,7 @@ export async function exercise(w,layout=false){
  await wait(()=>$('.dash-week'));
  check(all('.dash-nav a').length===5&&!$('.dash-nav button'),'navigation destinations');
  check(all('.dash-week button[aria-label]').length===7,'week labels');
+ check(!$('.dash-metrics')&&$('.today-list'),'one task list');
  check(!!$('#head a.open-wiki[href="/wiki.html"][aria-label]'),'dashboard help entry');
  if(layout){
   for(const control of all('#head .tools a,#head .tools button,.dash-actions button,.dash-week button,.run-shortcuts a,.run-shortcuts button')){
@@ -96,6 +97,7 @@ export async function exercise(w,layout=false){
  }
  fit();
  click('.dash-actions [data-do="new"]');
+ check(!$('#plan-open').closest('details')&&$('#plan-open').getAttribute('aria-expanded')==='false','planning is directly available');
  const animated=layout&&w.matchMedia('screen and (prefers-reduced-motion: no-preference)').matches;
  if(layout)check((w.getComputedStyle($('#run-form')).animationName==='lab-arrive')===animated,'dialog follows motion preference');
  check(all('#qr-list .qr-row').length===1&&!$('#qr-manual').hidden,'start with a simple step');
@@ -110,6 +112,15 @@ export async function exercise(w,layout=false){
  Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '核对记录\n记录读数'}});
  $('.qr-row [data-prop=name]').dispatchEvent(stepPaste);
  check(all('.qr-row').length===2&&$('#qr-estimate').textContent.includes('2 项日程'),'paste steps into schedule');
+ const sendKey=(el,key,modifiers={})=>{
+  el.focus();
+  el.dispatchEvent(new w.KeyboardEvent('keydown',{key,...modifiers,bubbles:true,cancelable:true}))
+ };
+ const firstName=$('.qr-row [data-prop=name]');
+ sendKey(firstName,'ArrowDown',{altKey:true});
+ check(doc.activeElement===firstName&&all('.qr-row [data-prop=name]')[1]===firstName,'keyboard reorder follows the step');
+ sendKey(firstName,'ArrowUp',{altKey:true});
+ check($('.qr-row [data-prop=name]')===firstName,'restore step order');
  const kindAt=i=>all('.qr-row [data-prop=kind]')[i];
  const editStep=(i,prop,value)=>{
   const el=all('.qr-row [data-prop='+prop+']')[i];el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}))
@@ -119,6 +130,7 @@ export async function exercise(w,layout=false){
  check([...kindAt(0).options].map(o=>o.text).join(',')==='自动 · 核对,准备,核对,操作,登记,复核,归档','automatic and six manual step types');
  check(kindAt(1).selectedOptions[0].text==='自动 · 登记','paste classifies each step independently');
  if(layout){
+  check(w.getComputedStyle(kindAt(0)).backgroundImage==='none','step kind uses only its existing inline arrow');
   for(const el of [kindAt(0),$('.qr-summary')]){
    const box=el.getBoundingClientRect();
    check(box.width>=44&&box.height>=44,'step controls remain tappable')
@@ -189,6 +201,10 @@ export async function exercise(w,layout=false){
   check($('#run-form').open,'protect unsaved list');
   w.confirm=()=>true;click('#run-form [data-do="close"]')
  }finally{w.confirm=beforeClose}
+ check(!!$('.run-shortcuts a[href*="editor"]'),'workflow shortcut');
+ click('.run-card .run-more');
+ check($('#run-form [href$="#report"]')&&$('#run-form [href$="#files"]')&&$('#run-form [data-do=trash]'),'report, attachments and management remain available');
+ click('#run-form [data-do=close]');
  click('.run-shortcuts [data-do="copy"]');
  check($('#qr-manual').hidden&&$('#run-form [name=name]').value.endsWith('第 2 次')&&$('.qr-source-info').textContent.includes('1 个记录字段'),'repeat with prefilled details');
  click('#run-form [data-do="close"]');
@@ -205,6 +221,23 @@ export async function exercise(w,layout=false){
  motion('#board','lab-page',false);
  check(doc.activeElement.dataset.do==='month','calendar focus');
  check(all('.cal-cell[aria-label]').length===42,'month');
+ const dateCell=()=>$('.cal-cell.picked');
+ const pickedTime=()=>Number(dateCell().dataset.date);
+ check(all('.cal-cell[tabindex="0"]').length===1,'calendar has one tab stop');
+ if(layout&&w.innerWidth>=1100)check($('.cal-agenda').getBoundingClientRect().left>=$('.cal-grid').getBoundingClientRect().right,'desktop month and agenda side by side');
+ if(layout&&!w.matchMedia('(forced-colors:active)').matches){
+  const menu=w.getComputedStyle($('#cal-run'));
+  check(menu.backgroundImage.includes('svg')&&parseFloat(menu.paddingRight)>=24,'calendar filter reserves an arrow gutter');
+ }
+ const dayMs=86400000;
+ const selected=pickedTime();
+ sendKey(dateCell(),'ArrowDown');
+ check(doc.activeElement===dateCell()&&pickedTime()===selected+7*dayMs,'calendar moves one week including month boundaries');
+ sendKey(dateCell(),'ArrowLeft');
+ check(pickedTime()===selected+6*dayMs,'left selects preceding date');
+ sendKey(dateCell(),'ArrowRight');
+ sendKey(dateCell(),'ArrowUp');
+ check(pickedTime()===selected&&doc.activeElement===dateCell(),'calendar keeps date focus');
  const month=$('.cal-controls b').textContent;
  click('[data-do=next]');
  check($('.cal-controls b').textContent!==month&&doc.activeElement.dataset.do==='next','month advances and retains focus');
@@ -231,6 +264,8 @@ export async function exercise(w,layout=false){
  w.location.hash='execute';
  await wait(()=>$('#exec-run'));
  check(!!$('.exec-focus')&&!!$('a[href="/field.html"]'),'execution');
+ check($('.exec-actions .primary')&&!$('.dash-task [data-key="a"]'),'current step shown once');
+ check($('.exec-focus').textContent.includes('工作台 A · 起止到场'),'focus retains equipment and attendance details');
  fit();
  w.location.hash='data';
  const ready=()=>$('#dc-list')&&!$('#data-center').hasAttribute('aria-busy');
@@ -258,6 +293,19 @@ export async function exercise(w,layout=false){
  check(all('.dc-column').length===3,'preview import');fit();
  input('#dc-name','UI test');
  await act('table');
+ const firstCell=$('.dc-grid input[type=text][data-c="2"]');
+ check(firstCell,'editable measurement column');
+ if(layout&&!w.matchMedia('(forced-colors:active)').matches){
+  check(w.getComputedStyle(firstCell).backgroundColor==='rgba(0, 0, 0, 0)','inline data cells keep a flat surface');
+  const search=$('#dc-query'),style=w.getComputedStyle(search);
+  check(search.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)>=48,'room for lookup text and clear button')
+ }
+ sendKey(firstCell,'Enter',{isComposing:true});
+ check(doc.activeElement===firstCell,'IME composition stays in the current cell');
+ sendKey(firstCell,'Enter');
+ check(doc.activeElement.matches('[data-r="1"][data-c="2"]'),'return moves down the current column');
+ sendKey(doc.activeElement,'Enter',{shiftKey:true});
+ check(doc.activeElement===firstCell,'shift return moves back');
  input('[data-r="0"][data-c="2"]','0.20');
  await act('row');
  check($('[data-c="2"]').value==='0.20','row view');
@@ -265,8 +313,11 @@ export async function exercise(w,layout=false){
  await act('plot');
  check(all('.dc-chart circle').length===2&&$('.dc-chart polyline'),'line plot');
  fit();
+ sendKey($('[data-kind=bar]'),'Home');
+ check(doc.activeElement.matches('[data-kind][aria-pressed=true]'),'keyboard can return to the already active kind');
  for(const [kind,mark] of [['bar','rect'],['scatter','circle']]){
-  click('[data-kind='+kind+']');
+  sendKey($('[data-kind][aria-pressed=true]'),'ArrowRight');
+  check(doc.activeElement===$('[data-kind='+kind+']'),'keyboard switches chart type and restores focus');
   check(all('.dc-chart '+mark).length===2&&!$('.dc-chart polyline'),kind);
   motion('.dc-series','lab-chart');
   motion('.dc-chart','lab-chart',false)
@@ -425,7 +476,18 @@ export async function exercise(w,layout=false){
  click('#sample-origin [data-dismiss]');await wait(()=>!$('#sample-origin'));fit();
  w.location.hash='runs';
  await wait(()=>$('#query'));
- const search=$('#query');search.value='absent';search.dispatchEvent(new w.Event('input',{bubbles:true}));
+ const search=$('#query');
+ if(layout&&!w.matchMedia('(forced-colors:active)').matches){
+  const style=w.getComputedStyle(search);
+  check(style.backgroundImage.includes('svg')&&parseFloat(style.paddingLeft)>=40,'search icon has its own space');
+  search.focus();
+  check(style.outlineStyle==='solid'&&parseFloat(style.outlineWidth)>=2,'search focus stays visible');
+  const focusColor=style.outlineColor;
+  search.setAttribute('aria-invalid','true');
+  check(style.outlineColor!==focusColor,'invalid focus is distinct');
+  search.removeAttribute('aria-invalid')
+ }
+ search.value='absent';search.dispatchEvent(new w.Event('input',{bubbles:true}));
  click('[data-do="resetFilters"]');
  check(doc.activeElement.id==='query'&&!!$('.run-card'),'search reset');
  fit()

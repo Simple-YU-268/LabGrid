@@ -38,7 +38,7 @@ function toast(message,results){
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>toast.textContent='',results?6500:3500);
 }
 function navigation(){
-  const tabs=[['today','今日','grid'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
+  const tabs=[['today','今日','today'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
   $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="发酵手记 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">发酵手记</a>
     <nav class="nav dash-nav" aria-label="工作台">${tabs.map(([k,t,i])=>
       `<a class="tab" href="/#${k}">${icon(i)}${t}</a>`).join('')}</nav>
@@ -57,19 +57,19 @@ function highlight(){
 function allItems(list){
   return list.flatMap(x=>x.items.map(i=>({...i,run:x}))).sort((a,b)=>a.start-b.start);
 }
-function entry(i){
+function entry(i,{endLabel=''}={}){
   const x=i.run,late=C.late(i,now()), timer=i.group==='倒计时';
-  const datePart=date(i.start)===date(now())?'':date(i.start).slice(5).replace('-','/')+' ';
+  const datePart=mode==='timeline'&&page()==='calendar'||date(i.start)===date(now())?'':date(i.start).slice(5).replace('-','/')+' ';
   const target=i.group==='步骤'?'studio':'guide';
   const ref=`data-id="${x.id}" data-key="${safe(i.key)}"`;
   const record=i.step&&!i.needsDecision;
   const url=record?`data-do="fill" ${ref}`:i.needsDecision?`href="/editor.html?experiment=${x.id}&decision=${i.step}"`:timer?`data-tc="choose" data-key="${safe(i.key)}"`:`href="${link(x,target)}"`;
   const tag=timer||record?'button':'a';
-  const clock=`<time class="${late?'late':''}"><small>${datePart}</small>${time(i.start)}</time>`;
+  const clock=`<time class="${late?'late':''}"><small>${datePart}</small>${time(i.start)}</time>${endLabel?`<small class="entry-end">至 ${endLabel}</small>`:''}`;
   return `<div class="dash-task ${i.done?'is-done':''}" style="--run:${x.color}">
-    ${i.step&&!i.done&&!i.fixed&&x.state==='active'?`<button class="shift-time" title="调整排期" aria-label="调整排期 · ${safe(i.title)} · ${time(i.start)}" data-do="shift" ${ref}>${clock}</button>`:clock}
-    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${i.equipment?' · '+safe(i.equipment):''}${i.presence==='none'?' · 无需到场':i.presence==='edges'?' · 起止到场':''}${i.needsDecision?' · 待判定':''}${i.flagged?' · 异常':''}${i.deferred?' · 已延期':''}${late?' · 已逾期':''}</small></${tag}>
-    ${i.group==='步骤'?btn(i.done||i.fieldCount||page()==='execute'?'fill':'mark',i.done?(i.status==='skip'?'已跳过':'已完成'):i.fieldCount||page()==='execute'?'记录':'完成','',i.status==='skip'?'action skipped':'action',ref):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
+    ${i.step&&!i.done&&!i.fixed&&x.state==='active'?`<button class="shift-time" title="调整排期" aria-label="调整排期 · ${safe(i.title)} · ${time(i.start)}${endLabel?' 至 '+endLabel:''}" data-do="shift" ${ref}>${clock}</button>`:`<span class="task-time">${clock}</span>`}
+    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)}${i.group==='步骤'?'':' · '+safe(i.group)}${i.equipment?' · '+safe(i.equipment):''}${i.presence==='none'?' · 无需到场':i.presence==='edges'?' · 起止到场':''}${i.needsDecision?' · 待判定':''}${i.flagged?' · 异常':''}${i.deferred?' · 已延期':''}${late?' <span class="late-word">逾期</span>':''}</small></${tag}>
+    ${i.group==='步骤'?btn(i.done||i.fieldCount||page()==='execute'?'fill':'mark',i.done?(i.status==='skip'?'已跳过':'已完成'):i.fieldCount||page()==='execute'?'记录':'完成','',i.status==='skip'?'action skipped':'action',ref+' aria-label="'+(i.done?'查看记录':i.fieldCount||page()==='execute'?'记录':'完成')+' · '+safe(i.title)+'"'):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
 }
 function card(x){
   const tasks=x.items?.filter(i=>i.group==='步骤')||[],total=tasks.length||11;
@@ -79,22 +79,22 @@ function card(x){
   const open=x.customOnly?(tasks.length&&x.state==='active'?'/?run='+x.id+'#execute':editor):link(x);
   const decision=tasks.find(i=>i.needsDecision);
   const title=`<b>${safe(x.name)}</b>`;
+  const context=[page()==='today'?x.project:x.record,x.assignee,x.tag].filter(Boolean).map(safe).join(' · ');
   return `<article class="run-card" style="--run:${x.color}">
-    <div class="between"><span class="run-project">${dot(x)}${safe(x.project)}</span><span class="fine run-status ${x.deleted?'trash':x.state}">${x.deleted?'':icon(({paused:'pause',finished:'tick'})[x.state])}${states[x.deleted?'trash':x.state]}</span></div>
-    <div class="run-name">${x.deleted?title:`<a href="${open}">${title}</a>`}${btn('manage','', 'more','btn only',`aria-label="管理 ${safe(x.name)}" data-id="${x.id}"`)}</div>
-    <div class="fine">${[x.record,x.assignee,x.tag].filter(Boolean).map(safe).join(' · ')}</div>
+    <div class="run-name">${x.deleted?title:`<a href="${open}">${dot(x)}${title}</a>`}
+     ${btn('manage','更多','more','action run-more',`aria-label="更多操作 · ${safe(x.name)}" aria-haspopup="dialog" data-id="${x.id}"`)}
+    </div>
+    <div class="run-meta">${context?`<span title="${context}">${context}</span>`:''}${x.deleted?'':`<span class="run-status ${x.state}">${states[x.state]}</span>`}</div>
     ${x.deleted?`<p class="sub">${date(x.deleted)} 移入回收站</p>${btn('restore','恢复实验','','action',`data-id="${x.id}"`)}`:`
     ${x.customOnly&&!tasks.length?'<p class="sub top">尚未添加步骤</p>':`<div class="run-progress"><progress aria-label="${safe(x.name)}进度" value="${done}" max="${total}"></progress><small>${tasks.length?'流程':'批次'} ${done}/${total}</small></div>`}
-    <p class="run-next">${x.state!=='active'?'只读 · 可在管理菜单恢复':next?`${label(next.start)} ${time(next.start)}　${safe(next.title)}`:'暂无待办 · 打开实验设置排期'}</p>
+    <p class="run-next">${x.state!=='active'?'只读 · 可在更多中恢复':next?`${label(next.start)} ${time(next.start)}　${safe(next.title)}`:'暂无待办 · 打开实验设置排期'}</p>
     ${decision&&x.state==='active'?`<a class="dash-pending" href="${editor}&decision=${encodeURIComponent(decision.step)}">${icon('flag')} ${x.pending} 项条件待判定 ›</a>`:''}
     <div class="run-shortcuts">
-      ${x.state==='active'?`<a href="/?run=${x.id}#execute">${icon('play')} 执行</a>`:''}
-      <a href="/?run=${x.id}#data">${icon('chart')} 数据</a>
+      ${x.state==='active'?`<a href="/?run=${x.id}#execute">${icon('play')}执行</a>`:''}
+      <a href="${editor}">${icon('flow')}流程</a>
+      <a href="/?run=${x.id}#data">${icon('chart')}数据</a>
       ${btn('copy','再做一次','redo','action',`data-id="${x.id}"`)}
-    </div>
-    <div class="row archive-links"><a href="/archive.html?experiment=${x.id}#files">${icon('attach')} 附件</a><a href="/archive.html?experiment=${x.id}#report">${icon('file')} 实验报告</a></div>
-    <div class="run-foot"><a href="${link(x)}">${icon('flow')} 引导</a><a href="/editor.html?experiment=${x.id}">流程</a>
-    ${x.hasSamples&&x.customOnly&&!x.samples?`<a href="/?run=${x.id}&samples=1#data">${icon('samples')} 样品</a>`:`<a href="${link(x,'samples')}">样品 ${x.samples}</a>`}<a href="${link(x,'log')}">日志 ${x.notes}</a></div>`}
+    </div>`}
   </article>`
 }
 function cards(list){
@@ -102,8 +102,8 @@ function cards(list){
 }
 function clocks(selected){
   const rows=(window.labTimers||[]).filter(r=>page()==='execute'||!project||run(r.experiment)?.project===project);
-  return head('全局计时',`<button data-tc="new" data-experiment="${selected|| (page()==='execute'?'select':project?(active()[0]?.id||'select'):primaryExperiment)}" class="action">＋ 新建计时</button>`,'clock')+
-    (rows.map(r=>`<button class="dash-clock" data-tc="choose" data-key="${r.id}"><span>${safe(r.label)}<small>${safe(r.experimentName)} · <span data-status="${r.id}">同步中</span></small></span><b data-display="${r.id}">--:--:--</b></button>`).join('')||empty('暂无计时'))
+  return head('计时器',`<button data-tc="new" data-experiment="${selected|| (page()==='execute'?'select':project?(active()[0]?.id||'select'):primaryExperiment)}" class="action">${icon('plus')}新建计时</button>`,'clock')+
+    (rows.map(r=>`<button class="dash-clock" data-tc="choose" data-key="${r.id}"><span>${safe(r.label)}<small>${safe(r.experimentName)} · <span data-status="${r.id}">同步中</span></small></span><b data-display="${r.id}">--:--:--</b></button>`).join('')||'')
 }
 function today(){
   const t=midnight(now()),list=active(),items=allItems(list),pending=items.filter(i=>!i.done);
@@ -116,26 +116,33 @@ function today(){
     <span>${i?'周'+weekdays[week(t+i*day)]:'今天'}</span><b>${Number(date(t+i*day).slice(-2))}</b>
     <i aria-hidden="true"><i style="width:${100*n/peak}%"></i></i>
     <small>${n?n+' 项':'—'}</small></button>`).join('');
-  const late=pending.filter(i=>C.late(i,now())).length;
-  return `<div class="between dash-actions"><div class="grow"><div>
-    <p class="sub">${date(t).replace('-','年').replace('-','月')}日　星期${weekdays[week(t)]} · 北京时间</p>
-    <h1>今日工作台</h1></div></div>
+  const late=due.filter(i=>C.late(i,now())).length;
+  const stamp=date(t).split('-');
+  const status=`<span class="dash-count">${due.length} 项${late?`<span class="late-word">${late} 项逾期</span>`:''}</span>`;
+  return `<div class="between dash-actions">
+    <div class="dash-date"><h1>今日工作台</h1><p class="sub">${+stamp[1]}月${+stamp[2]}日 星期${weekdays[week(t)]} · 北京时间</p></div>
     <div class="row">${projectPicker()}${btn('note','写日志','note')}${btn('new','新建实验','plus','btn primary')}</div></div>
-  <section class="dash-hero" aria-label="项目概览">
-    <dl class="dash-metrics">${[['今日待办',due.length,'flow'],['已逾期',late,'overdue'],['进行中实验',list.length,'flask']].map(([k,v,symbol])=>
-      `<div class="metric-${symbol}${symbol==='overdue'&&v?' has-late':''}"><dt><i>${icon(symbol)}</i>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <div class="dash-week"><div class="between"><h2>七日待办</h2><a href="/#calendar">查看日历 <span aria-hidden="true">›</span></a></div>
-      <div>${weekStrip}</div></div></section>
-  <div class="dash-columns"><div class="stack">
-   <section class="panel dash-box">${head('今日待办',`<span class="sub">${due.length} 项</span>`,'flow')}
-   ${due.map(entry).join('')||empty(next?'下次待办 · '+label(next.start)+' '+time(next.start)+'　'+safe(next.title):list.length?'今天没有待办。可在实验中安排新步骤。':'当前项目没有进行中的实验。可新建实验或切换项目。')}
-   ${overdue.length?`<details id="overdue" ${expanded?'open':''}><summary>前几日未完成 · ${overdue.length} 项</summary>${overdue.slice().reverse().map(entry).join('')}</details>`:''}</section>
-   <section>${head('进行中的实验','<a class="action" href="/#runs">全部实验 ›</a>','flask')}${cards(list.slice(0,6))}</section>
-  </div><aside class="stack">
-   <section class="panel dash-box" id="dash-clocks">${clocks()}</section>
-   <section class="panel dash-box">${head('最近记录','','book')}${logs.map(x=>`<a class="dash-log" href="${link(x,'log')}"><small>${dot(x)}${safe(x.name)} · ${safe(x.last.at.slice(5).replace('T',' '))}</small><p>${safe(x.last.text)}</p></a>`).join('')||empty('保存实验日志后会显示在这里')}</section>
-   <button class="panel dash-subscribe" data-lab="cal">${icon('cal')} 订阅到系统日历 <span>›</span></button>
-  </aside></div>`;
+  <div class="dash-columns today-layout">
+   <div class="stack today-main">
+   <section class="panel dash-box today-list">
+    ${head('今日待办',status)}
+    ${due.map(entry).join('')||empty(next?'下次待办 · '+label(next.start)+' '+time(next.start)+'　'+safe(next.title):list.length?'今天没有待办':'新建实验后，步骤会按时间出现在这里')}
+    ${overdue.length?`<details id="overdue" ${expanded?'open':''}><summary>前几日未完成 · ${overdue.length} 项</summary>${overdue.slice().reverse().map(entry).join('')}</details>`:''}
+   </section>
+
+   ${list.length?`<section class="today-runs">${head('进行中的实验 <small>'+list.length+'</small>','<a class="action" href="/#runs">全部实验'+icon('chevron')+'</a>') }${cards(list.slice(0,6))}</section>`:''}
+   </div>
+   <aside class="stack today-tools">
+   <section class="panel dash-box dash-week">
+    <div class="between"><h2>七日待办</h2><a href="/#calendar">查看日历${icon('chevron')}</a></div>
+    <div>${weekStrip}</div>
+   </section>
+
+    <section class="panel dash-box" id="dash-clocks">${clocks()}</section>
+    ${logs.length?`<section class="panel dash-box">${head('最近记录','','book')}${logs.map(x=>`<a class="dash-log" href="${link(x,'log')}"><small>${dot(x)}${safe(x.name)} · ${safe(x.last.at.slice(5).replace('T',' '))}</small><p>${safe(x.last.text)}</p></a>`).join('')}</section>`:''}
+    <button class="dash-subscribe" data-lab="cal">${icon('cal')} 订阅到系统日历 ${icon('chevron')}</button>
+   </aside>
+  </div>`;
 }
 function catalog(){
   const matches=runs.filter(x=>(!project||x.project===project)&&
@@ -157,8 +164,8 @@ function timeline(items,all,start){
     return `<section class="timeline-day">
     <div class="between"><h3>${label(t)}${t===midnight(now())?' · 今天':''}</h3><small>${rows.length} 项</small></div>
     ${rows.map(i=>`<div class="timeline-row ${conflict.has(i)?'overlap':''}" style="--run:${i.run.color}">
-      ${entry(i)}<div class="timeline-range">${i.start<t?'跨日延续 · ':''}${i.end>i.start&&i.step?'至 '+(i.end>=t+day?'24:00':time(i.end))+(i.end>t+day?' · 跨日':''):''}
-      ${conflictNote(i,conflict)}</div></div>`).join('')}</section>`
+      ${entry(i,{endLabel:i.end>i.start&&i.step?(i.end>=t+day?'24:00':time(i.end)):''})}
+      ${i.start<t||i.end>t+day||conflict.has(i)?`<div class="timeline-range">${i.start<t?'跨日延续':i.end>t+day?'跨日':''}${conflictNote(i,conflict)}</div>`:''}</div>`).join('')}</section>`
   }).join('')
 }
 const monday=t=>t-((week(t)+6)%7)*day;
@@ -170,26 +177,27 @@ function calendar(){
   const days=mode==='day'?1:mode==='month'?42:7;
   const visible=items.filter(i=>C.intersects(i,start,start+day*days));
   const byDay=t=>visible.filter(i=>C.intersects(i,t,t+day));
-  const grid=Array.from({length:days},(_,n)=>{
+  const grid=['timeline','day'].includes(mode)?'':Array.from({length:days},(_,n)=>{
     const t=start+day*n,events=byDay(t);
-    return `<button data-do="select" data-date="${t}" aria-label="${date(t)}，${events.length} 项" aria-pressed="${cursor===t}" ${midnight(now())===t?'aria-current="date"':''} class="cal-cell ${cursor===t?'picked':''} ${date(t).slice(0,7)!==date(cursor).slice(0,7)&&mode==='month'?'outside':''}">
-      <b>${midnight(now())===t?'今':Number(date(t).slice(-2))}</b><span>${events.slice(0,3).map(i=>dot(i.run)).join('')}</span><small>${events.length?events.length+' 项':''}</small></button>`
+    const summary=events.slice(0,3).map(i=>i.title).join('、');
+    return `<button data-do="select" data-date="${t}" tabindex="${cursor===t?0:-1}" aria-controls="cal-agenda" aria-label="${date(t)} 周${weekdays[week(t)]}，${events.length} 项" ${summary?`title="${safe(summary)}"`:''} aria-pressed="${cursor===t}" ${midnight(now())===t?'aria-current="date"':''} class="cal-cell ${cursor===t?'picked':''} ${date(t).slice(0,7)!==date(cursor).slice(0,7)&&mode==='month'?'outside':''}">
+      <b>${Number(date(t).slice(-2))}</b><span aria-hidden="true">${events.slice(0,3).map(i=>dot(i.run)).join('')}</span><small>${events.length?events.length+' 项':''}</small></button>`
   }).join('');
   const chosen=days===7?visible:byDay(cursor);
   const left=days===7?start:cursor;
   const conflict=C.conflicts(all,left,left+day*(days===7?7:1));
+  const rangeUnit=mode==='month'?'个月':mode==='day'?'天':'周';
   const overlapCount=chosen.filter(i=>conflict.has(i)).length;
-  return `<div class="between page-title"><h1>统一日历</h1><button class="btn" data-lab="cal">${icon('cal')}订阅 iCal</button></div>
-   <div class="row filters">${projectPicker()}<select id="cal-run" aria-label="选择实验">${options([['','全部实验'],...list.map(x=>[x.id,x.name])],calendarRun)}</select>
-   <select id="show" aria-label="任务状态">${options([['todo','待完成'],['done','已处理'],['all','全部任务']],show)}</select></div>
-   <section class="dash-box panel"><div class="between">
-   <div class="row cal-controls">${btn('prev','‹','','btn','aria-label="上一页"')}<b aria-live="polite">${mode==='month'?date(cursor).slice(0,7):days===7?label(start)+' – '+label(start+6*day):label(cursor)}</b>${btn('next','›','','btn','aria-label="下一页"')}</div>
+  return `<div class="calendar-header"><div class="between page-title"><h1>统一日历</h1><button class="btn" data-lab="cal">${icon('cal')}订阅 iCal</button></div>
+   <div class="row filters calendar-filters">${projectPicker()}<select id="cal-run" aria-label="选择实验">${options([['','全部实验'],...list.map(x=>[x.id,x.name])],calendarRun)}</select>
+   <select id="show" aria-label="任务状态">${options([['todo','待完成'],['done','已处理'],['all','全部任务']],show)}</select></div></div>
+   <section class="dash-box panel cal-panel" data-view="${mode}"><div class="between cal-toolbar">
+   <div class="row cal-controls">${btn('prev','','left','btn only',`aria-label="上一${rangeUnit}"`)}<b aria-live="polite">${mode==='month'?date(cursor).slice(0,4)+' 年 '+Number(date(cursor).slice(5,7))+' 月':days===7?label(start)+' – '+label(start+6*day):label(cursor)}</b>${btn('next','','chevron','btn only',`aria-label="下一${rangeUnit}"`)}</div>
    <div class="row cal-mode">${btn('today','今天','','action')}
     <div class="segments" role="group" aria-label="日历视图">${[['timeline','时间轴'],['month','月'],['week','周'],['day','日']].map(([key,title])=>
       btn(key,title,'','segment',`aria-pressed="${mode===key}"`)).join('')}</div></div></div>
-   ${['day','timeline'].includes(mode)?'':`<div class="cal-grid">${[...'一二三四五六日'].map(x=>'<small>周'+x+'</small>').join('')}<div class="cal-days">${grid}</div></div>`}
-   </section>
-   <section class="panel dash-box top"><div class="cal-agenda">${head(mode==='timeline'?'七日时间轴':mode==='week'?'本周安排':label(cursor)+' 安排',`<small class="sub">北京时间 · ${chosen.length} 项</small>`)}
+   ${['day','timeline'].includes(mode)?'':`<div class="cal-grid">${[...'一二三四五六日'].map(x=>'<small>周'+x+'</small>').join('')}<div class="cal-days" role="group" aria-label="选择日期，可用方向键切换">${grid}</div></div>`}
+   <div class="cal-agenda" id="cal-agenda">${head(mode==='timeline'?'七日安排':mode==='week'?'本周安排':label(cursor)+' 安排',`<small class="sub">北京时间 · ${chosen.length} 项</small>`)}
    ${overlapCount?`<p class="amber">${overlapCount} 项时间重叠，已标注</p>`:''}
    ${mode==='timeline'&&chosen.length?timeline(chosen,all,start):chosen.map(i=>`<div class="${conflict.has(i)?'overlap':''}">${entry(i)}${conflict.has(i)?'<div class="timeline-range">'+conflictNote(i,conflict)+'</div>':''}</div>`).join('')||empty('当前范围没有符合条件的任务')}</div></section>`
 }
@@ -210,7 +218,7 @@ function render(){
   showPage(current,board);
   // Restore the same control after data refreshes, without moving focus out of a dialog.
   if(!focused)return;
-  const match=focused.id?$(focused.id):Array.from(board.querySelectorAll('button,a')).find(el=>
+  const match=focused.matches('.cal-cell')?board.querySelector('.cal-cell.picked'):focused.id?$(focused.id):Array.from(board.querySelectorAll('button,a')).find(el=>
     el.tagName===focused.tagName&&el.getAttribute('href')===focused.getAttribute('href')&&
     JSON.stringify(el.dataset)===JSON.stringify(focused.dataset)&&
     (el.dataset.do||el.dataset.tc||el.dataset.lab||el.getAttribute('href')));
@@ -226,21 +234,30 @@ function showForm(title,content,submit,button='保存',secondary=btn('close','�
     await submit(data);
   };
   if(!dialog.open)dialog.showModal();
+  else dialog.querySelector('[data-do=close]')?.focus({preventScroll:true});
   dialog.scrollTop=0;
 }
 const quick=quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall:t=>date(t)+'T'+time(t)});
 function manage(x){
-  const button=(a,t)=>btn(a,t,'',a==='trash'?'btn danger':'btn',`data-id="${x.id}"`);
+  const button=(a,t,i='')=>btn(a,t,i,a==='trash'?'btn danger':'btn',`data-id="${x.id}"`);
+  const sample=x.hasSamples&&x.customOnly&&!x.samples?`/?run=${x.id}&samples=1#data`:link(x,'samples');
   showForm(safe(x.name),x.deleted?button('restore','恢复实验'):`
-    <p class="sub">${safe(x.project)} · ${states[x.state]}</p>
-    <div class="dash-pair">${button('edit','编辑信息')}${button('copy','再做一次')}
-    ${x.state==='active'?button('paused','暂停实验'):button('active','恢复进行')}
-    ${['active','paused'].includes(x.state)?button('finished','结束实验'):''}
-    ${x.state==='archived'?'':button('archived','归档')}
-    ${button('trash','移入回收站')}</div>
-    ${button('records','历史版本')}
-    ${x.state==='active'?`<a class="btn" href="/?run=${x.id}#execute">执行实验</a>`:''}
-    <a href="${link(x)}" class="btn">打开实验</a>`);
+    <p class="sub">${[x.project,x.record,states[x.state]].filter(Boolean).map(safe).join(' · ')}</p>
+    <div class="run-destinations">
+     <a href="/archive.html?experiment=${x.id}#report">${icon('file')}实验报告</a>
+     <a href="/archive.html?experiment=${x.id}#files">${icon('attach')}附件</a>
+     <a href="${sample}">${icon('samples')}样品 ${x.samples||''}</a>
+     <a href="${link(x,'log')}">${icon('book')}日志 ${x.notes||''}</a>
+     <a href="${link(x)}">${icon('flow')}批次引导</a>
+     ${button('records','历史版本','history')}
+    </div>
+    <div class="run-management">${button('edit','编辑信息','edit')}
+     ${x.state==='active'?button('paused','暂停实验','pause'):button('active','恢复进行','play')}
+     ${['active','paused'].includes(x.state)?button('finished','结束实验','tick'):''}
+     ${x.state==='archived'?'':button('archived','归档')}
+    </div>
+    ${button('trash','移入回收站','trash')}`);
+
 }
 function note(selected){
   const list=(page()==='execute'?live():active()).filter(x=>x.record&&x.position!==11&&!x.guidePaused);
@@ -291,11 +308,34 @@ async function mutate(body,message,destination=''){
   }catch(e){if(dialog.open)$('run-error').textContent=e.message;else toast(e.message)}
   finally{busy=false;if(submit)submit.disabled=false}
 }
-function move(direction){
-  if(mode==='month'){
-    const d=new Date(cursor+bj);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+direction);cursor=d.getTime()-bj;
-  }else cursor+=day*direction*(mode==='day'?1:7);
+function adjacentMonth(t,direction){
+  // Keep the selected day where possible, including leap years and year boundaries.
+  const d=new Date(t+bj),n=d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth()+direction+1,0);
+  d.setUTCDate(Math.min(n,d.getUTCDate()));
+  return d.getTime()-bj
 }
+function move(direction){
+  cursor=mode==='month'?adjacentMonth(cursor,direction):cursor+day*direction*(mode==='day'?1:7)
+}
+// One Tab stop per date grid. Arrow keys move the selection, including across months.
+board.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey||e.shiftKey||!e.target.matches('.cal-cell'))return;
+  const t=Number(e.target.dataset.date),offset=(week(t)+6)%7;
+  const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7,Home:-offset,End:6-offset};
+  let next;
+  if(Object.hasOwn(step,e.key))next=t+step[e.key]*day;
+  else if(e.key==='PageUp'||e.key==='PageDown'){
+    const direction=e.key==='PageUp'?-1:1;
+    next=mode==='month'?adjacentMonth(t,direction):t+7*day*direction
+  }else return;
+  e.preventDefault();
+  if(next===cursor)return;
+  cursor=next;
+  render();
+  const picked=board.querySelector('.cal-cell.picked');
+  picked?.scrollIntoView({block:'nearest',inline:'nearest'})
+});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-do]');if(!b||busy)return;
   const {do:a,id,key,date:stamp}=b.dataset,x=run(id);
