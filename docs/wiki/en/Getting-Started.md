@@ -1,0 +1,43 @@
+# Create your first experiment
+
+[简体中文](../Getting-Started.md) · [User guide](README.md)
+
+Open the address provided by your administrator, enter your own username and password, and enter the workspace. For this exercise, use a project named Practice so you can filter it later.
+
+## Create a checklist
+
+1. On Today (今日), choose New experiment (新建实验). Name it Paper strip measurement.
+2. In the first row enter 测量长度 (measure length), press Enter or Add step, and enter 核对记录 (check record) in the second row. You can paste both lines at once. The Chinese names are recognized as Operation and Check.
+3. Click the first row's 15-minute duration, choose Add record field (添加记录字段), and set Length as a numeric field with unit `mm`. Click the duration again to collapse the settings.
+4. To classify the first step as Recording rather than Operation, click its automatic category and select 登记 (Recording). Leave the second step automatic.
+5. Click Start time (开始时间). Set the shared reminder to No reminder. Steps default to 15 minutes in Beijing time. To finish by a deadline, open Schedule preview and backward planning (排期预览与倒排), enter the latest finish time, then choose a start time.
+6. Use More settings to set the project. Click Start experiment (开始实验).
+
+![Mobile checklist with manual and automatic categories](../wiki-start.png)
+
+## Enter the first reading
+
+1. Under Measure length, click Fill in record (填写记录) and enter `12.5`. The unit is predefined; enter just the number.
+2. Leave the action as Complete and save. The next step is Check record.
+3. In Experiments (实验), find Paper strip measurement and click Data on its card. Inspect the recommended chart and switch to Data table (表格 on mobile) to see the time and reading.
+4. Return to Analysis. On mobile, use Adjust chart. Click Save chart; an empty name uses the suggested name.
+
+![Saving the length reading](../wiki-record.png)
+
+## Mobile shortcuts
+
+Swipe an experiment card left in Today or My experiments to edit or remove it. Removal requires confirmation; restore it from the recycle bin if necessary. Swipe right or tap to close. The More menu is also available.
+
+In a new-experiment checklist, swipe left on a step to duplicate or remove it. Undo removal if needed. If typing, close the keyboard before swiping near the step name.
+
+## Open reports and attachments
+
+On the experiment card choose More → Experiment report → Export and print. Choose Attachments instead to find the original files.
+
+## Run again
+
+Choose Run again (再做一次) on the original experiment card. Confirm the new name and time and start. Steps, fields and saved chart configurations are reused; readings and completion states remain in the original experiment. To continue the original second step, open Execution on the original card instead.
+
+Next, [practice group comparisons](Records-and-Charts.md) or [schedule repeated steps](Workflows.md).
+
+[Back to the user guide](README.md)

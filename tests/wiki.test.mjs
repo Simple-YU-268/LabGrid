@@ -26,6 +26,7 @@ test('anonymous wiki renders all bundled topics and screenshots with no private 
   assert.equal(a.status,200,asset);
   if(asset.endsWith('.png'))assert.equal(a.headers.get('content-type'),'image/png')
  }
+ assert.match(html,/href="https:\/\/github\.com\/Simple-YU-268\/fermentation-notes\/blob\/main\/docs\/wiki\/en\/README\.md"/);
  assert.match(html,/id="copy-example"/);
  assert.match(html,/<td>A<\/td><td>10<\/td>/);
  assert.match(await (await f.raw(null,'/login.html')).text(),/href="\/wiki.html"/)

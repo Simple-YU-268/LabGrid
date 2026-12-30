@@ -2,6 +2,8 @@
 
 知格（LabGrid）原名「发酵手记」。升级后仍可用原账号登录，已有实验和订阅继续使用。
 
+[English user guide](en/README.md)
+
 第一次使用？跟着 [创建第一个实验](Getting-Started.md) 走一遍。用一条长度读数，练习创建清单、填写记录、查看图表和复用流程。
 
 ![今日工作台中的待办、七日安排与实验入口](wiki-overview.png)

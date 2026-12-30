@@ -2,6 +2,7 @@
   "name": "fermentation-notes",
   "version": "5.15.1",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "知格 · LabGrid 自托管实验工作台和 iCalendar 订阅",
   "engines": {"node": ">=24.12.0"},

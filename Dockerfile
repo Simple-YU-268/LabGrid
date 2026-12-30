@@ -7,6 +7,8 @@ RUN npm run build
 
 FROM node:24-bookworm-slim
 WORKDIR /app
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
+COPY LICENSE ./LICENSE
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund --ignore-scripts && npm cache clean --force \
  && mkdir -p /app/data && chown node:node /app/data && chmod 700 /app/data

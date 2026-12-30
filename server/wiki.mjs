@@ -4,10 +4,11 @@ import {readFileSync} from 'node:fs';
 const pages=['README','Getting-Started','Workflows','Records-and-Charts','Calendar-and-Reminders','FAQ'];
 export const screenshots=['wiki-overview.png','wiki-start.png','wiki-record.png'];
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const inline=s=>escape(s).replace(/\[([^\]]+)\]\(([A-Za-z-]+)\.md\)|\*\*([^*]+)\*\*|\x60([^\x60]+)\x60/g,
+const inline=s=>escape(s).replace(/\[([^\]]+)\]\((en\/README|[A-Za-z-]+)\.md\)|\*\*([^*]+)\*\*|\x60([^\x60]+)\x60/g,
  (raw,text,page,bold,code)=>{
   if(code)return '<code>'+code+'</code>';
   if(bold)return '<strong>'+bold+'</strong>';
+  if(page==='en/README')return '<a href="https://github.com/Simple-YU-268/fermentation-notes/blob/main/docs/wiki/en/README.md" lang="en">'+text+'</a>';
   return pages.includes(page)?'<a href="#'+page+'">'+text+'</a>':raw
  });
 const cells=row=>row.slice(1,-1).split('|').map(c=>inline(c.trim()));
