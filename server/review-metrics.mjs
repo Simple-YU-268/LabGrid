@@ -30,8 +30,18 @@ function estimates(type,value){
  return results
 }
 
+// Before explicit step names, the immutable execution title included a
+// generated round suffix. Never treat an edited workflow as the original.
+function matchesStep(record,node,j){
+ const name=node.name;
+ if(record.stepName!=null)return record.stepName.trim()===name.trim();
+ const saved=record.sourceTitle??record.title;
+ if(saved===undefined)return true; // Pure projections without execution metadata.
+ return saved===name+(node.count>1?' · 第 '+(j+1)+' 轮':'')
+}
+
 export function reviewMetrics(run,draft,records){
- const metrics=[];
+ const metrics=[],unmatched=[];
  let ambiguous=0;
  if(!draft)return {metrics,ambiguous};
  const items=new Map(run.items.filter(i=>i.step).map(i=>[i.key,i]));
@@ -52,6 +62,10 @@ export function reviewMetrics(run,draft,records){
    const key=JSON.stringify([draft.id,node.key,j]);
    const record=completed.get(key);
    if(!record||items.get(key).step!==node.key)continue;
+   if(!matchesStep(record,node,j)){
+    unmatched.push({task:key,round:j+1,recorded:record.stepName||record.sourceTitle||record.title||'旧记录',current:step});
+    continue
+   }
    // An edited form cannot retroactively rename a field or change its unit.
    const fields=(record.fields||[]).filter(f=>f.type==='number'||f.type==='samples');
    const repeatedFields=duplicates(fields.map(fieldKey));
@@ -64,5 +78,5 @@ export function reviewMetrics(run,draft,records){
    }
   }
  }
- return {metrics,ambiguous}
+ return {metrics,ambiguous,...(unmatched.length?{unmatched}:{})}
 }

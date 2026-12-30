@@ -3,6 +3,7 @@ import {acceptsJson,reply,transaction} from './db.mjs';
 import {findRun,summary} from './experiments.mjs';
 import {readDoc} from './workspace.mjs';
 import {reportResults} from './results.mjs';
+import {reportVersion} from './report-version.mjs';
 import {review} from './review.mjs';
 import {once} from './receipts.mjs';
 import {agenda} from './ical-feed.ts';
@@ -88,7 +89,9 @@ function recycle(db,actor){
   return reply({experiments,files});
 }
 
-function report(db,e){
+function report(db,e,known){
+  const revision=reportVersion(db,e);
+  if(known===revision)return reply({revision,unchanged:true});
   // Capture the report and the file manifest in one read transaction. Never include
   // account credentials, push settings, subscription tokens or another experiment.
   const run=summary(db,e);
@@ -101,7 +104,7 @@ function report(db,e){
     .all(e.id).map(({snapshot,...v})=>({...v,...JSON.parse(snapshot)}));
   const timers=db.prepare('SELECT label,started,ended,paused,duration,paused_total FROM lab_timers WHERE owner=? ORDER BY started').all(e.id);
   const results=reportResults(db,e.account,e.id);
-  return reply({run,records,timers,results,guide:readDoc(db,'guide',e.id),draft:readDoc(db,'draft',e.id),files:list(db,e.id),generated:Date.now()});
+  return reply({revision,run,records,timers,results,guide:readDoc(db,'guide',e.id),draft:readDoc(db,'draft',e.id),files:list(db,e.id),generated:Date.now()});
 }
 
 export async function archive(req,db,actor){
@@ -113,7 +116,7 @@ export async function archive(req,db,actor){
     if(!e||e.deleted)return missing();
     if(pathname==='/api/report'){
       if(q.has('review')||q.has('compare'))return review(db,e,q);
-      return report(db,e)
+      return report(db,e,q.get('known'))
     }
     if(!q.has('file')){
       const used=db.prepare('SELECT coalesce(sum(bytes),0) n FROM lab_attachments WHERE experiment=?').get(id).n;

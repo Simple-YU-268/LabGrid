@@ -55,7 +55,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   const row=document.createElement('article');
   row.className='qr-row';
   row.dataset.key=S.id();
-  row.innerHTML=`<div class="qr-line">
+  row.innerHTML=`<div class="swipe-row"><div class="qr-line">
     <span class="qr-grip" draggable="true" aria-hidden="true" title="拖动排序"></span>
     ${wrappedName(`<input data-prop="name" type="text" maxlength="50" placeholder="步骤名称" autocomplete="off" enterkeyhint="next" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" value="${safe(name)}">`)}
     <label class="qr-type"><select class="qr-kind" data-prop="kind" aria-describedby="qr-kind-hint">${kindOptions}</select>${icon('chevron')}</label>
@@ -63,6 +63,10 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      <span class="qr-slot"><span class="qr-clock"></span><span class="qr-duration"></span><span class="qr-count"></span></span>${icon('chevron')}
     </button>
    </div>
+   <div class="swipe-actions" role="group" aria-label="步骤快捷操作" inert>
+    <button type="button" class="swipe-action" data-quick-swipe="duplicate">${icon('copy')}复制</button>
+    <button type="button" class="swipe-action" data-quick-swipe="remove">${icon('trash')}移除</button>
+   </div></div>
    <div class="qr-props" id="qr-${row.dataset.key}" hidden>
     <div class="dash-pair">
       ${measure('offset','等待时间',0,0,'1')}${measure('len','持续时间',0,15,'1')}
@@ -383,9 +387,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    preview();(editor||row.querySelector('.qr-summary')).focus();finishMove()
   }
   form.addEventListener('click',e=>{
-   const el=e.target.closest('[data-quick]');if(!el)return;
+   const el=e.target.closest('[data-quick],[data-quick-swipe]');if(!el)return;
    const row=el.closest('.qr-row');
-   switch(el.dataset.quick){
+   switch(el.dataset.quick||el.dataset.quickSwipe){
     case 'expand':expand(row,row.querySelector('.qr-props').hidden,true);break;
     case 'add':return add(list.lastElementChild);
     case 'field':addField(row);break;

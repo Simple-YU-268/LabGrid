@@ -94,7 +94,9 @@ export function record(db,e,actor,body,captured){
   const prev=latest(db,e.id,key);
   const fields=node.recordFields||[];
   const old=prev?JSON.parse(prev.snapshot):{values:{},note:'',flagged:false,fields};
-  let prior=old;
+  // Corrections and restores keep the original measurement definition even
+  // if the current workflow now labels this step differently.
+  let prior=old,sourceTitle=prev?.title;
   let {values,note,flagged}=old;
   let status=prev?.status||(db.prepare('SELECT 1 FROM lab_task_marks WHERE experiment=? AND task=?').get(e.id,key)?'done':'open');
   const shifted=effectiveDelay(db,e.id,key,prev);
@@ -117,7 +119,7 @@ export function record(db,e,actor,body,captured){
     if(!row)return fail('未找到版本。',404);
     const copy=JSON.parse(row.snapshot);
     if(JSON.stringify(copy.fields)!==JSON.stringify(fields))return fail('表单已变更，请先恢复相应的流程版本。',409);
-    prior=copy;
+    prior=copy;sourceTitle=row.title;
     ({values,note,flagged}=copy);
     ({status,deferred}=row);
     reason='恢复 v'+body.target+' · '+reason;
@@ -172,8 +174,12 @@ export function record(db,e,actor,body,captured){
         JSON.stringify({fields:[],values:{},note:'',flagged:false}));
     v++;
   }
+  const keepSource=correcting||action==='restoreRecord'||(closed&&status==='done'&&sameSchema);
+  const source=keepSource&&sourceTitle?
+    {stepName:prior.stepName,sourceTitle:prior.sourceTitle??sourceTitle,sourceDraft:prior.sourceDraft??prior.draftVersion}:
+    {stepName:node.name,sourceTitle:item.title,sourceDraft:body.draftVersion};
   append(db,e,actor,key,v+1,action,reason,item.title,status,deferred,
-    {fields,values,note,flagged,captured,...times,draftVersion:body.draftVersion});
+    {fields,values,note,flagged,captured,...times,...source,draftVersion:body.draftVersion});
   // A correction creates a new revision, not a second completion.
   if(correcting&&mark)return null;
   if(status==='done')db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,key,Date.now());

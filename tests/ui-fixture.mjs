@@ -55,7 +55,7 @@ export function fixturePage(){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','planning-ui.js','quick-run.js','calendar-model.js','dashboard.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','planning-ui.js','quick-run.js','calendar-model.js','dashboard.js','swipe-actions.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -63,6 +63,14 @@ export async function exercise(w,layout=false){
  const doc=w.document,$=s=>doc.querySelector(s),all=s=>Array.from(doc.querySelectorAll(s));
  const check=(value,msg)=>{if(!value)throw Error(msg)};
  const click=s=>{const b=$(s);b.focus();b.click()};
+ const swipe=(el,dx=-120,dy=0,{type='touch',start=160,cancel=false}={})=>{
+  const pointer=(name,x,y)=>el.dispatchEvent(new w.PointerEvent(name,{
+   bubbles:true,pointerType:type,isPrimary:true,pointerId:1,clientX:x,clientY:y
+  }));
+  pointer('pointerdown',start,20);
+  pointer('pointermove',start+dx,20+dy);
+  pointer(cancel?'pointercancel':'pointerup',start+dx,20+dy)
+ };
  const wait=async f=>{
   for(let i=0;i<50;i++){
    if(f())return;
@@ -113,6 +121,22 @@ export async function exercise(w,layout=false){
  Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '核对记录\n记录读数'}});
  $('.qr-row [data-prop=name]').dispatchEvent(stepPaste);
  check(all('.qr-row').length===2&&$('#qr-estimate').textContent.includes('2 项日程'),'paste steps into schedule');
+ if(layout){
+  const summary=$('.qr-summary');
+  swipe(summary);
+  check(!$('.qr-row .swipe-actions').inert&&$('.qr-row').querySelector('.qr-props').hidden,'swipe leaves settings closed');
+  click('.qr-row [data-quick-swipe=duplicate]');
+  check(all('.qr-row').length===3,'copy from swipe actions');
+  const copy=$('.qr-row:nth-child(2) .qr-summary');
+  swipe(summary);swipe(copy);
+  check($('.qr-row .swipe-actions').inert,'only one step open');
+  click('.qr-row:nth-child(2) [data-quick-swipe=remove]');
+  check(all('.qr-row').length===2&&!$('#qr-removed').hidden,'swipe removal still offers undo');
+  click('[data-quick=undo]');
+  check(all('.qr-row').length===3&&copy.isConnected&&copy.closest('.swipe-row').querySelector('.swipe-actions').inert,'restored row is closed');
+  swipe(copy);
+  click('.qr-row:nth-child(2) [data-quick-swipe=remove]');
+ }
  const sendKey=(el,key,modifiers={})=>{
   el.focus();
   el.dispatchEvent(new w.KeyboardEvent('keydown',{key,...modifiers,bubbles:true,cancelable:true}))
@@ -205,6 +229,23 @@ export async function exercise(w,layout=false){
   w.confirm=()=>true;click('#run-form [data-do="close"]')
  }finally{w.confirm=beforeClose}
  check(!!$('.run-shortcuts a[href*="editor"]'),'workflow shortcut');
+ if(layout){
+  const card=$('.run-card'),rail=$('.run-grid .swipe-actions');
+  for(const args of [[-32],[-80,92],[-120,0,{start:12}],[-120,0,{cancel:true}],[-120,0,{type:'mouse'}]]){
+   swipe(card,...args);
+   check(rail.inert,'ignore short, vertical, edge, cancelled and mouse drags')
+  }
+  swipe(card,-320);
+  check(!rail.inert&&!$('#run-form').open,'full swipe only reveals actions');
+  check(rail.parentElement.dataset.swipeLabel===card.querySelector('.run-name b').textContent,'retain experiment name');
+  swipe(rail.querySelector('button'),64);
+  check(rail.inert,'swipe right to close');
+  swipe(card);
+  click('.run-grid .swipe-actions [data-do=trash]');
+  check(rail.inert&&$('#run-title').textContent==='移入回收站'&&$('#run-form').open,'confirm before trash');
+  click('#run-form [data-do=close]');
+  fit()
+ }
  click('.run-card .run-more');
  check($('#run-form [href$="#report"]')&&$('#run-form [href$="#files"]')&&$('#run-form [data-do=trash]'),'report, attachments and management remain available');
  click('#run-form [data-do=close]');

@@ -10,12 +10,12 @@ const blank=t=>`<p class="file-empty">${t}</p>`;
 const view=()=>['#trash','#report'].includes(location.hash)?location.hash.slice(1):'files';
 let diagram,current=experimentId,generation=0,run,files=[],groups,experiments=[],busy=false,observer;
 const urls=new Set();
-let disposeReview;
+let disposeReview,reportRevision,refreshReview,reportName;
 function objectURL(data){
  const url=URL.createObjectURL(data);urls.add(url);return url
 }
 function clear(){
- disposeReview?.();disposeReview=null;
+ disposeReview?.();disposeReview=null;refreshReview=null;reportRevision=null;
  observer?.disconnect();
  for(const url of urls)URL.revokeObjectURL(url);
  urls.clear()
@@ -158,7 +158,21 @@ function figure(i){
   ${keys.map((el,k)=>`<g transform="translate(18 ${h+104+k*23})">${mark(el.querySelector('path'))}</g>${text(el.textContent,h+109+k*23)}`).join('')}
  </svg>`
 }
-function report(data,available,nameOf){
+// Retain the review panel itself (selection, focus and outstanding requests)
+// when the underlying report changes. Never apply a response to another run.
+async function syncReport(expected,valid=()=>true){
+ const id=current,ticket=generation;
+ if(expected&&expected===reportRevision)return false;
+ const data=await api(id,'report?known='+encodeURIComponent(reportRevision));
+ if(ticket!==generation||!valid()||current!==id||view()!=='report')throw Error('已切换实验，请重新选择。');
+ if(expected&&data.revision!==expected)throw Error('实验已再次更新，请刷新复盘。');
+ if(data.unchanged||data.revision===reportRevision)return false;
+ if(data.run?.id!==id)throw Error('报告核对失败，请刷新。');
+ report(data,null,null,true);
+ return true
+}
+function report(data,available,nameOf,update=false){
+ reportRevision=data.revision;
  run=data.run;files=data.files;groups=sections(data);
  diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
  const images=files.filter(preview),fixed=groups.findIndex(s=>s.name==='固定结果');
@@ -170,7 +184,7 @@ function report(data,available,nameOf){
     <a class="action" href="/#again=${encodeURIComponent(run.id)}">${icon('redo')}再做一次</a></div>`
  };
  document.title=run.name+' · 实验报告';
- root.innerHTML=`<div class="export-box">
+ const markup=`<div class="export-box">
   <a class="btn primary" href="/office.html?kind=doc&amp;run=${encodeURIComponent(current)}">${icon('edit')}生成可编辑副本</a>
   <details class="export-formats">
    <summary class="btn">${icon('down')}导出与打印${icon('downArrow')}</summary>
@@ -189,8 +203,23 @@ function report(data,available,nameOf){
   ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}
   ${snapshots(data.results)}
   ${LabExport.preview(fixed<0?groups:groups.slice(0,fixed),heading)}<div id="print-photos"></div></article>`;
+ if(update){
+  const template=document.createElement('template');
+  template.innerHTML=markup;
+  const formats=template.content.querySelector('.export-formats');
+  formats.open=root.querySelector('.export-formats').open;
+  root.querySelector('.export-box').replaceWith(template.content.querySelector('.export-box'));
+  $('paper').replaceWith(template.content.querySelector('#paper'));
+  if(choose.selectedOptions[0])choose.selectedOptions[0].textContent=run.project+' / '+reportName(run);
+  return
+ }
+ root.innerHTML=markup;
+ reportName=nameOf;
  const review=$('batch-review');
- if(review)disposeReview=LabReview.mount(review,run,available,nameOf);
+ if(review){
+  const instance=LabReview.mount(review,run,available,nameOf,syncReport);
+  disposeReview=instance.dispose;refreshReview=instance.refresh
+ }
  if(new URLSearchParams(location.search).get('focus')==='again'){
   history.replaceState(null,'','?experiment='+encodeURIComponent(run.id)+'#report');
   const link=root.querySelector('.report-reuse a');
@@ -290,12 +319,21 @@ root.addEventListener('click',e=>{
  const b=e.target.closest('[data-file-action]');if(!b||busy)return;
  const {fileAction:key,index}=b.dataset,f=files[index];
  if(key==='retry')return load();
- if(key==='print')return window.print();
+ if(['print','csv','bundle','markdown','excel','svg','readings','figure'].includes(key))return operate(async()=>{
+  if(await syncReport()){
+   if($('batch-review')?.open)await refreshReview?.();
+   tell('报告已同步到最新版本。');
+   if(['readings','figure','print','svg'].includes(key)){
+    tell('内容已更新，请核对新版报告后重新选择导出或打印。');return
+   }
+  }
+  if(key==='print')return window.print();
+  await download(key,index)
+ });
  if(key==='photos')return operate(async()=>{
   await photos();
   b.textContent=$('print-photos').childElementCount?'移除打印照片':'在打印报告中加入照片'
  });
- if(['csv','bundle','markdown','excel','svg','readings','figure'].includes(key))return operate(()=>download(key,index));
  if(key==='download')return operate(async()=>save(await blob(f),f.name));
  ask(key,key==='restoreRun'?experiments[index]:f);
 });
@@ -312,6 +350,6 @@ choose.onchange=()=>{
 };
 addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
 addEventListener('hashchange',()=>load());
-addEventListener('pagehide',clear);
+addEventListener('pagehide',e=>{if(!e.persisted)clear()});
 load()
 })();

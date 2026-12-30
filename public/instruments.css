@@ -39,6 +39,13 @@ html:has(.tc-active){scroll-padding-top:calc(2 * var(--space-48))}
 .tc-presets{margin-top:var(--space-12)}
 .tc-presets button,.cf-strip button{background:var(--soft);color:var(--primary);min-height:var(--hit);font-size:var(--text-label);line-height:var(--leading-label);border-radius:var(--radius-sm);padding:var(--space-4) var(--space-12)}
 #tc-inputs .tc-presets button{flex:auto}
+.tc-options{margin-block:var(--space-8)}
+.tc-options label{min-height:var(--hit);font-size:var(--text-label);cursor:pointer}
+.tc-options input{accent-color:var(--primary);width:var(--icon-md);height:var(--icon-md);margin:0}
+#tc-alarm{width:min(400px,92vw)}
+#tc-alarm-title svg{color:var(--warning);width:var(--icon-lg);height:var(--icon-lg)}
+#tc-alarm-items{display:grid;gap:var(--space-12);margin-block:var(--space-16);overflow-wrap:anywhere;max-height:48dvh;overflow:auto}
+#tc-alarm-items small{display:block;margin-top:var(--space-4);color:var(--muted)}
 .tc-desc,.tc-confirm,.cf-sample{background:var(--soft);border-radius:var(--radius-md);color:var(--muted);padding:var(--space-12) var(--space-16);font-size:var(--text-label);line-height:var(--leading-label)}
 .tc-confirm{margin-top:var(--space-24);font-size:var(--text-body);line-height:var(--leading-body);overflow-wrap:anywhere}
 .tc-confirm strong{font-size:var(--text-heading);line-height:var(--leading-heading)}

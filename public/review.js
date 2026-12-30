@@ -113,7 +113,7 @@ const LabReview=(()=>{
    </div>`).join('')}
   </details>`
  }
- function mount(panel,run,available,nameOf){
+ function mount(panel,run,available,nameOf,syncReport){
   const body=panel.querySelector('.review-body');
   const choices=available.filter(b=>b.id!==run.id&&!b.deleted).sort((a,b)=>Number(b.project===run.project)-Number(a.project===run.project));
   let selected=[],snapshot,entries=[],preferred='',controller;
@@ -173,6 +173,8 @@ const LabReview=(()=>{
    const batches=displayBatches(),{generated}=snapshot;
    entries=align(batches);
    const ambiguous=batches.reduce((n,b)=>n+b.ambiguous,0);
+   const unmatched=batches.flatMap(b=>(b.unmatched||[]).map(m=>
+    `<p class="sub">${safe(b.name)} · 第 ${m.round} 轮，记录时「${safe(m.recorded)}」，当前「${safe(m.current)}」。请在原报告核对。</p>`));
    const chart=entries.length?`<div class="rv-metrics">
      <label for="review-metric">指标对比</label>
      <div class="rv-fields">
@@ -184,6 +186,7 @@ const LabReview=(()=>{
     </div>`:'<p class="sub">当前批次没有可比较的已完成读数。</p>';
    content.innerHTML=overview(batches)+(batches.length>1?chart:'')+
     (ambiguous?`<p class="sub">已略过 ${ambiguous} 个同名、无法区分的指标。请在原报告核对。</p>`:'')+
+    (unmatched.length?`<details class="rv-breakdown" data-review-detail="names"><summary>名称待核对 · ${unmatched.length} 轮未比较${icon('downArrow')}</summary>${unmatched.join('')}</details>`:'')+
     breakdown(batches,false)+breakdown(batches,true)+
     `<small>复盘更新于 ${stamp(generated)}（北京时间）</small>`;
    filterMetrics();
@@ -220,14 +223,16 @@ const LabReview=(()=>{
     if(!valid())return;
     const expected=[run.id,...ids];
     if(next.batches?.length!==expected.length||next.batches.some((b,i)=>b.id!==expected[i]))throw Error();
+    const updated=await syncReport(next.revision,valid);
+    if(!valid())return;
     snapshot=next;
     render(opened);
-    message.textContent='';
+    message.textContent=updated?'已同步更新下方实验报告。':'';
     download.disabled=false
-   }catch{
+   }catch(err){
     if(!valid())return;
     snapshot=null;
-    message.textContent=request.signal.aborted?'读取超时，请刷新重试。':'无法读取复盘，请检查网络并刷新。'
+    message.textContent=request.signal.aborted?'读取超时，请刷新重试。':err.message||'无法读取复盘，请检查网络并刷新。'
    }finally{
     clearTimeout(timer);
     if(controller===request)content.removeAttribute('aria-busy')
@@ -265,7 +270,7 @@ const LabReview=(()=>{
     }catch{message.textContent='无法导出复盘，请减少批次后重试。'}
    }
   });
-  return ()=>{panel.removeEventListener('toggle',toggle);stop()}
+  return {refresh,dispose(){panel.removeEventListener('toggle',toggle);stop()}}
  }
  return {mount,align,plot,sheets,batchNames}
 })();

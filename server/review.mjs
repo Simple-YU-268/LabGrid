@@ -1,6 +1,7 @@
 import {reply} from './db.mjs';
 import {findRun,summary} from './experiments.mjs';
 import {readDoc} from './workspace.mjs';
+import {reportVersion} from './report-version.mjs';
 import {reviewMetrics} from './review-metrics.mjs';
 
 // The report handler opens one read transaction for the entire selection.
@@ -16,7 +17,7 @@ export function review(db,base,q){
 
   // Use the same active occurrences and latest revisions as timingSummary.
   // Avoid fetching attachments, frozen results and retired workflow branches.
-  const read=db.prepare(`SELECT task,version,stamp,reason,status,snapshot
+  const read=db.prepare(`SELECT task,version,stamp,reason,status,title,snapshot
     FROM lab_execution WHERE experiment=? AND task=? AND version=?`);
   let remaining=32*1024*1024;
   const batches=[];
@@ -45,5 +46,5 @@ export function review(db,base,q){
       anomalies,...reviewMetrics(run,readDoc(db,'draft',id),records)
     })
   }
-  return reply({generated:Date.now(),batches})
+  return reply({generated:Date.now(),revision:reportVersion(db,base),batches})
 }

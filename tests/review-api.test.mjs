@@ -108,3 +108,40 @@ test('compare preserves ordered IDs and rejects invalid, deleted and foreign bat
   assert.equal(empty.batches[0].id,foreign);
   assert.deepEqual(empty.batches[0].metrics,[])
 });
+
+test('renaming a step cannot align old values, even after a correction or a legacy save',async t=>{
+  const {f,summary,write,review,at,create,post}=await setup(t);
+  const a=await create(1),b=await create(2);
+  const rename=async name=>{
+    const {docs:{draft}}=await f.api(at(b),'workspace');
+    draft.nodes[0].name=name;
+    await f.api(at(b),'workspace',{key:'draft',value:draft,version:(await summary(b)).draftVersion,mutation:randomUUID()})
+  };
+  await rename('测量后');
+  await write(await summary(a),0,{values:{width:'10'}});
+  await write(await summary(b),0,{values:{width:'14'}});
+  const before=await f.api(at(b),'report');
+  assert.equal((await review(b)).revision,before.revision);
+  assert.deepEqual(await f.api(at(b),'report?known='+before.revision),{revision:before.revision,unchanged:true});
+  await rename('核对');
+  const check=async()=>{
+    const {batches}=await review(a,[b]);
+    assert.equal(batches[0].metrics.length,1);
+    assert.equal(batches[1].metrics.length,0);
+    assert.match(batches[1].unmatched[0].recorded,/测量后/);
+    assert.equal(batches[1].unmatched[0].current,'核对')
+  };
+  await check();
+  const after=await f.api(at(b),'report?known='+before.revision);
+  assert.notEqual(after.revision,before.revision);
+  const item=(await summary(b)).items[0];
+  await post({action:'record',id:b,key:item.key,base:item.revision,draftVersion:after.run.draftVersion,
+    correction:{fieldId:'width',previous:'14',value:'16',unit:'mm'},reason:'核实读数'});
+  await check();
+  const current=await f.api(at(b),'report?known='+after.revision);
+  assert.equal(current.records[0].values.width,'16');
+  assert.equal(current.revision,(await review(b)).revision);
+  // Pre-5.14.1 records only have the title stored with their execution.
+  f.lab.db.prepare("UPDATE lab_execution SET title=?,snapshot=json_remove(snapshot,'$.sourceTitle','$.stepName','$.sourceDraft') WHERE experiment=?").run('测量后 · 第 1 轮',b);
+  await check()
+});

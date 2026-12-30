@@ -5,8 +5,9 @@ dock.id='tc-dock'; dock.hidden=true; dock.setAttribute('aria-label','全局计�
 document.getElementById('head').after(dock);
 pop.id='tc-pop';pop.setAttribute('aria-labelledby','tc-title');document.body.append(pop);
 const el=id=>document.getElementById('tc-'+id), origTitle=document.title, pad=n=>String(n).padStart(2,'0');
-const cache=(k,v)=>{try{if(v===undefined)return localStorage.getItem('lab-clock-'+labAccount.scope+':'+k);
-  if(!v)localStorage.removeItem('lab-clock-'+labAccount.scope+':'+k);else localStorage.setItem('lab-clock-'+labAccount.scope+':'+k,v)}catch{}};
+const prefix='lab-clock-'+labAccount.scope+':';
+const cache=(k,v)=>{try{if(v===undefined)return localStorage.getItem(prefix+k);
+  if(!v)localStorage.removeItem(prefix+k);else localStorage.setItem(prefix+k,v)}catch{}};
 let needsRefresh=false;
 let experiments=[],rows=[],recent=[],pick=cache('pick'),mode='',writing=false,requestSeq=0,
     lastSync=0,reference=0,offline=false,initial=true,err='',activeStartId='',loading=false;
@@ -34,6 +35,82 @@ const syncText=()=>initial&&!offline?'正在读取计时记录…':offline?'未�
 const syncButton=()=>`<button type="button" class="tc-sync" data-tc="retry">${syncText()}</button>`;
 const errorZone=()=>'<div id="tc-error" role="alert"></div>';
 const toggle=r=>r.experimentState==='paused'?'<span class="tc-state">实验已暂停</span>':button(r.paused?'resume':'pause',r.paused?'继续':'暂停',r.paused?'play':'pause','btn tc-pause');
+
+// Page alerts work without push permission. Acknowledging a deadline does not
+// stop the clock, change a step or discard a form open underneath the dialog.
+const alarm=document.createElement('dialog');
+alarm.id='tc-alarm';
+alarm.setAttribute('role','alertdialog');
+alarm.setAttribute('aria-labelledby','tc-alarm-title');
+alarm.setAttribute('aria-describedby','tc-alarm-items');
+alarm.innerHTML=`<h2 id="tc-alarm-title" class="flex">${icon('bell')}倒计时已到</h2>
+  <div id="tc-alarm-items" aria-live="polite"></div>
+  <div class="between"><span class="sub">继续记录超时时长</span>
+    <button type="button" class="btn primary" autofocus>知道了</button></div>`;
+document.body.append(alarm);
+const acknowledged=new Set((cache('ack')||'').split(',').filter(Boolean));
+let pending=[],audio,wakeAt=null,hiddenOffset=null,muted=cache('muted')==='1';
+function acknowledge(e){
+  e.preventDefault();
+  for(const id of pending)acknowledged.add(id);
+  // Store only active timer IDs, never experiment names or other private text.
+  cache('ack',rows.filter(r=>acknowledged.has(r.id)).map(r=>r.id).join(','));
+  pending=[];alarm.close();
+}
+alarm.querySelector('button').addEventListener('click',acknowledge);
+alarm.addEventListener('cancel',acknowledge);
+window.addEventListener('storage',e=>{
+  if(e.key===prefix+'muted'){
+    muted=e.newValue==='1';
+    if(el('sound'))el('sound').checked=!muted;
+  }
+  if(e.key!==prefix+'ack')return;
+  for(const id of (e.newValue||'').split(','))if(id)acknowledged.add(id);
+  checkAlarms();
+});
+// Unlock sound only during a user gesture. Silent devices and browsers that
+// block Web Audio still get the visible, persistent alert.
+function prepareSound(){
+  if(muted)return;
+  try{
+    audio??=new AudioContext();
+    if(audio.state!=='running')audio.resume().catch(()=>{});
+  }catch{}
+}
+function signal(){
+  if(muted||!document.hasFocus())return;
+  try{navigator.vibrate?.(180)}catch{}
+  if(audio?.state!=='running')return;
+  try{
+    const tone=audio.createOscillator(),gain=audio.createGain(),start=audio.currentTime;
+    tone.frequency.value=880;
+    gain.gain.setValueAtTime(0,start);
+    gain.gain.linearRampToValueAtTime(.12,start+.02);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.5);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(start);tone.stop(start+.5);
+  }catch{}
+}
+function checkAlarms(){
+  // Recheck remote pauses/stops on return, with a short offline fallback.
+  if(document.hidden||writing||(wakeAt!==null&&performance.now()-wakeAt<2000)||document.getElementById('lab-session-lock'))return;
+  const due=rows.filter(r=>{
+    if(!r.duration||r.paused!=null||r.ended!=null||r.experimentState!=='active'||acknowledged.has(r.id))return false;
+    const over=elapsed(r)-r.duration;
+    return over>=0&&(over<=86400000||pending.includes(r.id));
+  });
+  if(!due.length){
+    if(alarm.open)alarm.close();
+    pending=[];return;
+  }
+  if(alarm.open&&due.length===pending.length&&due.every((r,i)=>r.id===pending[i]))return;
+  const fresh=due.some(r=>!pending.includes(r.id));
+  pending=due.map(r=>r.id);
+  el('alarm-items').innerHTML=due.map(r=>`<div><b>${safe(r.experimentName+' · '+r.label)}</b>
+      <small>目标时长 ${asClock(r.duration/1000)}</small></div>`).join('');
+  if(!alarm.open)alarm.showModal();
+  if(fresh)signal();
+}
 function choose(id){pick=id;cache('pick',id)}
 function setMode(next){
   mode=next;pop.className=next==='full'?'tc-focus':'';
@@ -62,8 +139,12 @@ function edit(config){
       <div id="tc-inputs">
         <div class="tc-length">${field('hours','小时',Math.floor(sec/3600),8784)}${field('minutes','分钟',Math.floor(sec/60)%60,59)}${field('seconds','秒',sec%60,59)}</div>
         <div class="row tc-presets">${[[300,'5 分钟'],[900,'15 分钟'],[3600,'1 小时'],[86400,'24 小时']].map(p=>button('set',p[1],'','',`data-sec="${p[0]}"`)).join('')}</div>
+        <div class="between tc-options">
+          <label class="flex"><input type="checkbox" id="tc-sound" ${muted?'':'checked'}>本机提示音</label>
+          <button type="button" class="action" data-lab="push">${icon('bell')}本机推送</button>
+        </div>
+        <div class="tc-desc">到点在页面内提醒。锁屏或关页后仍计时，接收系统通知请开启本机推送。</div>
       </div>
-      ${LabReminders.launch()}<div class="tc-desc">开始后自动放大，关页仍计时。倒计时可订阅 iCal 或开启网页 App 推送。</div>
       ${errorZone()}
       <button type="submit" class="btn primary">${icon('play')}开始计时</button>
     </form><div class="between tc-bottom">${syncButton()}${button('list','全部计时与历史','clock','action')}</div>`;
@@ -119,6 +200,7 @@ function feedback(){
   document.querySelectorAll('#tc-pop button,#tc-dock button').forEach(x=>x.disabled=writing);
 }
 function tick(){
+  checkAlarms();
   const r=current();if(!r)return;
   const snap=view(r);
   for(const b of document.querySelectorAll('.tc-mini')){
@@ -166,6 +248,7 @@ async function transmit(change){
     }
     const at=performance.now();
     reference=data.now+Math.min(180,(at-t)/2);lastSync=at;
+    if(document.hidden)hiddenOffset=Date.now()-at;
     const diff=JSON.stringify([rows,recent])!==JSON.stringify([data.list,data.recent]);
     experiments=data.experiments||[];
     const old=pick;rows=data.list;recent=data.recent;
@@ -196,6 +279,10 @@ async function transmit(change){
     clearTimeout(timer);
     if(seq===requestSeq){
       writing=loading=false;
+      if(audio&&!rows.some(r=>r.duration&&!r.paused&&!acknowledged.has(r.id))){
+        audio.close().catch(()=>{});audio=null;
+      }
+      if(wakeAt!==null&&t>=wakeAt)wakeAt=null;
       if(rerender)paint();else{feedback();tick()}
       if(needsRefresh){needsRefresh=false;queueMicrotask(refresh)}
     }
@@ -204,6 +291,11 @@ async function transmit(change){
 }
 function refresh(){return transmit()}
 window.addEventListener('experiment-updated',refresh);
+pop.addEventListener('change',e=>{
+  if(e.target.id!=='tc-sound')return;
+  muted=!e.target.checked;
+  cache('muted',muted?'1':'');
+});
 pop.addEventListener('submit',async e=>{
   e.preventDefault();if(writing||mode!=='edit')return;
   const label=el('label').value.trim(),down=!el('inputs').hidden;
@@ -211,6 +303,7 @@ pop.addEventListener('submit',async e=>{
   if(!label||down&&(duration<1000||duration>366*86400000)){
     err=!label?'请输入名称。':'倒计时需在 1 秒至 366 天之间。';feedback();return;
   }
+  if(down)prepareSound();
   if(await transmit({action:'start',id:activeStartId,label,duration,experiment:el('experiment').value}))setMode('full');
 });
 document.addEventListener('click',async e=>{
@@ -232,6 +325,7 @@ document.addEventListener('click',async e=>{
     case 'retry':await refresh();break;
     case 'pause':case 'resume':case 'finish':
       if(!r)return;
+      if(act==='resume'&&r.duration)prepareSound();
       if(await transmit({id:r.id,experiment:r.experiment,action:act==='finish'?'stop':act,version:r.version})){
         if(act==='finish')setMode('list');
       }else if(mode==='')setMode('full');
@@ -240,12 +334,26 @@ document.addEventListener('click',async e=>{
 });
 setInterval(()=>{if(!document.hidden)tick()},200);
 setInterval(()=>{if(!document.hidden)refresh()},30000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenOffset=Date.now()-performance.now();return}
+  wakeAt=performance.now();
+  // Some mobile browsers suspend the monotonic clock during sleep. Bridge
+  // this gap if offline. The next server timestamp replaces the estimate.
+  if(hiddenOffset!==null){
+    reference+=Math.max(0,Date.now()-wakeAt-hiddenOffset);
+    hiddenOffset=null;
+  }
+  if(loading||writing)needsRefresh=true;else refresh();
+});
 for(const name of ['focus','online','pageshow'])window.addEventListener(name,refresh);
+function showTimerList(){
+  if(!writing&&mode!=='edit'&&mode!=='confirm'&&!document.querySelector('dialog[open]:not(#tc-pop)'))setMode('list');
+}
 const openList=async()=>{
  if(writing)return;
  await refresh();
- if(!document.querySelector('dialog[open]:not(#tc-pop)'))setMode('list')
+ if(alarm.open)alarm.addEventListener('close',showTimerList,{once:true});
+ else showTimerList();
 };
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open-timers')openList()});
 if(new URLSearchParams(location.search).get('timers')==='1'){

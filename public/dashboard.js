@@ -80,7 +80,7 @@ function card(x){
   const decision=tasks.find(i=>i.needsDecision);
   const title=`<b>${safe(x.name)}</b>`;
   const context=[page()==='today'?x.project:x.record,x.assignee,x.tag].filter(Boolean).map(safe).join(' · ');
-  return `<article class="run-card" style="--run:${x.color}">
+  const content=`<article class="run-card" style="--run:${x.color}">
     <div class="run-name">${x.deleted?title:`<a href="${open}">${dot(x)}${title}</a>`}
      ${btn('manage','更多','more','action run-more',`aria-label="更多操作 · ${safe(x.name)}" aria-haspopup="dialog" data-id="${x.id}"`)}
     </div>
@@ -95,7 +95,14 @@ function card(x){
       <a href="/?run=${x.id}#data">${icon('chart')}数据</a>
       ${btn('copy','再做一次','redo','action',`data-id="${x.id}"`)}
     </div>`}
-  </article>`
+  </article>`;
+  if(x.deleted)return content;
+  return `<div class="swipe-row">${content}
+    <div class="swipe-actions" role="group" aria-label="${safe(x.name)}快捷操作" inert>
+      ${btn('edit','编辑','edit','swipe-action',`data-id="${x.id}"`)}
+      ${btn('trash','删除','trash','swipe-action',`data-id="${x.id}" aria-label="删除 · 移入回收站"`)}
+    </div>
+  </div>`
 }
 function cards(list){
   return list.length?`<div class="run-grid">${list.map(card).join('')}</div>`:empty('暂无符合条件的实验')
