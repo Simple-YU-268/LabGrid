@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.14.0 实验复盘
+
+在「实验报告」展开[实验复盘](docs/wiki/Records-and-Charts.md#跨批次复盘)，从当前批次开始，最多同时比较四个批次。查看同轮指标、累计用时、步骤耗时中位数和异常详情。复盘可单独导出 Excel，原报告和已存结果保持不变。
+
 ## 5.13.0 图表读数更正与报告复用
 
 在动态图中选一个点或柱子，点「来源」找到原始读数，填写新值和原因即可[更正单条读数](docs/wiki/Records-and-Charts.md#从图表更正一条读数)。图表按原筛选和分组重新计算，保留历史版本和已存结果。
@@ -205,7 +209,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.13.0-amd64.tar
+docker load -i fermentation-notes-5.14.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

@@ -10,10 +10,12 @@ const blank=t=>`<p class="file-empty">${t}</p>`;
 const view=()=>['#trash','#report'].includes(location.hash)?location.hash.slice(1):'files';
 let diagram,current=experimentId,generation=0,run,files=[],groups,experiments=[],busy=false,observer;
 const urls=new Set();
+let disposeReview;
 function objectURL(data){
  const url=URL.createObjectURL(data);urls.add(url);return url
 }
 function clear(){
+ disposeReview?.();disposeReview=null;
  observer?.disconnect();
  for(const url of urls)URL.revokeObjectURL(url);
  urls.clear()
@@ -101,14 +103,15 @@ async function load(message=''){
   const {runs}=await api(current,'experiments');
   if(ticket!==generation)return;
   const available=runs.filter(x=>!x.deleted);
-  choose.innerHTML=available.map(x=>option(x.id,x.project+' / '+x.name)).join('');
+  const nameOf=LabReview.batchNames(available);
+  choose.innerHTML=available.map(x=>option(x.id,x.project+' / '+nameOf(x))).join('');
   run=available.find(x=>x.id===current);
   if(!run&&!location.search)run=available[0];
   if(!run){choose.selectedIndex=-1;root.innerHTML=blank('实验不可用，请切换实验或在回收站恢复。');return}
   choose.value=current=run.id;
   const data=await api(current,tab==='files'?'attachments':'report');
   if(ticket!==generation)return;
-  if(tab==='files')filePage(data);else report(data);
+  if(tab==='files')filePage(data);else report(data,available,nameOf);
   showPage(tab,root);
  }catch(e){if(ticket===generation){root.innerHTML=button('retry','重新读取');tell(e.message)}}
 }
@@ -155,7 +158,7 @@ function figure(i){
   ${keys.map((el,k)=>`<g transform="translate(18 ${h+104+k*23})">${mark(el.querySelector('path'))}</g>${text(el.textContent,h+109+k*23)}`).join('')}
  </svg>`
 }
-function report(data){
+function report(data,available,nameOf){
  run=data.run;files=data.files;groups=sections(data);
  diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
  const images=files.filter(preview),fixed=groups.findIndex(s=>s.name==='固定结果');
@@ -177,11 +180,17 @@ function report(data){
     <small>每轮使用最新记录。ZIP 含报告、表格和未删除的附件原件。</small>
    </div>
   </details></div>
+  <details class="panel" id="batch-review">
+    <summary>${icon('chart')}实验复盘<span>跨批次对比</span>${icon('downArrow')}</summary>
+    <div class="review-body"></div>
+  </details>
   <article id="paper" class="panel"><p>实验报告　 /　${safe(run.project)}</p><h1>${safe(run.name)}</h1>
   <small>北京时间 · ${stamp(data.generated)}　｜　${data.records.length} 条执行记录 · ${files.length} 个附件</small>
   ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}
   ${snapshots(data.results)}
   ${LabExport.preview(fixed<0?groups:groups.slice(0,fixed),heading)}<div id="print-photos"></div></article>`;
+ const review=$('batch-review');
+ if(review)disposeReview=LabReview.mount(review,run,available,nameOf);
  if(new URLSearchParams(location.search).get('focus')==='again'){
   history.replaceState(null,'','?experiment='+encodeURIComponent(run.id)+'#report');
   const link=root.querySelector('.report-reuse a');

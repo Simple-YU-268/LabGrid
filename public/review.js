@@ -1,0 +1,271 @@
+'use strict';
+// The comparison is a separate, on-demand view. It never changes a report's
+// own records, exports, saved result snapshots or the selected experiment.
+const LabReview=(()=>{
+ const {stamp,spreadsheet}=LabExport;
+ const states={active:'进行中',paused:'暂停',finished:'已结束',archived:'已归档'};
+ const status={done:'已完成',open:'草稿',skip:'已跳过'};
+ const duration=value=>value==null?'—':value+' 分钟';
+ const number=v=>v===0?'0':String(Number(v.toPrecision(7)));
+ const change=v=>v===0?'持平':(v>0?'+':'')+number(v);
+ const flagged=b=>b.anomalies.filter(a=>a.flagged).length;
+ const timed=(b,v)=>b.timed?v:null;
+ const group=m=>m.type==='samples'?(m.group?'组别 '+m.group:'未分组'):'单值';
+ const label=m=>[m.step,'第 '+m.round+' 轮',m.label+(m.unit?' ('+m.unit+')':''),group(m)].join(' · ');
+ const metricKey=m=>JSON.stringify([m.step,m.round,m.type,m.label,m.unit,m.group]);
+
+ // Match by the entire definition, never by a display name or array index.
+ // Favor metrics present in the baseline and the most selected batches.
+ function align(batches){
+  const map=new Map();
+  batches.forEach((b,i)=>{
+   for(const m of b.metrics){
+    const key=metricKey(m);
+    if(!map.has(key))map.set(key,{key,label:label(m),values:[],count:0});
+    const entry=map.get(key);
+    entry.values[i]=m;entry.count++
+   }
+  });
+  return [...map.values()].sort((a,b)=>Number(!!b.values[0])-Number(!!a.values[0])||b.count-a.count)
+ }
+ function sheets({batches,generated}){
+  const cols=['项目','批次','实验 ID'];
+  const id=b=>[b.project,b.name,b.id];
+  return [
+   {name:'批次概览',head:[...cols,'状态','总轮次','完成','已填实际起止','对应计划（分钟）','实际累计（分钟）','偏差（分钟）','晚开始','标记异常','跳过','略过歧义项','实验版本','复盘时间（北京时间）'],
+    rows:batches.map(b=>[...id(b),states[b.state],b.total,b.completed,b.timed,timed(b,b.plannedMinutes),timed(b,b.actualMinutes),timed(b,b.actualMinutes-b.plannedMinutes),timed(b,b.delayed),flagged(b),b.skipped,b.ambiguous,b.version,stamp(generated)])},
+   {name:'指标对比',head:[...cols,'步骤','轮次','指标','单位','口径','组别','数值','n','有效行'],
+    rows:batches.flatMap(b=>b.metrics.map(m=>[...id(b),m.step,m.round,m.label,m.unit,m.type==='samples'?'样品等权均值':'单值',m.group,m.mean,m.n,m.rows]))},
+   {name:'步骤耗时',head:[...cols,'步骤','已计时轮次','流程时长（分钟）','实际中位数（分钟）','步骤键'],
+    rows:batches.flatMap(b=>b.steps.map(s=>[...id(b),s.title,s.count,s.planned,s.median,s.key]))},
+   {name:'异常与跳过',head:[...cols,'轮次','状态','标记异常','备注','原因','记录版本','更新时间（北京时间）','任务键'],
+    rows:batches.flatMap(b=>b.anomalies.map(a=>[...id(b),a.title,status[a.status],a.flagged?'是':'否',a.note,a.reason,a.version,stamp(a.stamp),a.key]))}
+  ]
+ }
+ // Show the same disambiguator in the report switcher, baseline and
+ // comparison picker, even when only one of the two batches is selected.
+ function batchNames(runs){
+  const groups=new Map(),suffixes=new Map();
+  for(const b of runs){
+   const key=JSON.stringify([b.project,b.name]);
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(b.id)
+  }
+  for(const ids of groups.values()){
+   if(ids.length<2)continue;
+   const size=new Set(ids.map(id=>id.slice(0,8))).size===ids.length?8:undefined;
+   for(const id of ids)suffixes.set(id,' · '+id.slice(0,size))
+  }
+  return b=>b.name+(suffixes.get(b.id)||'')
+ }
+ const remove=(b,title)=>`<button type="button" class="btn only ghost" data-review-remove="${safe(b.id)}" title="移出对比" aria-label="将${safe(title)}移出对比">${icon('x')}</button>`;
+ function overview(batches){
+  const cell=(name,value,hint='')=>`<div><dt>${name}</dt><dd>${value}</dd>${hint?' <small>'+hint+'</small>':''}</div>`;
+  return `<div class="rv-overview">${batches.map((b,i)=>{
+   const name=b.name,diff=b.actualMinutes-b.plannedMinutes;
+   const delta=diff?' · '+(diff>0?'+':'')+diff:' · 持平';
+   return `<article class="rv-batch">
+    <div class="rv-title"><div><strong>${safe(name)}</strong>${i?'':'<span>当前</span>'}
+     <small>${safe(b.project)} · ${states[b.state]}</small></div>${i?remove(b,name):''}</div>
+    <dl>
+     ${cell('完成轮次',b.completed+' / '+b.total,'已计时 '+b.timed+' 轮')}
+     ${cell('累计用时（分钟）',b.timed?b.actualMinutes:'—',b.timed?'计划 '+b.plannedMinutes+delta:'未填起止')}
+     ${cell('晚于计划开始',b.timed?b.delayed+' 轮':'—')}
+     ${cell('异常 / 跳过',flagged(b)+' / '+b.skipped)}
+    </dl>
+   </article>`
+  }).join('')}</div><small>仅累计已填实际起止的完成轮次，计划取相同轮次。并行步骤分别计时。</small>`
+ }
+ // Draw from zero on a common scale, including negative and all-zero series.
+ function plot(batches,entry){
+  const values=entry.values.flatMap(m=>m?[m.mean]:[]);
+  const extent=Math.max(...values.map(Math.abs))||1;
+  const low=Math.min(0,...values)/extent,high=Math.max(0,...values)/extent;
+  const pos=v=>100*(v/extent-low)/(high-low||1),zero=pos(0),base=entry.values[0];
+  return `<p class="rv-label">${safe(entry.label)}</p>`+batches.map((b,i)=>{
+   const m=entry.values[i],name=b.name;
+   const title=b.project===batches[0].project?name:b.project+' / '+name;
+   const delta=m&&base&&i?m.mean-base.mean:null;
+   const value=m?`<strong>${number(m.mean)} ${safe(m.unit)}</strong>`:'<span>无对应读数</span>';
+   const x=m?pos(m.mean):zero;
+   return `<div class="rv-measure">
+    <div>${safe(title)}${m&&m.type==='samples'?`<small>n = ${m.n} · ${m.rows} 行</small>`:''}</div>
+    <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+     ${m?`<rect x="${Math.min(zero,x)}" width="${Math.abs(x-zero)}" height="8" rx="1"/>`:''}
+     <path d="M${zero} 0v8" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div>${value}${Number.isFinite(delta)?'<small>较当前 '+change(delta)+'</small>':''}</div>
+   </div>`
+  }).join('')+(entry.values.some(m=>m?.type==='samples')?'<small>同组同编号先取均值，再按样品等权计算。n 为样品数。</small>':'')
+ }
+ function breakdown(batches,issues){
+  const rows=batches.flatMap(b=>(issues?b.anomalies:b.steps).map(item=>({item,b})));
+  const title=issues?'异常与跳过':'步骤耗时';
+  if(!rows.length)return issues?'<p class="sub">没有标记异常或跳过的轮次。</p>':'';
+  return `<details class="rv-breakdown" data-review-detail="${issues?'issues':'steps'}">
+   <summary>${icon(issues?'flag':'clock')}${title} · ${rows.length}${icon('downArrow')}</summary>
+   ${issues?'<small>每轮只列最新版本。标记异常且跳过的轮次仅列一次。</small>':''}
+   ${rows.map(({item:a,b})=>`<div class="rv-detail">
+    <div><strong>${safe(a.title)}</strong><small>${safe(b.project)} / ${safe(b.name)}</small></div>
+    <div>${issues?`<b>${a.flagged?'异常 · ':''}${status[a.status]}</b><small>v${a.version} · ${stamp(a.stamp)}</small>
+     ${a.note?'<p>'+safe(a.note)+'</p>':''}${a.reason?'<p>原因　'+safe(a.reason)+'</p>':''}`:
+     `实际中位数 ${duration(a.median)}<small>流程 ${duration(a.planned)} · ${a.count} 轮</small>`}</div>
+   </div>`).join('')}
+  </details>`
+ }
+ function mount(panel,run,available,nameOf){
+  const body=panel.querySelector('.review-body');
+  const choices=available.filter(b=>b.id!==run.id&&!b.deleted).sort((a,b)=>Number(b.project===run.project)-Number(a.project===run.project));
+  let selected=[],snapshot,entries=[],preferred='',controller;
+  body.innerHTML=`<div class="rv-controls">
+    <select id="review-add" aria-label="添加对比批次"></select>
+    <button type="button" class="btn only ghost" title="刷新复盘" aria-label="刷新复盘" data-review-refresh>${icon('refresh')}</button>
+    <button type="button" class="action" data-review-export disabled aria-label="导出复盘 Excel" title="导出复盘 Excel">${icon('down')}<span>导出复盘</span></button>
+   </div>
+   <div id="review-status" role="status"></div>
+   <div id="review-content"></div>`;
+  const find=s=>body.querySelector(s);
+  const add=find('#review-add'),content=find('#review-content'),message=find('#review-status'),download=find('[data-review-export]');
+  function selector(){
+   const list=choices.filter(b=>!selected.includes(b));
+   const prompt=selected.length>=3?'已选满 4 个批次':list.length?'添加对比批次':'暂无其他批次';
+   add.innerHTML=`<option value="">${prompt}</option>`+
+    list.map(b=>`<option value="${safe(b.id)}">${safe(b.project)} / ${safe(nameOf(b))}</option>`).join('');
+   add.disabled=selected.length>=3||!list.length
+  }
+  const displayBatches=()=>snapshot.batches.map(b=>({...b,name:nameOf(b)}));
+  function draw(){
+   const batches=displayBatches();
+   const option=find('#review-metric');
+   if(!option)return;
+   const current=entries[Number(option.value)];
+   find('.rv-plot').innerHTML=option.disabled?'<p class="sub">没有匹配的指标，请修改搜索条件。</p>':plot(batches,current)
+  }
+  function filterMetrics(){
+   const select=find('#review-metric');
+   if(!select)return;
+   const search=find('#review-search');
+   const words=search?.value.trim().toLowerCase().split(/\s+/)||[];
+   const matches=[];
+   entries.forEach((e,i)=>{
+    if(words.every(w=>e.label.toLowerCase().includes(w)))matches.push(i)
+   });
+   const selected=matches.find(i=>entries[i].key===preferred)??matches[0];
+   // Large multi-round workflows can have thousands of metric/round/group
+   // combinations. Page the native picker without dropping any results.
+   const page=find('#review-page'),size=100;
+   let visible=matches;
+   if(page){
+    const pages=Math.ceil(matches.length/size);
+    page.hidden=pages<=1;
+    if(page.dataset.query!==search.value||!page.childElementCount){
+     const current=Math.floor(matches.indexOf(selected)/size);
+     page.innerHTML=Array.from({length:pages},(_,i)=>`<option value="${i}" ${current===i?'selected':''}>第 ${i+1} / ${pages} 页</option>`).join('');
+     page.dataset.query=search.value
+    }
+    visible=matches.slice(Number(page.value)*size,(Number(page.value)+1)*size)
+   }
+   select.disabled=!visible.length;
+   select.innerHTML=visible.map(i=>`<option value="${i}" ${i===selected?'selected':''}>${safe(entries[i].label)}</option>`).join('');
+   draw()
+  }
+  function render(opened){
+   const batches=displayBatches(),{generated}=snapshot;
+   entries=align(batches);
+   const ambiguous=batches.reduce((n,b)=>n+b.ambiguous,0);
+   const chart=entries.length?`<div class="rv-metrics">
+     <label for="review-metric">指标对比</label>
+     <div class="rv-fields">
+      ${entries.length>24?'<input type="search" id="review-search" placeholder="搜索步骤、轮次或指标" aria-label="查找复盘指标">':''}
+      ${entries.length>100?'<select id="review-page" aria-label="指标页码"></select>':''}
+      <select id="review-metric"></select>
+     </div>
+     <div class="rv-plot" aria-live="polite"></div>
+    </div>`:'<p class="sub">当前批次没有可比较的已完成读数。</p>';
+   content.innerHTML=overview(batches)+(batches.length>1?chart:'')+
+    (ambiguous?`<p class="sub">已略过 ${ambiguous} 个同名、无法区分的指标。请在原报告核对。</p>`:'')+
+    breakdown(batches,false)+breakdown(batches,true)+
+    `<small>复盘更新于 ${stamp(generated)}（北京时间）</small>`;
+   filterMetrics();
+   for(const key of opened){
+    const d=find('[data-review-detail="'+key+'"]');
+    if(d)d.open=true
+   }
+  }
+  function stop(){
+   controller?.abort();controller=null;
+   snapshot=null;download.disabled=true
+  }
+  async function refresh(){
+   stop();
+   const request=controller=new AbortController();
+   const opened=Array.from(body.querySelectorAll('[data-review-detail][open]'),d=>d.dataset.reviewDetail);
+   const ids=selected.map(b=>b.id);
+   const url=new URLSearchParams({review:'1'});
+   for(const id of ids)url.append('compare',id);
+   message.textContent='正在读取复盘…';
+   content.setAttribute('aria-busy','true');
+   content.innerHTML=selected.map(b=>`<div class="rv-title">${safe(nameOf(b))}${remove(b,nameOf(b))}</div>`).join('');
+   const valid=()=>controller===request&&panel.isConnected&&panel.open;
+   const timer=setTimeout(()=>request.abort(),16000);
+   try{
+    const response=await labFetch('/api/report?'+url,{cache:'no-store',headers:{'X-Lab-Experiment':run.id},signal:request.signal});
+    if(!valid())return;
+    if(!response.ok){
+     message.textContent=response.status===404?'批次已移除或无法访问。请移出该批次或重新打开报告。':
+      response.status===413?'复盘数据过多，请减少对比批次。':'无法读取复盘，请刷新重试。';
+     return
+    }
+    const next=await response.json();
+    if(!valid())return;
+    const expected=[run.id,...ids];
+    if(next.batches?.length!==expected.length||next.batches.some((b,i)=>b.id!==expected[i]))throw Error();
+    snapshot=next;
+    render(opened);
+    message.textContent='';
+    download.disabled=false
+   }catch{
+    if(!valid())return;
+    snapshot=null;
+    message.textContent=request.signal.aborted?'读取超时，请刷新重试。':'无法读取复盘，请检查网络并刷新。'
+   }finally{
+    clearTimeout(timer);
+    if(controller===request)content.removeAttribute('aria-busy')
+   }
+  }
+  function toggle(){
+   if(!panel.open){stop();return}
+   selector();refresh()
+  }
+  panel.addEventListener('toggle',toggle);
+  body.addEventListener('input',e=>{if(e.target.id==='review-search')filterMetrics()});
+  body.addEventListener('change',e=>{
+   if(e.target.id==='review-page'){filterMetrics();return}
+   if(e.target.id==='review-metric'){
+    preferred=entries[Number(e.target.value)].key;draw();return
+   }
+   if(e.target!==add||!add.value||selected.length>=3)return;
+   const choice=choices.find(b=>b.id===add.value);
+   if(!choice||selected.includes(choice))return;
+   selected.push(choice);
+   selector();refresh();
+   if(add.disabled)find('[data-review-refresh]').focus({preventScroll:true})
+  });
+  body.addEventListener('click',e=>{
+   const b=e.target.closest('button');
+   if(!b)return;
+   if(b.dataset.reviewRemove){
+    selected=selected.filter(x=>x.id!==b.dataset.reviewRemove);
+    selector();refresh();add.focus({preventScroll:true})
+   }else if(b.hasAttribute('data-review-refresh'))refresh();
+   else if(b===download&&snapshot){
+    try{
+     LabFiles.save(spreadsheet(sheets(snapshot)),'实验复盘-'+stamp(snapshot.generated).slice(0,10)+'.xlsx');
+     message.textContent='已生成复盘表格，包含所选批次的全部指标。'
+    }catch{message.textContent='无法导出复盘，请减少批次后重试。'}
+   }
+  });
+  return ()=>{panel.removeEventListener('toggle',toggle);stop()}
+ }
+ return {mount,align,plot,sheets,batchNames}
+})();

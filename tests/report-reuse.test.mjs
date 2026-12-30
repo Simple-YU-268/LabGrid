@@ -17,7 +17,7 @@ test('only the report view offers a single rerun link, by timing review or the o
     const run={...source,timing};
     const report={run,records:[],timers:[],files:[],generated:Date.now()};
     const nodes={'archive-content':new EventTarget(),'choose-run':{},'file-pop':{close(){}},'archive-status':{}};
-    runInNewContext(read('archive'),{
+    runInNewContext(read('review')+'\n'+read('archive'),{
       ...common,LabExport,dataChart:{inspect(){}},experimentId:run.id,location:{hash:'#report',search:'?experiment='+run.id},
       document:{getElementById:id=>nodes[id],querySelectorAll:()=>[]},
       LabFiles:{preview:()=>false,api:async(id,path)=>path==='experiments'?{runs:[sibling,run]}:report}

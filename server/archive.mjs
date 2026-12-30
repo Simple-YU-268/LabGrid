@@ -3,6 +3,7 @@ import {acceptsJson,reply,transaction} from './db.mjs';
 import {findRun,summary} from './experiments.mjs';
 import {readDoc} from './workspace.mjs';
 import {reportResults} from './results.mjs';
+import {review} from './review.mjs';
 import {once} from './receipts.mjs';
 import {agenda} from './ical-feed.ts';
 
@@ -110,7 +111,10 @@ export async function archive(req,db,actor){
     if(pathname==='/api/recycle')return recycle(db,actor);
     const e=findRun(db,actor.id,id);
     if(!e||e.deleted)return missing();
-    if(pathname==='/api/report')return report(db,e);
+    if(pathname==='/api/report'){
+      if(q.has('review')||q.has('compare'))return review(db,e,q);
+      return report(db,e)
+    }
     if(!q.has('file')){
       const used=db.prepare('SELECT coalesce(sum(bytes),0) n FROM lab_attachments WHERE experiment=?').get(id).n;
       return reply({files:list(db,id),used,quota,maxFile});
