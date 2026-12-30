@@ -325,7 +325,11 @@ document.addEventListener('click',async e=>{
     case 'close':dismiss();break;
     case 'manage':if(r)setMode('list');else{await refresh();edit()}break;
     case 'new':await refresh();edit({experiment:b.dataset.experiment||experimentId,label:window.labClockDefaults?.().label||'独立计时'});break;
-    case 'up':case 'down':direction(act==='down');feedback();break;
+    case 'up':case 'down':{
+      const previous=pop.querySelector('.tc-toggle [aria-pressed=true]');
+      direction(act==='down');feedback();
+      LabMotion.segment(previous,pop.querySelector('.tc-toggle [aria-pressed=true]'));break
+    }
     case 'set':newLength(+b.dataset.sec);break;
     case 'choose':
       if(!rows.some(x=>x.id===k))await refresh();

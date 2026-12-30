@@ -27,6 +27,11 @@
 .gt-bar:disabled{opacity:1;cursor:default}
 .gt-bar.gt-moving{cursor:grabbing}
 .gt-bar.gt-moving::before{box-shadow:0 0 0 4px var(--primary-bg)}
+.gt-line:has(.gt-bar.gt-moving) .gt-label{background:var(--primary-bg)}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ /* Only the halo eases. The position, duration and time labels track the pointer. */
+ .gt-bar:enabled::before{transition:box-shadow var(--motion-control) var(--ease-out)}
+}
 .gt-scroll button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 @media(max-width:650px){
  .gt-scroll{--names:108px;--tick-size:96px}

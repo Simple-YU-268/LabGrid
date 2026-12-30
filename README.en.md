@@ -12,7 +12,7 @@
 <div align="center">
 
 [![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
-[![Version](https://img.shields.io/badge/version-5.15.1-6366f1?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-6.0.0-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
@@ -42,9 +42,15 @@ LabGrid (formerly Fermentation Notes) brings planning, execution, sample records
 | Reuse and administration | Reuse templates and experiments, inspect versions, restore deleted items, isolate accounts and back up data |
 | Mobile | Responsive web UI, PWA, iCal subscriptions and iOS web push |
 
-### Current version: 5.15.1
+### Current version v6.0.0
 
-Version 5.15.1 introduces the LabGrid name for the app and its GitHub repository. Existing data volumes and subscriptions stay in place. It improves countdown restoration, offline actual start/end records, shortcuts and on-demand review details. Cross-batch review traces raw readings, anomalies and corrections and saves comparison snapshots with source rows. Recalculation does not overwrite an old snapshot. See the [English walkthrough](docs/wiki/en/Records-and-Charts.md#save-a-comparison), [upgrade instructions (Chinese)](docs/deployment.md#升级到-5151) and [original README with release history (Chinese)](README.old.md).
+When [creating an experiment](docs/wiki/en/Getting-Started.md), open Project to browse existing names or type a new name to save with the experiment. Editing and Run again use the same picker. Buttons, menus, segmented controls, calendar views and charts share [motion guidelines (Chinese)](docs/ui-motion.md) and respect the system's reduced motion setting.
+
+On iOS, the Add to Home Screen and push settings panels now fit the visible area. Closing an expanded chart preserves the selected data point and returns keyboard focus to the expand button. See the [upgrade instructions (Chinese)](docs/deployment.md#升级到-600) to reuse your data volume.
+
+### Previous version v5.15.1
+
+Version 5.15.1 introduces the LabGrid name for the app and its GitHub repository. Existing data volumes and subscriptions stay in place. It improves countdown restoration, offline actual start/end records, shortcuts and on-demand review details. Cross-batch review traces raw readings, anomalies and corrections and saves comparison snapshots with source rows. Recalculation does not overwrite an old snapshot. See the [English walkthrough](docs/wiki/en/Records-and-Charts.md#save-a-comparison) and [original README with release history (Chinese)](README.old.md).
 
 ### Scope and limitations
 
@@ -82,7 +88,7 @@ Replace the example domain. Caddy needs DNS to point at the host and access to T
 Earlier images remain under `ghcr.io/simple-yu-268/fermentation-notes`. New builds use `ghcr.io/simple-yu-268/labgrid`. Verify the tag and pull access before running these commands in the original deployment directory.
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v5.15.1
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.0.0
 docker pull "$LAB_IMAGE"
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build

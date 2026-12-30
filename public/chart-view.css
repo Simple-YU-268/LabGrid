@@ -16,7 +16,20 @@
 .dc-plot [data-chart-expand],.dc-viewer [data-chart-close]{flex:none;min-height:var(--hit);padding-inline:var(--space-12)}
 .dc-point-nav{margin-bottom:var(--space-4)}
 .dc-point-nav .btn.only{width:var(--hit);height:var(--hit);color:var(--primary)}
-.dc-point-nav .btn:not(:disabled):hover{background:var(--primary-bg);border-color:var(--primary)}
+@media (hover:hover) and (pointer:fine){
+ .dc-point-nav .btn:enabled:hover{background:var(--primary-bg);border-color:var(--primary)}
+}
+/* Selection is immediate. Only the outline strengthens; never tween
+   bar heights, marker sizes, error limits, coordinates or the reading. */
+@media screen and (forced-colors:none){
+ .dc-chart [data-point]:not(.dc-current){stroke-opacity:.5}
+ @media (hover:hover) and (pointer:fine){
+  .dc-chart [data-point]:not(.dc-current):hover{stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke}
+ }
+ @media (prefers-reduced-motion:no-preference){
+  .dc-chart [data-point].dc-current{transition:stroke-opacity var(--motion-control) var(--ease-out)}
+ }
+}
 @media(pointer:coarse),(max-width:620px){
  .dc-point-nav .sub span{display:none}
  .dc-plot .between{row-gap:var(--space-4)}

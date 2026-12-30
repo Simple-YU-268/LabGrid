@@ -147,7 +147,10 @@ const LabReview=(()=>{
    return snapshot&&option&&!option.disabled&&option.value!==''?entries[Number(option.value)]:null
   }
   function resetSource(){
-   sourceRequest?.abort();sourceRequest=null
+   if(!sourceRequest)return;
+   sourceRequest.abort();sourceRequest=null;
+   const status=find('.rv-feedback');
+   if(status?.querySelector('.rs-flow'))status.textContent=''
   }
   async function showSource(button){
    const entry=selectedMetric(),index=Number(button.dataset.reviewSource);
@@ -159,7 +162,7 @@ const LabReview=(()=>{
    const data=snapshot;
    const valid=()=>sourceRequest===request&&button.isConnected&&panel.open&&snapshot===data;
    const links=data.batches.map(b=>b.id);
-   status.textContent='正在核对原始读数…';
+   LabReviewSource.reading(status,'正在核对原始读数');
    try{
     // Keep step names, field labels and group names out of request URLs.
     const r=await labFetch('/api/results',{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':'results'},
@@ -205,6 +208,7 @@ const LabReview=(()=>{
    const intent=JSON.stringify([token,key,note]);
    const state=requests.get(intent)||{mutation:crypto.randomUUID()};
    if(state.pending||state.saved)return;
+   resetSource();
    requests.set(intent,state);state.pending=true;
    const status=find('.rv-feedback');
    const active=()=>panel.isConnected&&snapshot?.token===token&&selectedMetric()?.key===key&&input.isConnected&&input.value.trim()===note;
@@ -226,17 +230,17 @@ const LabReview=(()=>{
    }
   }
   async function restoreSelection(id){
-   const request=new AbortController();
+   const request=controller=new AbortController();
    const timer=setTimeout(()=>request.abort(),16000);
    add.disabled=true;
-   message.textContent='正在读取已存对比…';
+   LabReviewSource.reading(message,'正在读取已存对比');
    const refreshButton=find('[data-review-refresh]');
    refreshButton.disabled=true;
    try{
     const response=await labFetch('/api/results?reviews=1&id='+encodeURIComponent(id),{cache:'no-store',signal:request.signal});
     if(!response.ok)throw Error('暂时无法读取已存对比，请重新打开。');
     const saved=await response.json();
-    if(!panel.isConnected)return;
+    if(controller!==request||!panel.isConnected||!panel.open)return;
     if(saved.source!=='review'||saved.links[0]!==run.id)throw Error('未找到这份对比。');
     const peers=saved.links.slice(1).map(id=>choices.find(b=>b.id===id));
     if(peers.some(b=>!b)||saved.sourceState==='unavailable')throw Error('部分来源不可用，已保留原结果，无法重算。');
@@ -244,12 +248,18 @@ const LabReview=(()=>{
     preferred=metricKey(saved.metric);
     recompute={key:preferred,name:saved.name,stamp:saved.stamp};
     selector();
-    if(panel.open)await refresh()
    }catch(err){
-    if(!panel.isConnected)return;
+    if(controller!==request||!panel.isConnected||!panel.open)return;
     message.textContent=request.signal.aborted?'读取超时，请重新打开。':err.name==='TypeError'?'暂时无法读取已存对比，请检查网络后重新打开。':err.message;
-    selector()
-   }finally{clearTimeout(timer);refreshButton.disabled=false}
+    selector();return
+   }finally{
+    clearTimeout(timer);
+    if(controller===request){
+     controller=null;refreshButton.disabled=false;
+     if(panel.open)restoreId=null
+    }
+   }
+   await refresh()
   }
   function draw(){
    resetSource();
@@ -334,16 +344,20 @@ const LabReview=(()=>{
   }
   function stop(){
    resetSource();controller?.abort();controller=null;
+   message.textContent='';content.removeAttribute('aria-busy');
    snapshot=null;download.disabled=true
   }
   async function refresh(){
+   // A report export can also refresh the panel. Finish resolving its
+   // original selection first, so the saved peers are not dropped.
+   if(restoreId)return;
    stop();
    const request=controller=new AbortController();
    const opened=Array.from(body.querySelectorAll('[data-review-detail][open]'),d=>d.dataset.reviewDetail);
    const ids=selected.map(b=>b.id);
    const url=new URLSearchParams({review:'1'});
    for(const id of ids)url.append('compare',id);
-   message.textContent='正在读取复盘…';
+   LabReviewSource.reading(message,'正在读取复盘');
    content.setAttribute('aria-busy','true');
    content.innerHTML=selected.map(b=>`<div class="rv-title">${safe(nameOf(b))}${remove(b,nameOf(b))}</div>`).join('');
    const valid=()=>controller===request&&panel.isConnected&&panel.open;
@@ -378,11 +392,7 @@ const LabReview=(()=>{
   }
   function toggle(){
    if(!panel.open){stop();return}
-   if(restoreId){
-    const id=restoreId;restoreId=null;
-    restoreSelection(id);
-    return
-   }
+   if(restoreId)return restoreSelection(restoreId);
    if(!find('[data-review-refresh]').disabled){selector();refresh()}
   }
   let restoreId=new URLSearchParams(location.search).get('recompute');

@@ -31,6 +31,16 @@ const inferQuickKind=(()=>{
  }
 })();
 
+// Opening a prefilled field should show all projects. Only typing filters the
+// list. Keep exact project identities, matching the server's trim-only storage.
+function projectChoices(names,raw,filter){
+ const value=raw.trim(),query=filter?value.toLowerCase():'';
+ const items=names.filter(name=>name.toLowerCase().includes(query)).map(name=>({name}));
+ if(query&&!names.includes(value))items.push({name:value,create:true});
+ if(!query)items.push({name:'',create:true});
+ return items
+}
+
 // Compose the list locally. Only the Start button creates an experiment and
 // its schedule, in a single request. Advanced graphs stay in the full editor.
 function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
@@ -42,7 +52,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   const label=editor.previousElementSibling;
   if(label.textContent!==editor.value)label.textContent=editor.value
  }
- const text=(key,title,value,max,extra='')=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}" ${extra}></label>`;
+ const text=(key,title,value,max)=>`<label class="field">${title}<input name="${key}" maxlength="${max}" value="${safe(value)}"></label>`;
  const lead=[['0','开始时'],['15','提前 15 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['off','不提醒']];
  const unit=[['1','分钟'],['60','小时'],['1440','天']];
  const kindOptions=options([['auto','自动'],...S.types.map((label,i)=>[String(i),label])],'auto');
@@ -144,12 +154,110 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   while(names.has(base+' · 第 '+i+' 次'))i++;
   return base+' · 第 '+i+' 次'
  }
- function meta(x,project,count){
+ function projectField(value){
+  return `<div class="field qr-project">
+    <label for="qr-project">所属项目</label>
+    <div class="qr-project-input">
+     <input id="qr-project" name="project" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="qr-projects"
+      placeholder="选择或输入新项目名" autocomplete="off" enterkeyhint="done" value="${safe(value)}" required maxlength="40">
+     <button type="button" aria-label="展开项目列表" aria-controls="qr-projects" aria-expanded="false" tabindex="-1">${icon('downArrow')}</button>
+    </div>
+    <div role="listbox" aria-label="项目列表" id="qr-projects" hidden></div>
+   </div>`
+ }
+ function bindProject(){
+  const input=$('#qr-project'),root=input.closest('.qr-project'),form=input.form;
+  const toggle=root.querySelector('button'),list=$('#qr-projects');
+  const names=projects();
+  let items=[],active=-1,choosing=false;
+  function expanded(open){
+   active=-1;
+   input.removeAttribute('aria-activedescendant');
+   input.setAttribute('aria-expanded',String(open));
+   toggle.setAttribute('aria-expanded',String(open));
+   toggle.setAttribute('aria-label',open?'收起项目列表':'展开项目列表');
+   list.hidden=!open
+  }
+  function show(filter=false){
+   items=projectChoices(names,input.value,filter);
+   const current=input.value.trim();
+   list.innerHTML=items.map(({name,create},i)=>{
+    const selected=!create&&name===current;
+    const label=create?(name?'新建「'+name+'」':'输入新项目名'):name;
+    return `<div role="option" id="qr-project-${i}" data-index="${i}" aria-selected="${selected}"${create?' class="qr-new-project"':''}${create&&!name?' data-prompt':''}>
+     ${create?icon('plus'):''}<span>${safe(label)}</span>${selected?icon('tick'):''}</div>`
+   }).join('');
+   const opening=list.hidden;
+   expanded(true);list.scrollTop=0;
+   if(opening){
+    const footer=form.querySelector('.form-actions');
+    const bottom=getComputedStyle(footer).position==='sticky'?footer.getBoundingClientRect().top:dialog.getBoundingClientRect().bottom;
+    const overflow=list.getBoundingClientRect().bottom+8-bottom;
+    if(overflow>0)dialog.scrollTop+=overflow
+   }
+  }
+  function choose(name){
+   expanded(false);
+   if(!name)input.focus({preventScroll:true});
+   if(input.value!==name){
+    input.value=name;
+    choosing=true;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    choosing=false;
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+   }
+  }
+  input.addEventListener('focus',()=>{
+   if(input.value===input.defaultValue||names.includes(input.value))input.select()
+  });
+  input.addEventListener('click',()=>{
+   if(list.hidden){show();input.select()}
+  });
+  input.addEventListener('input',()=>{
+   input.setCustomValidity(input.value&&!input.value.trim()?'请填写所属项目。':'');
+   if(!choosing)show(true)
+  });
+  input.addEventListener('change',()=>{input.value=input.value.trim()});
+  toggle.addEventListener('mousedown',e=>e.preventDefault());
+  toggle.addEventListener('click',()=>{
+   if(!list.hidden)return expanded(false);
+   // The arrow lets touch users choose without opening the software keyboard.
+   if(globalThis.matchMedia?.('(pointer:coarse)').matches)toggle.focus({preventScroll:true});
+   else{input.focus({preventScroll:true});input.select()}
+   show()
+  });
+  // Keep keyboard focus on the combobox, including during touch scrolling.
+  list.addEventListener('mousedown',e=>e.preventDefault());
+  list.addEventListener('click',e=>{
+   const el=e.target.closest('[role=option]');
+   if(el)choose(items[el.dataset.index].name)
+  });
+  root.addEventListener('keydown',e=>{
+   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey)return;
+   if(e.key==='Escape'&&!list.hidden){
+    e.preventDefault();e.stopPropagation();expanded(false)
+   }else if(e.key==='Enter'&&!list.hidden){
+    e.preventDefault();choose(items[active]?.name??input.value.trim())
+   }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    input.focus({preventScroll:true});
+    if(list.hidden)show();
+    const down=e.key==='ArrowDown';
+    if(active>=0)list.children[active].classList.remove('is-active');
+    active=active<0?(down?0:items.length-1):(active+(down?1:-1)+items.length)%items.length;
+    const el=list.children[active];
+    input.setAttribute('aria-activedescendant',el.id);
+    el.classList.add('is-active');el.scrollIntoView({block:'nearest'})
+   }
+  });
+  root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget))expanded(false)});
+  form.addEventListener('pointerdown',e=>{if(!list.hidden&&!root.contains(e.target))expanded(false)});
+  form.addEventListener('submit',()=>expanded(false))
+ }
+ function meta(x,count){
   const color=x?.color||colors[count%colors.length];
   const palette=colors.includes(color)?colors:[...colors,color];
-  return `${text('project','所属项目',x?.project||project||'默认项目',40,'required list="projects"')}
-   <datalist id="projects">${projects().map(p=>`<option value="${safe(p)}"></option>`).join('')}</datalist>
-   <div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
+  return `<div class="dash-pair">${text('assignee','负责人',x?.assignee??labAccount.username,32)}${text('tag','标签',x?.tag||'',32)}</div>
    <div class="row colors" role="group" aria-label="实验颜色"><span>实验颜色</span>${palette.map((c,i)=>`<label class="swatch" style="--run:${c}"><input type="radio" name="color" value="${c}" aria-label="${['蓝色','紫色','橙色','玫红','青色','松绿'][i]||'原实验颜色'}" ${c===color?'checked':''}><span></span></label>`).join('')}</div>`
  }
  function title(name,quick=false){
@@ -157,12 +265,17 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   return `<label class="field">实验名称${quick?wrappedName(input):input}</label>`
  }
  function edit(x){
-  showForm('编辑实验',title(x.name)+meta(x),data=>mutate({...data,action:'edit',id:x.id,version:x.version},'实验已更新'))
+  showForm('编辑实验',title(x.name)+projectField(x.project)+meta(x,0),data=>mutate({...data,action:'edit',id:x.id,version:x.version},'实验已更新'));
+  bindProject()
  }
  let snapshot,initial;
  const dirty=()=>dialog.open&&!!$('#qr-list')&&snapshot()!==initial;
  function canClose(){return !dirty()||confirm('放弃尚未创建的实验和步骤？')}
- dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
+ dialog.addEventListener('cancel',e=>{
+  const dismiss=$('.qr-project-input button[aria-expanded=true]');
+  if(dismiss){e.preventDefault();dismiss.click()}
+  else if(!canClose())e.preventDefault()
+ });
  addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=true}});
  function create(runs,project,again){
   const available=runs.filter(r=>!r.deleted);
@@ -176,6 +289,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    <option value="guide">仅使用内置批次引导</option></select>`;
   showForm(again?'再做一次':'新建实验',`
     ${title(again?freshName(again,runs):'',true)}
+    ${projectField(again?.project||project||'默认项目')}
     ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3><label class="qr-use"><span aria-hidden="true">复用流程</span>${picker}${icon('chevron')}</label></div>`}
     <div class="qr-source-info" hidden></div>
     <div id="qr-manual">
@@ -195,7 +309,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
      <div id="plan-picker"></div>
      <details class="run-extras" name="qr-settings">
       <summary>${icon('more')}<b>更多设置</b><span></span>${icon('chevron')}</summary>
-      <div class="stack">${meta(again,project,runs.length)}
+      <div class="stack">${meta(again,runs.length)}
        <label class="qr-check"><input type="checkbox" id="qr-guide">同时启用内置批次日程</label>
       </div>
      </details>
@@ -204,6 +318,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   const form=$('form'),list=$('#qr-list'),source=$('#qr-source'),manual=$('#qr-manual'),plan=$('[name=plan]');
   const info=$('.qr-source-info'),button=$('[type=submit]'),message=$('#run-error'),estimate=$('#qr-estimate');
   const heading=$('[name=name]'),guide=$('#qr-guide'),remind=$('#qr-remind');
+  bindProject();
   heading.enterKeyHint='next';
   // Keep validation beside the action even when its field is far up the list.
   estimate.before(message);
@@ -261,7 +376,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const when=date.startsWith(wall(now()).slice(0,4))?date.slice(5):date;
    const reminder=remind.selectedOptions[0].text+(remind.value==='off'?'':'提醒');
    $('.qr-plan summary span').textContent=(when||'请选择时间')+(manual.hidden?'':' · '+reminder);
-   $('.run-extras summary span').textContent=$('[name=project]').value.trim()||'请选择项目';
+   $('.run-extras summary span').textContent=[$('[name=assignee]').value.trim(),$('[name=tag]').value.trim()].filter(Boolean).join(' · ');
    if(manual.hidden){
     button.textContent='开始实验';
     estimate.hidden=false;
@@ -457,6 +572,8 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   list.addEventListener('dragend',()=>{dragged=null});
   form.addEventListener('input',e=>{
    clearError();
+   // Project changes only invalidate scheduling, not the contents of each step.
+   if(e.target.id==='qr-project')return planning.update();
    if(e.target.dataset.prop==='type'){
     const field=e.target.closest('.qr-field');
     prop(field,'unit').hidden=!['number','samples'].includes(e.target.value);
@@ -476,7 +593,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    const invalid=Array.from(form.querySelectorAll('input,select')).find(el=>!(manual.hidden&&manual.contains(el))&&!el.closest('#plan-picker')&&!(previewError&&el===heading)&&!el.checkValidity());
    if(invalid){
     const label={name:'实验名称',project:'所属项目'}[invalid.name]||invalid.getAttribute('aria-label')||invalid.placeholder;
-    const message=invalid.validity.valueMissing?'请填写'+(label||'必填项')+'。':
+    const message=invalid.validity.customError?invalid.validationMessage:invalid.validity.valueMissing?'请填写'+(label||'必填项')+'。':
      invalid.type==='number'?'请将'+label+'设为 '+invalid.min+' 至 '+invalid.max+' 的整数。':'请检查时间或填写内容。';
     return reject(message,invalid)
    }

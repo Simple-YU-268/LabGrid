@@ -28,7 +28,8 @@
 #plan-message:not(:empty){padding-bottom:var(--space-12)}
 #plan-options{display:grid;gap:var(--space-8)}
 #plan-options button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-12);background:var(--surface);padding:var(--space-12);text-align:left;border:1px solid var(--line);border-radius:var(--radius-md);min-height:48px;color:var(--ink);overflow-wrap:anywhere;font-size:var(--text-body);line-height:var(--leading-body)}
-#plan-options button[aria-pressed=false]:is(:hover,:focus-visible){border-color:var(--primary)}
+#plan-options button[aria-pressed=false]:focus-visible{border-color:var(--primary)}
+@media (hover:hover) and (pointer:fine){#plan-options button[aria-pressed=false]:enabled:hover{border-color:var(--primary)}}
 #plan-options button[aria-pressed=true]{background:var(--primary-bg);border-color:var(--primary);color:var(--primary)}
 .plan-label{display:flex;align-items:center;gap:var(--space-4)}
 .plan-label b{font-weight:var(--weight-semibold)}

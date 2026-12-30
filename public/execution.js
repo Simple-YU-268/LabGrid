@@ -265,7 +265,11 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    const button=e.target.closest('button');
    if(!button)return;
    if(button.hasAttribute('data-add'))input.value=when(i.start+Number(button.dataset.add)*60000);
-   if(button.hasAttribute('data-shift'))for(const b of panel.querySelectorAll('[data-shift]'))b.setAttribute('aria-pressed',String(b===button));
+   if(button.hasAttribute('data-shift')){
+    const previous=panel.querySelector('[data-shift][aria-pressed=true]');
+    for(const b of panel.querySelectorAll('[data-shift]'))b.setAttribute('aria-pressed',String(b===button));
+    LabMotion.segment(previous,button)
+   }
    update()
   };
   input.oninput=()=>update(180);

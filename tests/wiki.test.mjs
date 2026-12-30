@@ -27,6 +27,9 @@ test('anonymous wiki renders all bundled topics and screenshots with no private 
   if(asset.endsWith('.png'))assert.equal(a.headers.get('content-type'),'image/png')
  }
  assert.match(html,/href="https:\/\/github\.com\/Simple-YU-268\/LabGrid\/blob\/main\/docs\/wiki\/en\/README\.md"/);
+ assert.doesNotMatch(html,/\[!IMPORTANT\]/);
+ assert.ok(html.includes('role="note"><strong>在线 ICS 订阅'));
+ assert.ok(html.includes('href="https://github.com/Simple-YU-268/LabGrid/blob/main/docs/deployment.md#已有反向代理或通过内网与-vpn-访问"'));
  assert.match(html,/id="copy-example"/);
  assert.match(html,/<td>A<\/td><td>10<\/td>/);
  assert.match(await (await f.raw(null,'/login.html')).text(),/href="\/wiki.html"/)

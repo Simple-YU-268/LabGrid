@@ -56,7 +56,12 @@ const Gantt=(()=>{
   }
   el.onclick=e=>{
    const option=e.target.closest('[data-zoom]');
-   if(option){zoom=option.dataset.zoom;draw();el.querySelector('[aria-pressed=true]').focus({preventScroll:true});return}
+   if(option){
+    const previous=el.querySelector('[aria-pressed=true]');
+    zoom=option.dataset.zoom;draw();
+    const next=el.querySelector('[aria-pressed=true]');
+    next.focus({preventScroll:true});LabMotion.segment(previous,next);return
+   }
    if(!ignoreClick||!e.detail)open(barFor(e),0)
   };
   el.onkeydown=e=>{

@@ -6,12 +6,14 @@ Open the address provided by your administrator, enter your own username and pas
 
 ## Create a checklist
 
-1. On Today (今日), choose New experiment (新建实验). Name it Paper strip measurement.
+1. On Today (今日), choose New experiment (新建实验). Name it Paper strip measurement. In Project (所属项目), type Practice. Choose the matching project or the option with a plus sign to use the new name.
 2. In the first row enter 测量长度 (measure length), press Enter or Add step, and enter 核对记录 (check record) in the second row. You can paste both lines at once. The Chinese names are recognized as Operation and Check.
 3. Click the first row's 15-minute duration, choose Add record field (添加记录字段), and set Length as a numeric field with unit `mm`. Click the duration again to collapse the settings.
 4. To classify the first step as Recording rather than Operation, click its automatic category and select 登记 (Recording). Leave the second step automatic.
 5. Click Start time (开始时间). Set the shared reminder to No reminder. Steps default to 15 minutes in Beijing time. To finish by a deadline, open Schedule preview and backward planning (排期预览与倒排), enter the latest finish time, then choose a start time.
-6. Use More settings to set the project. Click Start experiment (开始实验).
+6. Click Start experiment (开始实验). A new project is saved with the experiment. Canceling leaves no empty project.
+
+The arrow lists existing projects. Type in the same field to filter them or enter a new name of up to 40 characters. Use ↑ and ↓ to navigate, Enter to select and Esc to close the list. You can also change the project when editing an experiment.
 
 ![Mobile checklist with manual and automatic categories](../wiki-start.png)
 
@@ -36,7 +38,7 @@ On the experiment card choose More → Experiment report → Export and print. C
 
 ## Run again
 
-Choose Run again (再做一次) on the original experiment card. Confirm the new name and time and start. Steps, fields and saved chart configurations are reused; readings and completion states remain in the original experiment. To continue the original second step, open Execution on the original card instead.
+Choose Run again (再做一次) on the original experiment card. The original project is preselected. Confirm the project, new name and time, then start. Steps, fields and saved chart configurations are reused; readings and completion states remain in the original experiment. To continue the original second step, open Execution on the original card instead.
 
 Next, [practice group comparisons](Records-and-Charts.md) or [schedule repeated steps](Workflows.md).
 

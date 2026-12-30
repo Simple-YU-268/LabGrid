@@ -12,6 +12,55 @@
 #run-form:has(#qr-list) form>.field input,#run-form .qr-line input[data-prop=name]{border:0;border-radius:var(--radius-sm);background:transparent;padding-inline:var(--space-4);font-weight:var(--weight-regular);font-size:max(16px,var(--text-body))}
 #run-form:has(#qr-list) form>.field input:focus,#run-form .qr-line input[data-prop=name]:focus{outline:2px solid var(--focus);outline-offset:-2px;background:var(--surface)}
 #run-form:has(#qr-list) :is(input,select)[aria-invalid=true]{outline:2px solid var(--error);outline-offset:-2px}
+/* One labelled field with an editable value and a persistent disclosure affordance. */
+.qr-project{position:relative}
+.qr-project>label{font-weight:var(--weight-medium)}
+.qr-project-input{min-width:0;position:relative}
+#run-form #qr-project{width:100%;min-width:0;min-height:var(--hit);padding-inline-end:var(--space-48);text-overflow:ellipsis;font-size:max(16px,var(--text-body))}
+.qr-project-input button{
+ position:absolute;inset-inline-end:0;top:50%;translate:0 -50%;width:var(--hit);height:var(--hit);
+ color:var(--muted);display:grid;place-items:center;border-radius:var(--radius-sm)
+}
+.qr-project-input button svg{width:var(--icon-sm);height:var(--icon-sm)}
+#qr-project[aria-expanded=true]+button{color:var(--primary)}
+#qr-project[aria-expanded=true]+button svg{transform:rotate(180deg)}
+#qr-projects{
+ position:absolute;inset-inline:0;top:calc(100% + var(--space-4));z-index:2;overflow-y:auto;
+ max-height:min(32dvh,calc(5 * var(--hit) + var(--space-12)));overscroll-behavior:contain;
+ border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);
+ background:var(--surface);box-shadow:var(--shadow-lg);color:var(--ink);font-size:var(--text-body);line-height:var(--leading-body)
+}
+#qr-projects [role=option]{
+ display:flex;align-items:center;gap:var(--space-8);min-height:var(--hit);cursor:pointer;
+ padding:var(--space-8) var(--space-12);border-radius:var(--radius-sm);overflow-wrap:anywhere
+}
+#qr-projects svg{width:var(--icon-sm);height:var(--icon-sm);flex:none}
+#qr-projects [aria-selected=true]{font-weight:var(--weight-medium);color:var(--primary)}
+#qr-projects [aria-selected=true] svg{margin-inline-start:auto}
+#qr-projects .qr-new-project{color:var(--primary);background:var(--surface)}
+#qr-projects [data-prompt]:not(:first-child){position:sticky;bottom:0;box-shadow:0 -1px var(--line);border-radius:0}
+#qr-projects:has([data-prompt]:not(:first-child)){scroll-padding-bottom:var(--hit)}
+#qr-projects .is-active{background:var(--primary-bg);outline:2px solid var(--focus);outline-offset:-2px}
+@media (hover:hover) and (pointer:fine){
+ #qr-projects [role=option]:hover{background:var(--soft)}
+}
+#qr-projects [role=option]:active{background:var(--primary-bg)}
+html[data-keyboard] #qr-projects{max-height:clamp(var(--hit),calc(var(--visible-height) - 144px),calc(4 * var(--hit) + var(--space-12)))}
+html[data-short-sheet] #qr-projects [data-prompt]:not(:first-child){position:static}
+html[data-short-sheet] #qr-projects:has([data-prompt]:not(:first-child)){scroll-padding-bottom:0}
+/* In landscape the fixed footer can take up the entire remaining list. */
+@media(max-height:560px){
+ #run-form:has(#qr-project[aria-expanded=true]) .form-actions{position:static}
+}
+@media(max-height:420px){
+ #qr-projects [data-prompt]:not(:first-child){position:static}
+ #qr-projects:has([data-prompt]:not(:first-child)){scroll-padding-bottom:0}
+}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ #qr-projects:not([hidden]){--rise:calc(-1 * var(--space-4));animation:lab-arrive var(--motion-control) var(--ease-out)}
+ #qr-projects [role=option]{transition:background-color var(--motion-control) var(--ease-out)}
+ .qr-project-input button svg{transition:transform var(--motion-select) var(--ease-fold)}
+}
 #run-form .qr-pick{gap:var(--space-8);margin-bottom:calc(-1 * var(--space-8))}
 #run-form .qr-pick h3{font-size:var(--text-body);line-height:var(--leading-body)}
 .qr-use,.qr-type{display:flex;align-items:center;position:relative;cursor:pointer;min-height:var(--hit)}
@@ -47,9 +96,13 @@
 .qr-count:empty,.qr-fields:empty{display:none}
 .qr-tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-4);padding-top:var(--space-4)}
 .qr-tools [data-quick=remove]{color:var(--error);margin-left:auto}
-.qr-row button:enabled:is(:hover,:focus-visible),.qr-summary[aria-expanded=true]{color:var(--primary);background:var(--primary-bg)}
+.qr-row button:enabled:is(:active,:focus-visible),.qr-summary[aria-expanded=true]{color:var(--primary);background:var(--primary-bg)}
 .qr-summary[aria-expanded=true] .qr-duration{color:inherit}
-.qr-row button[data-quick=remove]:hover,.qr-row button[data-quick=dropField]:hover{color:var(--error);background:var(--error-bg)}
+@media (hover:hover) and (pointer:fine){
+ .qr-row button:enabled:hover{color:var(--primary);background:var(--primary-bg)}
+ .qr-row button[data-quick=remove]:hover,.qr-row button[data-quick=dropField]:hover{color:var(--error);background:var(--error-bg)}
+}
+.qr-row button:is([data-quick=remove],[data-quick=dropField]):active{color:var(--error);background:var(--error-bg)}
 .qr-props,.qr-fields:not(:empty){display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-8)}
 .qr-props{border-top:1px solid var(--line);padding:var(--space-16) var(--space-16) var(--space-4)}
 .qr-props [data-quick=field]{justify-self:start}
@@ -153,27 +206,27 @@
 .exec-decide b{flex:none;color:var(--primary)}
 #run-form:has(#delay-wrap) .form-actions{position:sticky;bottom:0;background:var(--surface);padding-bottom:var(--space-12)}
 
-@media screen and (prefers-reduced-motion:no-preference){
- .qr-summary svg,.qr-settings svg:last-child,.qr-options summary svg{transition:transform 160ms var(--ease-fold)}
- .qr-summary,.qr-type:before{transition:background-color 130ms ease-out}
- #qr-removed:not([hidden]),.qr-source-info:not([hidden]){animation:lab-fade 150ms ease-out}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ .qr-summary svg,.qr-settings svg:last-child,.qr-options summary svg{transition:transform var(--motion-select) var(--ease-fold)}
+ .qr-summary,.qr-type:before{transition:background-color var(--motion-control) var(--ease-out)}
+ #qr-removed:not([hidden]),.qr-source-info:not([hidden]){animation:lab-fade var(--motion-select) var(--ease-out)}
+ #plan-content{transition:opacity var(--motion-control) var(--ease-out)}
+ @starting-style{
+  #run-form:has(#run-error:empty) #plan-content:not(:focus-within){opacity:.4}
+ }
  .qr-row:focus-within{position:relative;z-index:1;background:var(--soft);border-radius:var(--radius-md)}
  /* Animate intrinsic heights only where supported. Keep native details,
     focus and keyboard actions available without waiting for any animation. */
  @supports (interpolate-size:allow-keywords) and (transition-behavior:allow-discrete){
   #run-form:has(#run-error:empty) .qr-props[data-fold]{
    interpolate-size:allow-keywords;overflow:clip;
-   transition:height 190ms var(--ease-fold),padding-block 190ms var(--ease-fold),opacity 145ms ease-out,display 190ms allow-discrete
+   transition:height var(--motion-panel) var(--ease-fold),padding-block var(--motion-panel) var(--ease-fold),
+              opacity var(--motion-control) var(--ease-out),display var(--motion-panel) allow-discrete
   }
   .qr-props[hidden][data-fold]{height:0;padding-block:0;opacity:0;pointer-events:none}
   @starting-style{
    .qr-props:not([hidden])[data-fold]{height:0;padding-block:0;opacity:0}
   }
-  #run-form:has(#run-error:empty) :is(.qr-settings details,.qr-options)::details-content{
-   interpolate-size:allow-keywords;overflow:clip;
-   transition:height 190ms var(--ease-fold),opacity 145ms ease-out,content-visibility 190ms allow-discrete
-  }
-  :is(.qr-settings details,.qr-options):not([open])::details-content{height:0;opacity:0;pointer-events:none}
  }
 }
 .qr-resource summary span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

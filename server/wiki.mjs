@@ -4,10 +4,12 @@ import {readFileSync} from 'node:fs';
 const pages=['README','Getting-Started','Workflows','Records-and-Charts','Calendar-and-Reminders','FAQ'];
 export const screenshots=['wiki-overview.png','wiki-start.png','wiki-record.png'];
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const inline=s=>escape(s).replace(/\[([^\]]+)\]\((en\/README|[A-Za-z-]+)\.md\)|\*\*([^*]+)\*\*|\x60([^\x60]+)\x60/g,
- (raw,text,page,bold,code)=>{
+const inline=s=>escape(s).replace(/\[([^\]]+)\]\((en\/README|\.\.\/deployment|[A-Za-z-]+)\.md(#[\p{L}\p{N}-]+)?\)|\*\*([^*]+)\*\*|\x60([^\x60]+)\x60/gu,
+ (raw,text,page,fragment,bold,code)=>{
   if(code)return '<code>'+code+'</code>';
   if(bold)return '<strong>'+bold+'</strong>';
+  if(page==='../deployment')return '<a href="https://github.com/Simple-YU-268/LabGrid/blob/main/docs/deployment.md'+(fragment||'')+'">'+text+'</a>';
+  if(fragment)return raw;
   if(page==='en/README')return '<a href="https://github.com/Simple-YU-268/LabGrid/blob/main/docs/wiki/en/README.md" lang="en">'+text+'</a>';
   return pages.includes(page)?'<a href="#'+page+'">'+text+'</a>':raw
  });
@@ -19,6 +21,10 @@ function block(text,page){
   return '<details class="example"><summary>查看示例图 · '+alt+'</summary><img loading="lazy" src="/'+image[2]+'" alt="'+alt+'"></details>'
  }
  const lines=text.split('\n');
+ if(lines[0]==='> [!IMPORTANT]'){
+  const note=lines.slice(1).map(line=>line.replace(/^> ?/,'')).join(' ');
+  return '<p class="wiki-important" role="note">'+inline(note)+'</p>'
+ }
  const match=lines[0].match(/^(?:- |\d+\. )/);
  if(match){
   const tag=match[0]==='- '?'ul':'ol';

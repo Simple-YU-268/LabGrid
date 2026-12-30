@@ -90,9 +90,12 @@ async function load(message=''){
  if(busy)return;
  const ticket=++generation,tab=view();
  clear();tell(message);pop.close();root.textContent='正在读取…';
+ let previous,selected;
  document.querySelectorAll('.file-tabs a').forEach(a=>{
-  if(a.hash==='#'+tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
+  if(a.hasAttribute('aria-current'))previous=a;
+  if(a.hash==='#'+tab){selected=a;a.setAttribute('aria-current','page')}else a.removeAttribute('aria-current')
  });
+ if(previous)LabMotion.segment(previous,selected);
  choose.hidden=tab==='trash';
  try{
   if(tab==='trash'){

@@ -30,6 +30,8 @@
  --shadow-sm:0 1px 4px #11193220;--shadow-md:0 2px 8px #101a3007;
  --shadow-lg:0 16px 48px #0f183333;--shadow:var(--shadow-md);
  --scrim:rgb(15 20 32 / .36);--primary-hover:#004ea9;--primary-pressed:#003f91;
+ --motion-press:80ms;--motion-control:120ms;--motion-select:160ms;--motion-panel:180ms;
+ --ease-out:cubic-bezier(.2,.75,.24,1);--ease-fold:cubic-bezier(.3,0,.2,1);
  font-family:var(--font-sans);
  font-variant-numeric:tabular-nums;
 }
@@ -74,7 +76,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,
 select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
  outline:3px solid var(--focus);outline-offset:2px
 }
-:where(a,button,summary):active:not(:disabled){filter:brightness(.89)}
+:where(a[href],summary,.file-picker label):not([aria-disabled=true]):active,
+button:enabled:not([aria-disabled=true]):active:not(:where(#office-frame *)){filter:brightness(.89)}
 :where(.btn,.panel,dialog,.run-card){background-clip:padding-box}
 .panel,dialog,.run-card{border-radius:var(--radius)}
 .btn{border-radius:var(--radius-md);font-weight:var(--weight-medium)}
@@ -83,11 +86,14 @@ svg.lab-icon{width:var(--icon-md);height:var(--icon-md);stroke-width:var(--icon-
 :where(button,a,summary)>.lab-icon{pointer-events:none}
 :where(.btn,.action,.chip,.tab,[role=tab],summary){-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:not-allowed}
-@media(hover:hover){
- .btn:not(.primary,.danger,.tint,.ghost):not(:disabled):hover{background-color:var(--soft);border-color:var(--control-line);filter:none}
- .btn.primary:not(:disabled):hover{background:var(--primary-hover);border-color:var(--primary-hover);filter:none}
+@media (hover:hover) and (pointer:fine){
+ .btn:not(.primary,.danger,.tint,.ghost):not(:disabled,[aria-disabled=true]):hover:not(:active){background-color:var(--soft);border-color:var(--control-line);filter:none}
+ .btn.primary:not(:disabled,[aria-disabled=true]):hover,#access button:enabled:hover{background:var(--primary-hover);border-color:var(--primary-hover);filter:none}
+ .lab-choose:hover:not(:disabled),.lab-tab:not(.on):enabled:hover{background-color:var(--soft)}
+ .lab-choose:hover:enabled>svg{color:var(--primary)}
 }
-.btn.primary:not(:disabled):active{background:var(--primary-pressed);border-color:var(--primary-pressed);filter:none}
+.btn.primary:not(:disabled,[aria-disabled=true]):active,#access button:enabled:active{background:var(--primary-pressed);border-color:var(--primary-pressed);filter:none}
+.file-picker label:has(:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
 /* A filled surface on white cards, a raised surface on tinted panels.
    Keep the underlying native controls, including picker and search behavior. */
 :where(.dash-actions,.filters,.page-title,.file-top,.file-filters,.o-tools,#find,
@@ -112,7 +118,7 @@ input[type=search]:not(:where(#office-frame *)){
  background-repeat:no-repeat;background-size:var(--icon-md);background-position:left var(--space-12) center;
  padding-inline-start:calc(var(--space-12) + var(--icon-md) + var(--space-8))
 }
-@media (hover:hover){
+@media (hover:hover) and (pointer:fine){
  :where(input:enabled,textarea:enabled,select:enabled):hover,.measure:hover{--entry-line:var(--field-hover)}
 }
 :where(input,textarea,select):focus,.measure:focus-within{
@@ -168,7 +174,6 @@ input[type=search]:not(:where(#office-frame *)){
 
 
  #head a.open-wiki{color:var(--muted);display:flex;align-items:center;justify-content:center;text-decoration:none;min-width:var(--hit);min-height:var(--hit);gap:var(--space-8);font-size:var(--text-label);line-height:var(--leading-label);font-weight:var(--weight-medium);border-radius:var(--radius-md)}
- #head a.open-wiki:hover{background:var(--soft);color:var(--ink)}
  #head a.open-wiki svg{width:var(--icon-md);height:var(--icon-md)}
  #lab-settings .lab-choose[href]{color:var(--ink);text-decoration:none}
  #lab-settings .lab-choose[href] i{color:var(--purple);background:var(--purple-bg)}
@@ -176,7 +181,6 @@ input[type=search]:not(:where(#office-frame *)){
  #lab-settings .lab-choose[data-lab=install] i{color:var(--teal);background:var(--teal-bg)}
  #lab-settings .lab-choose[data-lab=accounts] i{color:var(--muted);background:var(--soft)}
  #access~a.open-wiki{display:flex;align-items:center;justify-content:center;min-height:var(--hit);margin-top:var(--space-8);color:var(--primary);font-weight:var(--weight-medium);font-size:var(--text-body);line-height:var(--leading-body);text-decoration:none;background:none;border:0}
- #access~a.open-wiki:hover{text-decoration:underline}
 }
 @media(max-width:1180px){#head a.open-wiki span{display:none}}
 
@@ -214,7 +218,9 @@ button svg,.btn svg{flex-shrink:0}
  .lab-choose span,.lab-caption h2{overflow-wrap:anywhere}
  #ws-panel,.studio,main,#modal,.modal-body{min-width:0}
 }
-@media (hover:hover){
+@media (hover:hover) and (pointer:fine){
+ #head a.open-wiki:hover{background:var(--soft);color:var(--ink)}
+ #access~a.open-wiki:hover{text-decoration:underline}
  #head .tab:not(.active):hover,.exec-links a:hover{color:var(--primary);background:var(--soft)}
  .task-title:hover strong,.dash-log:hover p,.action:hover{text-decoration:underline;text-underline-offset:3px}
 }
@@ -320,22 +326,108 @@ button svg,.btn svg{flex-shrink:0}
 }
 
 /* User-triggered feedback only. Redrawing a page or refreshing data stays still. */
-@media screen and (prefers-reduced-motion:no-preference){
- :root{--ease-out:cubic-bezier(.2,.75,.24,1);--ease-fold:cubic-bezier(.3,0,.2,1)}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
  @keyframes lab-fade{from{opacity:0}}
- @keyframes lab-arrive{from{translate:0 var(--rise,6px);opacity:.15}}
- dialog[open]:not(#lab-session-lock,#discard-dialog){
-  animation:lab-arrive 180ms var(--ease-out)
+ @keyframes lab-arrive{from{translate:var(--slide,0px) var(--rise,var(--space-8));opacity:.4}}
+ /* Native close, focus return and time-critical prompts stay immediate. */
+ dialog[open]:not(#lab-session-lock,#discard-dialog,#tc-alarm){
+  animation:lab-arrive var(--motion-panel) var(--ease-out)
  }
- dialog[open]:not(#lab-session-lock,#discard-dialog)::backdrop{animation:lab-fade 150ms ease-out}
- dialog.dc-viewer[open]{--rise:0px}
+ dialog[open]:not(#lab-session-lock,#discard-dialog,#tc-alarm)::backdrop{
+  animation:lab-fade var(--motion-select) var(--ease-out)
+ }
+ dialog:is(.dc-viewer,.tc-focus){--rise:0px}
  @media(max-width:710px){
-  :is(#run-form,#modal,#file-pop)[open]{--rise:16px}
+  :is(#run-form,#modal,#file-pop,#lab-settings,#ws-panel)[open]{--rise:var(--space-16)}
  }
- #toast:not(:empty){--rise:8px;animation:lab-arrive 155ms var(--ease-out)}
- :where(input,select,textarea):not(:where(#office-frame *,.dc-grid *)),.measure{transition:background-color 120ms ease,border-color 120ms ease}
- .btn.primary{transition:translate 110ms var(--ease-out),filter 100ms ease-out}
- .btn.primary:enabled:active{translate:0 1px;transition-duration:65ms}
+ @media(max-width:860px){
+  .show-inspector::before{animation:lab-fade var(--motion-select) var(--ease-out)}
+  .show-inspector #inspector{--rise:var(--space-16);animation:lab-arrive var(--motion-panel) var(--ease-out)}
+ }
+ #toast:not(:empty){--rise:var(--space-4);animation:lab-arrive var(--motion-select) var(--ease-out)}
+ .dc-more[open]>.panel{
+  --rise:calc(-1 * var(--space-4));animation:lab-arrive var(--motion-control) var(--ease-out)
+ }
+ :is(.export-formats,#batch-review,.rv-breakdown,.rs-revision)>summary>svg:last-child{
+  transition:transform var(--motion-select) var(--ease-fold)
+ }
+ /* Large or async disclosures keep native layout. Only compact groups
+    interpolate height, and never clip a field being focused for validation. */
+ :where(details:not(.dc-more,#office-frame *)):not(:has(>:not(summary):focus-within))::details-content{
+  transition:opacity var(--motion-control) var(--ease-out)
+ }
+ :where(details:not(.dc-more,#office-frame *)):not([open])::details-content{opacity:0}
+ @supports (interpolate-size:allow-keywords) and (transition-behavior:allow-discrete){
+  :is(#actual-time,#step-more,.lab-card details,.rs-revision,
+      #run-form:has(#run-error:empty) :is(.qr-settings details,.qr-options)):not(:has(>:not(summary):focus-within))::details-content{
+   interpolate-size:allow-keywords;overflow:clip;
+   transition:height var(--motion-panel) var(--ease-fold),opacity var(--motion-control) var(--ease-out),
+              content-visibility var(--collapse-time,0s) allow-discrete
+  }
+  :is(#actual-time,#step-more,.lab-card details,.rs-revision,.qr-settings details,.qr-options):not([open])::details-content{
+   /* Delay only the layout collapse. Keep Tab out of the closing panel,
+      and let validation focus a field in the same tick it is opened. */
+   --collapse-time:var(--motion-panel);height:0;visibility:hidden;
+   @supports (interactivity:inert){interactivity:inert;visibility:visible}
+  }
+ }
+}
+
+/* Feedback never moves a target, delays a focus ring or interpolates a data value.
+   Grid cells, gestures and the embedded editor own their input and rendering. */
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ :where(.tab,.lab-tab,.file-tabs a,.switcher button,.tc-toggle button,.segment,.dc-tabs button,
+  .dc-kinds button,.shift-modes button,.gt-options button,.lead-options label,#dc-group-results label){
+  --control-duration:var(--motion-select)
+ }
+ :where(button,a[href],summary,.file-picker label,input[type=checkbox],input[type=radio]):active{
+  --control-duration:var(--motion-press);--icon-press:.9
+ }
+ :where(button,a[href],summary,[role=button],[role=option],[role=tab],input,select,textarea,
+  .measure,.file-picker label,.lead-options label,#dc-group-results label,.dash-task,.lab-choose>svg,
+  .task-title strong,.dc-name strong,.qr-type,.qr-use):not(:where(
+   :disabled,[aria-disabled=true],#office-frame *,.dc-grid *,.gt-bar,.flow-node,.step,.qr-grip)){
+  transition-property:background-color,border-color,color,box-shadow,filter;
+  transition-duration:var(--control-duration,var(--motion-control));transition-timing-function:var(--ease-out)
+ }
+ /* Inverted palettes must switch immediately to keep text legible. */
+ :where(.cf-strip button,#office-trash,#tabs button[aria-pressed]){
+  transition-property:filter,box-shadow
+ }
+ :where(button,a[href],.file-picker label):not(:where(:disabled,[aria-disabled=true],[aria-expanded],.tab,
+  #office-frame *,.dc-grid *,.flow-node,.step,.gt-bar,.qr-grip))>.lab-icon{
+  scale:var(--icon-press,none);transition:scale var(--control-duration,var(--motion-control)) var(--ease-out)
+ }
+ :where(input[type=checkbox],input[type=radio]):enabled:active:not(:where(#office-frame *,.dc-grid *,.swatch *)){
+  box-shadow:0 0 0 var(--space-4) var(--primary-bg)
+ }
+ /* The track is two thumb widths plus its padding. Push settings rebuild
+    after saving, so replay only the one switch confirmed by the server. */
+ button.lab-channel[aria-checked] [aria-hidden]{
+  justify-content:flex-start;transition:background-color var(--motion-select) var(--ease-out)
+ }
+ .lab-channel [aria-hidden]::before{
+  transition:translate var(--motion-select) var(--ease-out),background-color var(--motion-control) var(--ease-out)
+ }
+ .lab-channel[aria-checked=true] [aria-hidden]::before{translate:100% 0}
+ .lab-channel[data-toggled] [aria-hidden]::before{animation:lab-switch var(--motion-select) var(--ease-out)}
+ .lab-channel[data-toggled][aria-checked=true]{--switch-origin:0%}
+ @keyframes lab-switch{from{translate:var(--switch-origin,100%) 0}}
+ /* Keep the buttons, their labels and focus rings stationary. The temporary
+    indicator belongs to the group and never receives input or grid space. */
+ :is(.segments,.dc-tabs,.dc-kinds,.shift-modes,.tc-toggle,.gt-options [role=group],.file-tabs):has(>.lab-slider){
+  position:relative;isolation:isolate
+ }
+ .lab-slider{
+  position:absolute;z-index:-1;pointer-events:none;transform-origin:left center;
+  background:var(--surface);box-shadow:var(--shadow-sm)
+ }
+ :is(.segments,.dc-tabs,.dc-kinds,.shift-modes,.tc-toggle,.gt-options [role=group],.file-tabs)>:is([aria-pressed=true],[aria-current=page]){
+  transition-property:color,border-color
+ }
+ :is(.segments,.dc-tabs,.dc-kinds,.shift-modes,.tc-toggle,.gt-options [role=group],.file-tabs):has(>.lab-slider)>:is([aria-pressed=true],[aria-current=page]){
+  background-color:transparent!important;box-shadow:none!important
+ }
 }
 
 /* One safe inset in browser tabs and in the installed app, including rotation. */
@@ -366,8 +458,8 @@ button svg,.btn svg{flex-shrink:0}
  html[data-keyboard] #run-form:has(#qr-list),
  html[data-keyboard] :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open],
  html[data-keyboard] .show-inspector #inspector{
-  position:fixed;top:auto;bottom:var(--keyboard-bottom);margin-block:0;
-  max-height:calc(var(--keyboard-view) - var(--space-8) - env(safe-area-inset-top))
+  position:fixed;top:auto;bottom:max(0px,calc(100% - var(--visible-bottom)));margin-block:0;
+  max-height:calc(var(--visible-height) - var(--space-8) - env(safe-area-inset-top))
  }
  html[data-keyboard] #run-form:has(#qr-list) .form-actions{padding-block:var(--space-8)}
  html[data-keyboard] #run-form:has(#qr-list) form>.between:first-child,
@@ -378,4 +470,56 @@ button svg,.btn svg{flex-shrink:0}
  html[data-short-sheet] :is(#run-form:has(#qr-list),#run-form,#inspector){scroll-padding-block:var(--space-8)}
  html[data-short-sheet] #modal[open]{display:block;overflow:auto}
  html[data-short-sheet] #modal .modal-body{overflow:visible}
+}
+
+/* Standalone WebKit can retain an oversized fixed-position containing block.
+   Anchor from the visible bottom instead of relying on auto block margins.
+   The independent translate used for entry motion doesn't affect this anchor. */
+@media screen and (max-width:710px){
+ html[data-visual-viewport] #head .nav{
+  top:calc(var(--visible-bottom) - var(--nav-space));bottom:auto
+ }
+ html[data-visual-viewport] #run-form:has(#qr-list)[open],
+ html[data-visual-viewport] :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open]{
+  position:fixed;top:var(--visible-bottom);bottom:auto;margin-block:0;transform:translateY(-100%);
+  max-height:min(94dvh,calc(var(--visible-height) - var(--space-8) - env(safe-area-inset-top)))
+ }
+}
+@media screen{
+ html[data-visual-viewport] #lab-settings[open]{overflow:auto;overscroll-behavior:contain}
+}
+@media screen and (min-width:711px){
+ html[data-visual-viewport]:not([data-keyboard]) #run-form:has(#qr-list)[open],
+ html[data-visual-viewport]:not([data-keyboard]) :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open]{
+  position:fixed;top:calc(var(--visible-bottom) - var(--visible-height) / 2);
+  bottom:auto;margin-block:0;transform:translateY(-50%);
+  max-height:min(90dvh,calc(var(--visible-height) - var(--space-16) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))
+ }
+}
+
+/* Wait for a real request before showing a short activity mark. The login
+   and unlock buttons are only disabled during submission. The office shell
+   locks its own toolbar while the editor opens or a command is in flight. */
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ #access>button:disabled,#gate:not([hidden]) #enter:disabled{
+  position:relative;--activity-inset:var(--space-4);--activity-color:currentColor
+ }
+ #ws-loading>div>p:last-child,#board>p.top[role=status],#step-loading,
+ #plan-content[aria-busy=true] #plan-message,
+ #office-edit:not([hidden]):not(:has(>#office-frame[hidden]))>.o-toolbar:has(>#office-name:is(:disabled,[inert])){
+  position:relative
+ }
+ :is(#access>button:disabled,#gate:not([hidden]) #enter:disabled,
+     #ws-loading>div>p:last-child,#board>p.top[role=status],#step-loading,
+     #plan-content[aria-busy=true] #plan-message,
+     #office-edit:not([hidden]):not(:has(>#office-frame[hidden]))>.o-toolbar:has(>#office-name:is(:disabled,[inert])))::after{
+  content:"";pointer-events:none;position:absolute;left:50%;bottom:var(--activity-inset,calc(-1 * var(--space-4)));
+  width:var(--space-16);height:2px;border-radius:var(--radius-pill);background:var(--activity-color,var(--primary));
+  opacity:0;animation:lab-activity 1.2s var(--ease-fold) 240ms 2
+ }
+ @keyframes lab-activity{
+  0%,100%{translate:-125% 0;opacity:0}
+  25%,75%{translate:-50% 0;opacity:1}
+  50%{translate:25% 0;opacity:.55}
+ }
 }

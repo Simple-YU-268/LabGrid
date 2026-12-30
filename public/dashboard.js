@@ -18,7 +18,7 @@ const page=()=>['calendar','runs','execute','data'].includes(location.hash.slice
 const run=id=>runs.find(x=>x.id===id);
 const live=()=>runs.filter(x=>!x.deleted&&x.state==='active');
 const active=()=>live().filter(x=>(!project||x.project===project));
-const projects=()=>Array.from(new Set(runs.map(x=>x.project)));
+const projects=(list=runs)=>Array.from(new Set(list.map(x=>x.project)));
 const btn=(a,t,i='',cls='btn',attrs='')=>`<button type="button" class="${cls}" data-do="${a}" ${attrs}>${icon(i)}${t}</button>`;
 const link=(x,target='guide')=>`/${target==='studio'?'editor':'index'}.html?experiment=${x.id}#${target==='studio'?'schedule':target}`;
 const options=(items,selected)=>items.map(([v,t])=>`<option value="${safe(v)}" ${v===selected?'selected':''}>${safe(t)}</option>`).join('');
@@ -41,18 +41,23 @@ function navigation(){
   const tabs=[['today','今日','today'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
   $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="知格 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">知格</a>
     <nav class="nav dash-nav" aria-label="工作台">${tabs.map(([k,t,i])=>
-      `<a class="tab" href="/#${k}">${icon(i)}${t}</a>`).join('')}</nav>
+      `<a class="tab" href="/#${k}">${icon(i,true)}${t}</a>`).join('')}</nav>
     <div class="tools"><a class="open-wiki" href="/wiki.html" aria-label="使用指南" title="使用指南">${icon('help')}<span>使用指南</span></a>
     <button class="btn tc-launch" data-tc="manage" aria-label="全部计时器" aria-haspopup="dialog">${icon('clock')}<span>计时器</span></button>
     <button class="dash-profile" data-lab="home" aria-label="账号、订阅与设备" aria-haspopup="dialog">${icon('user')}<span>${safe(labAccount.username)}</span></button></div></div>`;
   highlight()
 }
 function highlight(){
+  let previous,current;
+  const hash='#'+page();
   for(const link of $('head').querySelectorAll('.dash-nav a')){
-    const selected=link.hash==='#'+page();
+    if(link.hasAttribute('aria-current'))previous=link;
+    const selected=link.hash===hash;
+    if(selected)current=link;
     link.classList.toggle('active',selected);
     if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')
   }
+  if(previous&&previous!==current)LabMotion.selectTab(current)
 }
 function allItems(list){
   return list.flatMap(x=>x.items.map(i=>({...i,run:x}))).sort((a,b)=>a.start-b.start);
@@ -244,7 +249,7 @@ function showForm(title,content,submit,button='保存',secondary=btn('close','�
   else dialog.querySelector('[data-do=close]')?.focus({preventScroll:true});
   dialog.scrollTop=0;
 }
-const quick=quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall:t=>date(t)+'T'+time(t)});
+const quick=quickRunUI({dialog,showForm,mutate,options,colors,projects:()=>projects(runs.filter(x=>!x.deleted)),now,wall:t=>date(t)+'T'+time(t)});
 function manage(x){
   const button=(a,t,i='')=>btn(a,t,i,a==='trash'?'btn danger':'btn',`data-id="${x.id}"`);
   const sample=x.hasSamples&&x.customOnly&&!x.samples?`/?run=${x.id}&samples=1#data`:link(x,'samples');
@@ -351,6 +356,7 @@ board.addEventListener('keydown',e=>{
   cursor=next;
   render();
   const picked=board.querySelector('.cal-cell.picked');
+  LabMotion.datePicked(picked);
   picked?.scrollIntoView({block:'nearest',inline:'nearest'})
 });
 document.addEventListener('click',e=>{
@@ -385,11 +391,14 @@ document.addEventListener('click',e=>{
   if(a==='select'&&mode==='week')mode='day';
   if(a==='day'&&stamp){calendarRun='';show='todo';location.hash='calendar';return}
   if(mode===priorMode&&cursor===priorDate)return;
+  const selected=board.querySelector('.segments [aria-pressed=true]');
   render();
+  if(mode!==priorMode)LabMotion.segment(selected,board.querySelector('.segments [aria-pressed=true]'));
   const sameMonth=mode==='month'&&date(cursor).slice(0,7)===date(priorDate).slice(0,7);
   const sameWeek=mode==='week'&&monday(cursor)===monday(priorDate);
   const changedRange=mode===priorMode&&!sameMonth&&!sameWeek;
   const direction=changedRange?cursor-priorDate:0;
+  if(mode===priorMode&&!changedRange)LabMotion.datePicked(board.querySelector('.cal-cell.picked'));
   if(mode!==priorMode||changedRange)LabMotion.calendar(board.querySelector('.cal-days'),direction);
   if(mode!==priorMode||!sameWeek)LabMotion.calendar(board.querySelector('.cal-agenda'),direction)
 });
