@@ -261,7 +261,7 @@
 /* Switch between the rows, samples and plot without another navigation bar. */
 #data-center .dc-tabs.has-samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,352px)}
 #data-center .dc-tabs.has-samples .btn{gap:var(--space-4);white-space:nowrap;padding-inline:var(--space-4)}
-#data-center .dc-tabs.has-samples svg,.sample-history svg,.run-foot svg{width:var(--icon-md);height:var(--icon-md);vertical-align:middle}
+#data-center .dc-tabs.has-samples svg,.sample-history svg,.sample-correct svg,.run-foot svg{width:var(--icon-md);height:var(--icon-md);vertical-align:middle}
 .sample-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,306px),1fr));gap:var(--space-8)}
 .sample-card{display:grid;align-items:center;gap:var(--space-12);grid-template-columns:36px minmax(0,1fr) minmax(0,auto) 16px;padding:var(--space-16);text-align:left;background:var(--soft);border:1px solid transparent;border-radius:var(--radius-lg);min-height:74px}
 .sample-card:hover{border-color:var(--primary)}
@@ -280,7 +280,9 @@
 #sample-origin h3{font-size:var(--text-body);line-height:var(--leading-body);margin:var(--space-4) 0 var(--space-8)}
 #sample-origin .between strong{font-size:var(--text-heading);line-height:var(--leading-heading);font-variant-numeric:tabular-nums}
 .sample-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:var(--space-8) var(--space-12);margin-block:var(--space-8);font-size:var(--text-label);line-height:var(--leading-label);font-variant-numeric:tabular-nums}
-.sample-history{min-height:var(--hit);display:flex;gap:var(--space-8);align-items:center;color:var(--primary)}
+#sample-origin .origin-actions{flex-wrap:wrap;gap:var(--space-8)}
+.origin-actions .sample-history{margin-left:auto}
+.sample-correct,.sample-history{min-height:var(--hit);display:flex;gap:var(--space-8);align-items:center;color:var(--primary)}
 #sample-origin .btn.only{min-width:var(--hit);min-height:var(--hit)}
 @media(max-width:480px){
  .sample-card{padding:var(--space-12) var(--space-8);gap:var(--space-8);grid-template-columns:minmax(0,1fr) minmax(0,42%) 16px}

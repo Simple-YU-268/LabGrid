@@ -49,6 +49,31 @@ function createChartWorkbench({button,options,request}){
   }
   checkpoint()
  }
+ // The latest measurement moves to the end of the projection. Its columns
+ // can move too, including columns referenced only by undo or redo.
+ function rebind(before,after){
+  const mapping=before.columns.map((column,i)=>after.columns.findIndex((c,j)=>
+   match(column,c)&&!!before.samples?.metrics.includes(i)===!!after.samples?.metrics.includes(j)));
+  function remap(saved){
+   if(!saved)return saved;
+   const [settings,unresolved]=JSON.parse(saved);
+   if(!settings)return saved;
+   for(const key of axes){
+    const i=settings[key];
+    if(i<0)continue;
+    const j=mapping[i];
+    if(j<0)unresolved[key]=label(before.columns[i]);
+    settings[key]=j<0?-2:j
+   }
+   return JSON.stringify([settings,unresolved])
+  }
+  if(config){
+   [config,missing]=JSON.parse(remap(snapshot()));
+   baseline=remap(baseline);
+   for(const stack of [past,future])stack.forEach((item,i)=>stack[i]=remap(item))
+  }
+  return mapping
+ }
  // Recommend a time series, a relationship between two measurements, or
  // a category comparison. Only use pairs present in the current view.
  const sampleAxes=(data,y)=>dataChart.sampleAxes?dataChart.sampleAxes(data,y):null;
@@ -369,5 +394,5 @@ function createChartWorkbench({button,options,request}){
   if(!config||Object.keys(missing).length)throw Error('请先检查图表设置。');
   return {config:structuredClone(config),name:name.trim()||suggested(data)}
  }
- return {current,reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend,plotChanged}
+ return {current,reset,detach,load,render,action,change,rename,choose,drop,editColumn,pending,pick,unpick,batch,step,recommend,plotChanged,rebind}
 }

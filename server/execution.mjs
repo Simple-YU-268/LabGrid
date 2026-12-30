@@ -104,6 +104,7 @@ export function record(db,e,actor,body,captured){
   let reason=body.reason??'';
   if(!text(reason,500))return fail('原因最多 500 字。');
   reason=reason.trim();
+  const correcting=action==='record'&&body.correction!==undefined;
   const sameSchema=JSON.stringify(old.fields)===JSON.stringify(fields);
   const closed=status!=='open';
   if(action==='mark'){
@@ -120,6 +121,25 @@ export function record(db,e,actor,body,captured){
     ({values,note,flagged}=copy);
     ({status,deferred}=row);
     reason='恢复 v'+body.target+' · '+reason;
+  }else if(correcting){
+    // The client submits one cell, not a reconstructed round. Start with the
+    // stored revision and run all normal validation and history checks below.
+    const patch=body.correction;
+    if(!patch||!text(patch.value,40)||!patch.value.trim()||!reason)
+      return fail('请填写新读数和更正原因。');
+    if(!sameSchema||status!=='done'||!prev||body.base!==prev.version)
+      return fail('原记录或表单已更新，请重新核对。',409);
+    const sample=typeof patch.rowId==='string'&&patch.rowId.length>0;
+    if(sample===!!patch.fieldId)return fail('请选择一条读数。');
+    const field=fields.find(f=>sample?f.type==='samples':f.type==='number'&&f.id===patch.fieldId);
+    if(!field||field.unit!==patch.unit||!Object.hasOwn(values,field.id))
+      return fail('读数或单位已变化，请重新核对。',409);
+    const row=sample&&values[field.id].find(r=>r.id===patch.rowId);
+    const previous=sample?row?.value:values[field.id];
+    if(previous===undefined||previous!==patch.previous)return fail('找不到对应的原读数，请重新核对。',409);
+    if(previous===patch.value)return fail('读数未更改。');
+    if(sample)row.value=patch.value;
+    else values[field.id]=patch.value;
   }else if(action==='record'){
     if(!['open','done','skip'].includes(body.status))return fail('操作无效。');
     if((closed||body.status==='skip')&&!reason)return fail('请说明更正或跳过的原因。');
@@ -141,7 +161,7 @@ export function record(db,e,actor,body,captured){
     if(!inputOK(f,value,status==='done'))return fail('请检查「'+f.label+'」的必填项、范围或格式。');
   }
   let times;
-  try{times=timeSnapshot(body,status,prior,item,deferred,prev?.status)}catch(err){return fail(err.message)}
+  try{times=timeSnapshot(correcting?{action}:body,status,prior,item,deferred,prev?.status)}catch(err){return fail(err.message)}
   // Remember legacy completions before their first change. A previous mark
   // has no known editor or field values, so never attribute it to this user.
   let v=prev?.version||0;
@@ -154,6 +174,8 @@ export function record(db,e,actor,body,captured){
   }
   append(db,e,actor,key,v+1,action,reason,item.title,status,deferred,
     {fields,values,note,flagged,captured,...times,draftVersion:body.draftVersion});
+  // A correction creates a new revision, not a second completion.
+  if(correcting&&mark)return null;
   if(status==='done')db.prepare('INSERT OR REPLACE INTO lab_task_marks VALUES(?,?,?)').run(e.id,key,Date.now());
   else db.prepare('DELETE FROM lab_task_marks WHERE experiment=? AND task=?').run(e.id,key);
   return null;

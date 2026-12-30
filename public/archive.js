@@ -159,6 +159,13 @@ function report(data){
  run=data.run;files=data.files;groups=sections(data);
  diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
  const images=files.filter(preview),fixed=groups.findIndex(s=>s.name==='固定结果');
+ const repeatAt=groups.some(s=>s.name==='用时复盘')?'用时复盘':'实验概况';
+ const heading=name=>{
+  const title=`<h2>${safe(name)}</h2>`;
+  if(name!==repeatAt||!(run.stepCount||run.record))return title;
+  return `<div class="between report-reuse">${title}
+    <a class="action" href="/#again=${encodeURIComponent(run.id)}">${icon('redo')}再做一次</a></div>`
+ };
  document.title=run.name+' · 实验报告';
  root.innerHTML=`<div class="export-box">
   <a class="btn primary" href="/office.html?kind=doc&amp;run=${encodeURIComponent(current)}">${icon('edit')}生成可编辑副本</a>
@@ -174,7 +181,13 @@ function report(data){
   <small>北京时间 · ${stamp(data.generated)}　｜　${data.records.length} 条执行记录 · ${files.length} 个附件</small>
   ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}
   ${snapshots(data.results)}
-  ${LabExport.preview(fixed<0?groups:groups.slice(0,fixed))}<div id="print-photos"></div></article>`
+  ${LabExport.preview(fixed<0?groups:groups.slice(0,fixed),heading)}<div id="print-photos"></div></article>`;
+ if(new URLSearchParams(location.search).get('focus')==='again'){
+  history.replaceState(null,'','?experiment='+encodeURIComponent(run.id)+'#report');
+  const link=root.querySelector('.report-reuse a');
+  link?.focus({preventScroll:true});
+  link?.scrollIntoView({block:'center'})
+ }
 }
 async function photos(){
  const area=$('print-photos');

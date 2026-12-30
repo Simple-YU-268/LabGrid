@@ -512,6 +512,52 @@ export async function exercise(w,layout=false){
  click('[data-chart-source]');
  check(all('#sample-origin article').length===3&&$('.sample-history').dataset.key==='a','recover all contributing rows');
  click('#sample-origin [data-dismiss]');await wait(()=>!$('#sample-origin'));fit();
+ // The numbers 10 and 12 are repeated readings of one sample. Correct only
+ // its second reading, keeping the other sample, chart settings and filter.
+ {
+  const prior=w.fetch,base=(await (await prior('/api/experiments')).json()).runs[0];
+  const original=base.items[0],table=await (await prior('/api/datasets?source=',{})).json();
+  base.items[0]={...original,done:true,status:'done',revision:1};
+  const requests=[];
+  let offline=false;
+  w.fetch=async(path,opts)=>{
+   if(path==='/api/experiments'&&opts?.method==='POST'){
+    const body=JSON.parse(opts.body);requests.push(body);
+    base.items[0].revision=2;
+    for(const r of table.rows)r[6]='v2';
+    table.rows[1][13]=body.correction.value;
+    table.rows.reverse();table.sources.reverse();
+    return {ok:true,json:async()=>({ok:true,id:body.id})}
+   }
+   if(path.startsWith('/api/datasets?source=')){
+    if(offline)throw TypeError('Failed to fetch');
+    return {ok:true,json:async()=>table}
+   }
+   return prior(path,opts)
+  };
+  try{
+   if(!$('.dc-filter-panel').open)click('.dc-filter-panel summary');
+   input('#dc-query','甲');
+   click('[data-chart-source]');
+   click('#sample-origin [data-row-id="r1"]');
+   check($('#reading-value').value==='12'&&$('#run-form [name=reason]').required,'correct only selected repeat');
+   click('#run-form [data-do=close]');
+   check(!requests.length&&w.location.hash==='#data','cancel leaves projection unchanged');
+   click('[data-chart-source]');click('#sample-origin [data-row-id="r1"]');
+   input('#reading-value','16');input('#run-form [name=reason]','再次核对');
+   offline=true;click('#run-form [type=submit]');
+   await wait(()=>$('[data-dc=retryReading]'));
+   const saved=requests[0];
+   check(requests.length===1&&saved.key==='a'&&saved.id==='demo'&&saved.base===1&&saved.correction.rowId==='r1'&&saved.correction.previous==='12'&&saved.reason==='再次核对','write only one version-bound reading');
+   offline=false;click('[data-dc=retryReading]');
+   await wait(()=>$('[data-point-info]')&&!$('#data-center').hasAttribute('aria-busy'));
+   check(requests.length===1&&$('#dc-query').value==='甲'&&$('[data-plot=error]').value==='sem','retry refresh without rewriting or resetting chart');
+   check($('[data-point-info]').textContent.includes('均值 13')&&w.location.hash==='#data','recompute the sample mean after correction');
+   click('[data-chart-source]');
+   check($('#sample-origin [data-row-id="r1"]').dataset.value==='16','new projection maps rows by stable ID');
+   click('#sample-origin [data-dismiss]');fit()
+  }finally{w.fetch=prior;base.items[0]=original}
+ }
  w.location.hash='runs';
  await wait(()=>$('#query'));
  const search=$('#query');

@@ -221,6 +221,11 @@ const dataChart=(()=>{
    mark=step?svg.querySelector('[data-point="'+(current+Number(step))+'"]'):e.target.closest('[data-point]')||nearby(svg,e)
   }
   if(!mark)return;
+  selectPoint(svg,mark,total);
+  if(step||e.type==='keydown')reveal(mark);
+  if(!step||button.disabled)svg.focus({preventScroll:true})
+ }
+ function selectPoint(svg,mark,total){
   const i=mark.dataset.point;
   const text=i+' / '+total+' · '+mark.querySelector('title').textContent;
   svg.querySelector('.dc-current')?.classList.remove('dc-current');
@@ -233,8 +238,23 @@ const dataChart=(()=>{
    const next=Number(i)+Number(control.dataset.pointStep);
    control.disabled=next<1||next>total
   }
-  if(step||e.type==='keydown')reveal(mark);
-  if(!step||button.disabled)svg.focus({preventScroll:true})
+ }
+ // Find the bucket containing this reading in the *new* projection. The
+ // previous SVG index can point to another group after a correction.
+ function restoreSource(root,index,expanded){
+  const svg=root.querySelector('svg.dc-chart');
+  if(!svg||index<0)return false;
+  const mark=Array.from(svg.querySelectorAll('[data-sources]'))
+   .find(el=>el.dataset.sources.split(',').includes(String(index)));
+  if(!mark)return false;
+  selectPoint(svg,mark,Number(svg.getAttribute('aria-valuemax')));
+  const plot=svg.closest('.dc-plot');
+  if(expanded)expand(plot.querySelector('[data-chart-expand]'));
+  else{
+   reveal(mark);
+   plot.querySelector('[data-chart-source]').focus({preventScroll:true})
+  }
+  return true
  }
 
  function plot({summary,skipped,series,points,ticks,mean,bar,measure,grouped,type,overall,bySample,trace,y},kind,xlabel,ylabel){
@@ -354,6 +374,6 @@ const dataChart=(()=>{
   if(data.measure)note+='n 小于 2 时不绘制误差棒。';
   return plot(data,kind,xlabel,ylabel)+`<div class="stack dc-chart-stats"><p class="sub">${note}</p>${cards}${compare(data,xlabel,groupLabel)}</div>`
  }
- return {render,analyze,inspect,swatch,sampleAxes}
+ return {render,analyze,inspect,swatch,sampleAxes,restoreSource}
 })();
 globalThis.LabChart=dataChart;

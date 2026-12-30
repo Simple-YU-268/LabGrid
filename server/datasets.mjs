@@ -11,7 +11,7 @@ const stamp=t=>new Date(t+28800000).toISOString().slice(0,16);
 
 // Pivot the latest snapshot of each iteration. Retain zero, false, and the exact
 // task key and revision. Never mix fields with different units or types.
-export function executionTable(db,account,run){
+export function executionTable(db,account,run,fieldMap){
  const experiment=run&&db.prepare('SELECT name FROM lab_experiments WHERE account=? AND id=? AND deleted IS NULL').get(account,run);
  const columns=['实验','步骤','记录时间','状态','异常','备注','版本','实验 ID','任务键'].map((name,i)=>
   ({name,type:i===2?'time':i===0||i===3||i===4?'category':'text',unit:''}));
@@ -28,7 +28,7 @@ export function executionTable(db,account,run){
   names.add(LabData.label(c));
   return columns.push(c)-1
  }
- function project(fields,row,values){
+ function project(fields,row,values,bindings){
   const seen=new Map();
   for(const f of fields||[]){
    if(f.type==='samples'){
@@ -45,6 +45,7 @@ export function executionTable(db,account,run){
     indices.set(key,addColumn(f.label,type,f.unit))
    }
    if(!row)continue;
+   if(bindings&&f.type==='number')bindings[indices.get(key)]=f.id;
    const v=Object.hasOwn(values,f.id)?values[f.id]:undefined;
    row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
   }
@@ -68,13 +69,14 @@ export function executionTable(db,account,run){
   const row=[r.name,r.title,recorded,({open:'草稿',done:'已完成',skip:'已跳过'})[r.status],
     r.flagged?'是':'否',s.note,'v'+r.version,r.experiment,r.task];
   links.add(r.experiment);
-  project(s.fields,row,s.values);
+  const bindings=fieldMap&&{};
+  project(s.fields,row,s.values,bindings);
   const field=s.fields?.find(f=>f.type==='samples');
   const list=field&&Object.hasOwn(s.values,field.id)?s.values[field.id]:[];
   // Keep any task-level values on their own row, never repeated across
   // samples, and never attributed to an arbitrary sample's group.
   if(!list.length||row.slice(9).some(value=>value!=='')){
-   rows.push(row);sources.push(source);
+   rows.push(row);sources.push(source);fieldMap?.push(bindings);
    size+=Buffer.byteLength(JSON.stringify(row))
   }
   if(list.length){
@@ -83,7 +85,7 @@ export function executionTable(db,account,run){
    for(const reading of list){
     const target=base.slice(),origin={...source,rowId:reading.id,observed:reading.observed};
     rows.push(target);
-    sources.push(origin);
+    sources.push(origin);fieldMap?.push(null);
     readings.push({target,key,reading,origin})
    }
   }
@@ -134,8 +136,11 @@ export function latestDataset(db,account,id){
 
 function read(db,account,q){
  if(q.has('source')){
-  const table=executionTable(db,account,q.get('source'));
-  return table.error?fail(table.error,413):reply({...table,resultToken:resultToken(table)})
+  // Only the live client needs scalar field IDs. Keep provenance metadata
+  // out of saved result payloads, workbook exports and their version tokens.
+  const fieldMap=[];
+  const table=executionTable(db,account,q.get('source'),fieldMap);
+  return table.error?fail(table.error,413):reply({...table,fieldMap,resultToken:resultToken(table)})
  }
  if(q.has('metrics')){
   // Reuse numeric definitions without copying measurements.

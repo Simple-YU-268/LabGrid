@@ -177,8 +177,8 @@ const LabExport=(()=>{
   const line=row=>'| '+row.map(s=>esc(s).replace(/[\\|_*~\[\]`]/g,'\\$&').replace(/\r\n?|\n/g,'<br>')).join(' | ')+' |';
   return '# 实验报告\n\n'+groups.map(s=>'## '+s.name+'\n\n'+[line(s.head),line(s.head.map(()=> '---')),...s.rows.map(line)].join('\n')).join('\n\n')+'\n';
  }
- function preview(groups){
-  return groups.map(s=>`<section><h2>${s.name}</h2>${s.rows.length?`<div class="scroll"><table><thead><tr>${s.head.map(v=>'<th>'+esc(v)+'</th>').join('')}</tr></thead>
+ function preview(groups,heading=name=>'<h2>'+esc(name)+'</h2>'){
+  return groups.map(s=>`<section>${heading(s.name)}${s.rows.length?`<div class="scroll"><table><thead><tr>${s.head.map(v=>'<th>'+esc(v)+'</th>').join('')}</tr></thead>
    <tbody>${s.rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v??'')+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<p class="sub">暂无记录</p>'}</section>`).join('');
  }
  // Topological layers keep forks and joins aligned even if a step was moved.

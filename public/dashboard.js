@@ -285,14 +285,14 @@ async function mutate(body,message,destination='',onReject){
     if(r.status===413)throw Error('单次提交超过 256 KiB，请减少表格内容。');
     const result=await r.json();
     if(!r.ok){
-      if(onReject?.(result))return;
+      if(onReject?.(result,r.status))return;
       if(r.status===409){
         await refresh(true);
         if(destination&&body.source)throw Error('来源已更新，请关闭此窗口，重新选择实验或模板后再开始。')
       }
       throw Error(result.error||'未能保存实验');
     }
-    dialog.close();
+    dialog.close(destination?'created':'');
     if(destination){
       const id=encodeURIComponent(result.id);
       if(destination==='editor')location.assign('/editor.html?experiment='+id);
@@ -306,8 +306,17 @@ async function mutate(body,message,destination='',onReject){
     const readings=body.action==='record'&&body.status==='done'&&Object.values(body.values||{}).some(v=>Array.isArray(v)&&v[0]?.sample);
     toast(message,readings&&body.id);
     etag='';await refresh(true);window.dispatchEvent(new Event('experiment-updated'));
-  }catch(e){if(dialog.open)$('run-error').textContent=e.message;else toast(e.message)}
-  finally{busy=false;if(submit)submit.disabled=false}
+    if(body.correction){
+      const {rowId,fieldId}=body.correction;
+      await dataCenter.refreshReading({id:body.id,key:body.key,rowId,fieldId})
+    }
+  }catch(e){
+    const error=body.correction&&e.name==='TypeError'?'未能确认保存结果。请检查网络，刷新来源后再核对读数。':e.message;
+    if(dialog.open){
+      $('run-error').textContent=error;
+      if(body.correction&&$('refresh-reading'))$('refresh-reading').hidden=false
+    }else toast(error)
+  }finally{busy=false;if(submit)submit.disabled=false}
 }
 function adjacentMonth(t,direction){
   // Keep the selected day where possible, including leap years and year boundaries.
@@ -347,6 +356,7 @@ document.addEventListener('click',e=>{
   if(a==='resetFilters'){project=query=calendarRun='';filter='all';render();$('query').focus();return}
   if(a==='new')return quick.create(runs,project);
   if(a==='note')return note(id);
+  if(a==='correctReading')return execution.correctReading(x,b.dataset,dataCenter.refreshReading);
   if(['awake','fill','taskHistory','records','revertRecord','shift','undoShift'].includes(a))return execution.action(a,x,key,b);
   if(a==='manage')return manage(x);
   if(a==='edit')return quick.edit(x);
@@ -417,7 +427,7 @@ async function loadBoard(){
     offset=data.now-Date.now();runs=data.runs;loaded=true;etag=r.headers.get('etag');
     if(project&&!projects().includes(project))project='';
     if(!active().some(x=>x.id===calendarRun))calendarRun='';
-    render();return true
+    render();openReportCopy();return true
   }catch{
     $('sync-error').hidden=false;
     $('sync-error').innerHTML='工作台暂时无法同步，请检查网络。<a class="btn" href="/offline.html">打开离线记录</a> '+btn('retry','重试','','action');
@@ -499,5 +509,30 @@ addEventListener('timers-changed',()=>{if($('dash-clocks'))$('dash-clocks').inne
 document.addEventListener('visibilitychange',()=>refresh());
 setInterval(()=>refresh(),15000);
 if(['guide','log','samples'].includes(location.hash.slice(1)))location.replace('/index.html'+location.search+location.hash);
+// Consume the report request once. Only resolve against this account's live
+// workspace, never a report snapshot, display name or a client-supplied URL.
+let reportSource;
+if(location.hash.startsWith('#again=')){
+  reportSource=new URLSearchParams(location.hash.slice(1)).get('again');
+  history.replaceState(null,'','#runs')
+}
+function openReportCopy(){
+  if(reportSource===undefined)return;
+  const source=run(reportSource);
+  reportSource=undefined;
+  if(page()!=='runs'||document.querySelector('dialog[open]'))return;
+  if(!source||source.deleted||!(source.stepCount||source.record))
+    return showForm('无法复用实验','<p>原实验已移除、无法访问或没有可复用的内容。</p>');
+  quick.create(runs,project,source);
+  const form=dialog.querySelector('form');
+  dialog.returnValue='';
+  const preventWhileSaving=e=>{if(busy)e.preventDefault()};
+  dialog.addEventListener('cancel',preventWhileSaving);
+  dialog.addEventListener('close',()=>{
+    dialog.removeEventListener('cancel',preventWhileSaving);
+    if(dialog.returnValue!=='created'&&form.isConnected&&!dialog.open)
+      location.replace('/archive.html?experiment='+encodeURIComponent(source.id)+'&focus=again#report')
+  },{once:true})
+}
 stepFragment();navigation();refresh(true);
 })();

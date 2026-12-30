@@ -40,6 +40,9 @@ body:has(#archive) #head .brand img{border-radius:var(--radius-sm)}
 #paper{padding:var(--gutter);margin:var(--space-24) auto}
 #paper h1{margin:var(--space-8) 0 var(--space-12)}
 #paper h2{margin:var(--space-24) 0 var(--space-12);font-size:var(--text-heading);line-height:var(--leading-heading);color:var(--primary);border-left:4px solid var(--primary);padding-left:var(--space-8)}
+#paper .report-reuse{margin:var(--space-12) 0 var(--space-4);gap:var(--space-8);flex-wrap:wrap}
+#paper .report-reuse h2{margin:0}
+#paper .report-reuse a{color:var(--primary)}
 #paper :is(th,td){white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;min-width:94px;max-width:450px;vertical-align:top}
 #paper figure{margin:var(--space-16) 0;break-inside:avoid}
 #paper figure img{max-width:100%;max-height:54vh}
@@ -78,6 +81,8 @@ body:has(#archive) #head .brand img{border-radius:var(--radius-sm)}
  #paper :is(td,th){padding:4pt;font-size:8.5pt;max-width:none;min-width:0}
  #paper tr{break-inside:avoid}
  #paper h2{break-after:avoid}
+ #paper .report-reuse{display:block;break-after:avoid;margin:var(--space-24) 0 var(--space-12)}
+ #paper .report-reuse a{display:none}
  #paper thead{display:table-header-group}
 }
 

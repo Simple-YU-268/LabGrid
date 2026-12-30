@@ -10,7 +10,7 @@ test('anonymous wiki renders all bundled topics and screenshots with no private 
  assert.match(page.headers.get('content-type'),/^text\/html/);
  const html=await page.text(),member=await f.login();
  assert.equal(await (await f.raw(member,'/wiki.html')).text(),html);
- assert.doesNotMatch(html,/data-(username|scope|primary)=|<script[^>]*>[^<]|\]\([^)]*\.md\)|<!--[ ]*articles/);
+ assert.doesNotMatch(html,/data-(username|scope|primary)=|<script[^>]*>[^<]|\]\([^)]*\.md(?:#[^)]*)?\)|<!--[ ]*articles/);
  const dir=new URL('../docs/wiki/',import.meta.url);
  const topics=readdirSync(dir).filter(f=>f.endsWith('.md'));
  assert.equal(topics.length,6);

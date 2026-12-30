@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {fixture} from './lab-fixture.mjs';
+import {executionTable,resultToken} from '../server/datasets.mjs';
 import {Schedule} from '../server/schedule.mjs';
 
 const plan='2027-01-01T09:00';
@@ -153,4 +154,82 @@ test('sample columns cannot shadow a same-name scalar chart, and missing reading
  assert.equal(samples.metrics.length,2);
  assert.equal(rows[2][sources[2].metric],'0');
  assert.equal(rows[2][9],'')
+});
+
+
+test('a chart correction changes exactly one repeat and preserves every other field, time and frozen result',async t=>{
+ const scalar={id:'width',type:'number',label:'宽度',unit:'mm',required:true,min:0,max:25,precision:2};
+ const {f,id,keys,draftVersion,api,table,write,form}=await setup(t,[scalar,field]);
+ const original=readings.slice(0,3).map((r,i)=>({...r,sample:'001',repeat:String(i+1)}));
+ const values={width:'11.00',paper:original};
+ const saved={values,flagged:true,note:'保留备注',actualStart:plan,actualEnd:'2027-01-01T09:16'};
+ await write(null,saved);
+ await write(null,{...saved,key:keys[1]});
+ const completion=()=>f.lab.db.prepare('SELECT completed FROM lab_task_marks WHERE experiment=? AND task=?').get(id,keys[0]).completed;
+ const completed=completion();
+ const before=await table();
+ const y=before.samples.metrics[0];
+ assert.deepEqual(before.fieldMap[0],{9:'width'});
+ assert.equal(before.fieldMap[1],null);
+ assert.equal(before.resultToken,resultToken(executionTable(f.lab.db,'owner',id)));
+ const filter={query:'',matchColumn:3,matchValue:'已完成',sort:-1,asc:true};
+ const config={kind:'bar',x:-1,y,aggregate:'sample',group:before.samples.group,error:'none'};
+ const result=await api('results',{action:'create',source:'run:'+id,name:'原始结果',filter,config,include:true,token:before.resultToken});
+ const frozen=()=>api('results?id='+result.id);
+ const snapshot=await frozen();
+ const correction={rowId:original[1].id,unit:'mm',previous:'1.00',value:'0'};
+ const request={id,key:keys[0],action:'record',base:1,draftVersion,reason:'复核原始数据',correction};
+ // Never take unrelated state from a correction payload.
+ Object.assign(request,{status:'skip',note:'',flagged:false,values:{},actualStart:'',actualEnd:''});
+ await api('experiments',request);
+ const history=(await form()).history;
+ assert.equal(history.length,2);
+ const expected=structuredClone(values);expected.paper[1].value='0';
+ assert.deepEqual(history[0].values,expected);
+ assert.deepEqual(history[1].values,values);
+ assert.deepEqual((await form(keys[1])).history[0].values,values);
+ assert.equal(history[0].reason,request.reason);
+ for(const k of ['note','flagged','planned','effective','actualStart','actualEnd','status'])
+  assert.equal(history[0][k],history[1][k],k);
+ const after=await table();
+ assert.notEqual(after.resultToken,before.resultToken);
+ assert.equal(after.rows.find((row,i)=>row[8]===keys[0]&&after.sources[i].rowId===correction.rowId)[y],'0');
+ assert.deepEqual(await frozen(),snapshot);
+ await api('experiments',request,409);
+ const scalarRequest={...request,base:2,correction:{fieldId:'width',previous:'11.00',value:'9.70',unit:'mm'}};
+ for(const value of ['26','9.701','1e0'])
+  await api('experiments',{...scalarRequest,correction:{...scalarRequest.correction,value}},400);
+ await api('experiments',scalarRequest);
+ const latest=(await form()).history[0];
+ assert.deepEqual(latest.values,{...expected,width:'9.70'});
+ assert.equal(latest.version,3);
+ assert.equal(completion(),completed);
+ assert.deepEqual(await frozen(),snapshot)
+});
+
+test('a correction rejects stale revisions, mismatched cells, changed schemas, read-only and foreign runs',async t=>{
+ const {id,keys,draftVersion,api,table,write,form,run,f,user}=await setup(t);
+ await write(readings);
+ const correction={rowId:readings[0].id,unit:'mm',previous:'0',value:'7'};
+ const request={id,key:keys[0],action:'record',base:1,draftVersion,reason:'复核',correction};
+ const before=await table();
+ for(const invalid of [null,{...correction,value:''},{...correction,value:'NaN'},{...correction,value:'0'},
+   {...correction,fieldId:'paper'}])await api('experiments',{...request,correction:invalid},400);
+ for(const invalid of [{previous:'1'},{unit:'cm'},{rowId:'missing'}])
+  await api('experiments',{...request,correction:{...correction,...invalid}},409);
+ await api('experiments',{...request,base:0},409);
+ await api('experiments',{...request,reason:'   '},400);
+ const {generated}=await api('accounts',{action:'create',username:'reviewer'});
+ const guest=await f.login('reviewer',generated);
+ await f.api(guest,'experiments',request,404);
+ const workspace=(body)=>f.api({...user,run:id},'workspace',body);
+ const {docs:{draft}}=await workspace();
+ draft.nodes[0].recordFields[0].unit='cm';
+ await workspace({key:'draft',value:draft,version:draftVersion,mutation:randomUUID()});
+ await api('experiments',request,409);
+ await api('experiments',{...request,draftVersion:draftVersion+1},409);
+ await api('experiments',{action:'paused',id,version:(await run()).version});
+ await api('experiments',{...request,draftVersion:draftVersion+1},409);
+ assert.equal((await form()).history.length,1);
+ assert.deepEqual((await table()).rows.map(r=>r.slice(0,before.columns.length)),before.rows)
 });

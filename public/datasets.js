@@ -11,6 +11,7 @@ const dataCenter=(()=>{
  const pageSize=30;
  let root,runs=[],list=[],data,history=[],dirty=false,busy=false,trash=false,filter='',search='',view='list',rowIndex=0;
  let metrics=[],page,query,sort,asc,preview,matchColumn,matchValue,revision,savedMessage='';
+ let retryReading=null;
  const readonly=()=>!!(data.source||data.deleted||revision);
  // A live run table is immutable here. Its chart definitions are independent.
  const chartReadonly=()=>readonly()&&!data.runId;
@@ -22,8 +23,8 @@ const dataCenter=(()=>{
   const el=$('chart-alert')||$('error');
   el.textContent=t;el.scrollIntoView?.({block:'nearest'})
  };
- async function api(query='',body,resource='datasets'){
-  const r=await labFetch('/api/'+resource+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':resource},body:JSON.stringify(body)}:{cache:'no-store'});
+ async function api(query='',body,resource='datasets',signal){
+  const r=await labFetch('/api/'+resource+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':resource},body:JSON.stringify(body)}:{cache:'no-store',signal});
   const result=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(result.error||'读取失败，请检查网络后重试。');
   return result
@@ -42,6 +43,7 @@ const dataCenter=(()=>{
   page=0;query='';sort=-1;asc=true;matchColumn=-1;matchValue='';
  }
  function open(value,changed=false,target='table',version=null,copy=false){
+  retryReading=null;
   data=value;dirty=changed;revision=version;view=target;reset();savedMessage='';
   if(copy)workbench.detach();else workbench.reset();
   if(data.source){matchColumn=3;matchValue='已完成'}
@@ -61,6 +63,86 @@ const dataCenter=(()=>{
   open(table,false,showLedger?'samples':plot?'plot':'table');
   if(plot){await loadCharts();render()}
  }
+ // Stable identities, never a point number, sample label or displayed value.
+ function readingIndex(table,{id,key,rowId,fieldId}){
+  return table.rows.findIndex((row,i)=>{
+   if(row[7]!==id||row[8]!==key)return false;
+   const origin=table.sources[i];
+   if(rowId)return origin.rowId===rowId;
+   return !origin.rowId&&(!fieldId||Object.values(table.fieldMap?.[i]||{}).includes(fieldId))
+  })
+ }
+ // Cards group repeated readings by experiment, group and sample. The visible
+ // representative of the corrected sample may be a different repeat.
+ function sampleKey(i){
+  const row=data.rows[i],s=data.samples;
+  return JSON.stringify([row[7],row[s.group],row[s.sample]])
+ }
+ function locateReading(index){
+  if(view==='row'){
+   if(index>=0)rowIndex=index;
+   else view='table'
+  }
+  if(view==='samples'&&!data.samples)view='table';
+  if(index<0||view==='plot')return;
+  const rows=subset();
+  let offset=rows.indexOf(index);
+  if(offset<0)return;
+  if(view==='samples'){
+   const samples=new Set(rows.filter(i=>data.sources[i].rowId).map(sampleKey));
+   offset=[...samples].indexOf(sampleKey(index))
+  }
+  if(offset>=0)page=Math.floor(offset/pageSize)
+ }
+ async function refreshReading(target){
+  if(!root?.isConnected||!data?.source||data.runId&&data.runId!==target.id)return;
+  const mounted=root,previous=data,viewer=root.querySelector('dialog.dc-viewer[open]');
+  const state=retryReading||{target,expanded:!!viewer,filters:root.querySelector('.dc-filter-panel')?.open};
+  let index=-1,refreshed=false;
+  await perform(async()=>{
+   if(viewer)viewer.inert=true;
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),16000);
+   try{
+    const next=await api('?source='+encodeURIComponent(previous.runId||''),null,'datasets',controller.signal);
+    if(mounted!==root||!root.isConnected||previous!==data)return;
+    if(!next.source||next.runId!==previous.runId)throw Error('实验已不可用，请返回数据中心。');
+    index=readingIndex(next,target);
+    // Replace the whole projection (including its result token) without
+    // calling open(), which would drop filters and uncommitted chart settings.
+    const mapping=workbench.rebind(previous,next);
+    if(matchColumn>=0)matchColumn=mapping[matchColumn]<0?-2:mapping[matchColumn];
+    if(sort>=0)sort=mapping[sort];
+    data=next;retryReading=null;
+    locateReading(index);
+    render();
+    const filters=root.querySelector('.dc-filter-panel');
+    if(filters)filters.open=matchColumn===-2||state.filters;
+    refreshed=true
+   }catch(error){
+    if(mounted!==root||!root.isConnected||previous!==data)return;
+    retryReading=state;
+    render();
+    $('error').textContent=(target.saved===false?'数据尚未刷新。':'更正已保存，数据尚未刷新。')+
+     (controller.signal.aborted?'读取超时。':error.name==='TypeError'?'请检查网络后重新读取。':error.message)
+   }finally{clearTimeout(timeout)}
+  });
+  if(mounted!==root||!root.isConnected)return;
+  if(!refreshed){
+   root.querySelector('[data-dc=retryReading]')?.focus();
+   return
+  }
+  if(view==='plot'){
+   const axis=root.querySelector('[data-chart-source]')?.dataset.metric;
+   if(target.fieldId&&data.fieldMap?.[index]?.[axis]!==target.fieldId)index=-1;
+   if(dataChart.restoreSource(root,index,state.expanded))return;
+   $('update').textContent='已更新。当前图表未包含这条读数。';
+   $('chart-title')?.focus();return
+  }
+  const card=view==='samples'&&index>=0&&Array.from(root.querySelectorAll('[data-sample-index]'))
+   .find(b=>sampleKey(Number(b.dataset.sampleIndex))===sampleKey(index));
+  const row=root.querySelector('[data-dc=row][data-index="'+index+'"]');
+  (card||row||root.querySelector('.dc-navigation [aria-pressed=true]'))?.focus()
+ }
  async function library(){
   const result=await api();
   if(route){
@@ -68,7 +150,7 @@ const dataCenter=(()=>{
    window.history.replaceState(window.history.state,'',url);
    route='';filter=''
   }
-  list=result.list;dirty=false;workbench.reset();data=null;view='list';preview=null;
+  list=result.list;dirty=false;workbench.reset();data=null;view='list';preview=null;retryReading=null;
   render()
  }
  function catalog(){
@@ -96,8 +178,8 @@ const dataCenter=(()=>{
     <div id="dc-list">${catalog()}</div></section>`
  }
  const filtersNow=()=>({query,matchColumn,matchValue,sort,asc});
- const subset=()=>LabResults.subset(data,filtersNow());
- const filtered=()=>!!query||matchColumn>=0||sort>=0;
+ const subset=()=>matchColumn===-2?[]:LabResults.subset(data,filtersNow());
+ const filtered=()=>!!query||matchColumn!==-1||sort>=0;
  const doneOnly=()=>data.runId&&matchColumn===3&&matchValue==='已完成'&&!query&&sort<0;
  const filterTitle=()=>doneOnly()?'仅已完成 · 筛选与导出':filtered()?'筛选与导出 · 已应用':'筛选与导出';
  function filters(){
@@ -105,7 +187,7 @@ const dataCenter=(()=>{
   const values=matchColumn<0?[]:[...new Set(data.rows.map(r=>r[matchColumn]))];
   if(matchColumn>=0&&!values.includes(matchValue))values.unshift(matchValue);
   const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找" aria-label="查找表格内容" value="${safe(query)}">
-    <select id="dc-match" aria-label="筛选列">${options([[-1,'全部行'],...data.columns.map((c,i)=>[i,label(c)])],matchColumn)}</select>
+    <select id="dc-match" aria-label="筛选列">${matchColumn===-2?'<option selected disabled value="-2">筛选列已变更，请重选</option>':''}${options([[-1,'全部行'],...data.columns.map((c,i)=>[i,label(c)])],matchColumn)}</select>
     ${matchColumn<0?'':`<select id="dc-value" aria-label="筛选值">${options(values.map((v,i)=>[i,v||'空值']),values.indexOf(matchValue))}</select>`}
     ${tool('clear','重置筛选和排序','reset')}${button('export','<span>导出 CSV</span>','','down','aria-label="导出 CSV" title="导出 CSV"')}</div>`;
   if(view!=='plot'&&view!=='samples')return tools;
@@ -168,6 +250,7 @@ const dataCenter=(()=>{
    ${!data.id?'<div class="row end">'+button('table','进入表格','tint')+'</div>':''}`
  }
  function editor(){
+  if(retryReading)return `<div class="row">${button('retryReading','重新读取','primary','refresh')}${button('back','返回数据中心')}</div>`;
   const ro=readonly();
   const tabs=[['table','数据表','表格'],...(data.samples?[['samples','样品','样品']]:[]),['plot','可视化分析','分析'],...(!ro?[['settings','列与关联','设置']]:[]),...(data.id&&!data.source?[['history','历史版本','历史']]:[])];
   const status=data.runId?'自动记录表':data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
@@ -522,6 +605,7 @@ const dataCenter=(()=>{
  async function activate(b){
   if(busy)return;
   const mounted=root,{dc:cmd,index}=b.dataset;
+  if(cmd==='retryReading')return refreshReading(retryReading.target);
   const more=b.closest('.dc-more'),grid=b.closest('.dc-grid');
   const previousLeft=grid?.scrollLeft;
   if(more)more.open=false;
@@ -566,11 +650,11 @@ const dataCenter=(()=>{
   root.addEventListener('keydown',keydown);
   root.addEventListener('click',dataChart.inspect);
   root.addEventListener('chart-source',e=>{
-   sampleLedger.show(data,e.detail,Number(e.target.dataset.metric),e.target)
+   sampleLedger.show(data,e.detail,Number(e.target.dataset.metric),e.target,runs)
   });
   root.addEventListener('click',e=>{
    const card=e.target.closest('[data-sample-index]');
-   if(card&&view==='samples')return sampleLedger.open(data,subset(),Number(card.dataset.sampleIndex),card);
+   if(card&&view==='samples')return sampleLedger.open(data,subset(),Number(card.dataset.sampleIndex),card,runs);
    if(e.target.closest('[data-chart-recommend]')){
     workbench.recommend(data,subset().map(i=>data.rows[i]));
     redrawChart('[data-chart-recommend]');return
@@ -617,5 +701,5 @@ const dataCenter=(()=>{
  addEventListener('beforeunload',e=>{
   if(dirty||workbench.pending()){e.preventDefault();e.returnValue=true}
  });
- return {mount}
+ return {mount,refreshReading}
 })();

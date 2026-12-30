@@ -3,7 +3,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  const dialog=$('run-form');
  const fingerprint=()=>JSON.stringify([...new FormData(dialog.querySelector('form'))]);
  let initial='';
- const dirty=()=>dialog.open&&!!dialog.querySelector('#delay-wrap')&&initial!==fingerprint();
+ const dirty=()=>dialog.open&&!!dialog.querySelector('#delay-wrap,#reading-value')&&initial!==fingerprint();
  dialog.addEventListener('cancel',e=>{if(dirty()&&!confirm('放弃尚未保存的执行记录？'))e.preventDefault()});
  addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=''}});
  const statuses={done:'已完成',skip:'已跳过',open:'待完成',active:'恢复进行',paused:'暂停',finished:'结束',archived:'归档'};
@@ -272,6 +272,49 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   dialog.addEventListener('close',()=>{serial++;clearTimeout(timer);controller?.abort()},{once:true});
   update()
  }
+ // Correct only the selected value. Other fields, times and the record's
+ // completion state are carried forward on the server from this exact revision.
+ function correctReading(x,source,reload){
+  const {id,key,rowId,fieldId,version,value:previous,label,unit,sample}=source;
+  const item=x.items?.find(i=>i.step&&i.key===key);
+  const refreshSource=async()=>{
+   dialog.close();
+   await refresh(true);
+   await reload({id,key,rowId,fieldId,saved:false})
+  };
+  if(x.state!=='active'||item?.status!=='done'||'v'+item.revision!==version)
+   return showForm('原记录已变化','<p>请刷新数据后重新选择读数。</p>',refreshSource,'刷新数据');
+  showForm('更正读数',`<div>
+    <p class="sub">${safe(x.project)} / ${safe(x.name)} · ${safe(version)}</p>
+    <strong>${safe(item.title)}</strong>${sample?`<p>${safe(sample)}</p>`:''}
+   </div>
+   <label class="field">${safe(label)}${unit?' · '+safe(unit):''}
+    <input id="reading-value" name="reading" required inputmode="decimal" maxlength="40" autocomplete="off" value="${safe(previous)}">
+    <small>原读数 ${safe(previous||'—')} ${safe(unit)}</small>
+   </label>
+   <label class="field">更正原因<textarea name="reason" required maxlength="500" rows="2"></textarea></label>
+   <button class="action" id="refresh-reading" type="button" hidden>刷新来源</button>`,data=>{
+    const value=data.reading.trim(),reason=data.reason.trim();
+    if(!value||value===previous||!LabData.valid(value,'number')){
+     $('run-error').textContent=value===previous?'读数未更改。':'请填写有效数值。';
+     $('reading-value').focus();return
+    }
+    if(!reason){$('run-error').textContent='请填写更正原因。';form.elements.reason.focus();return}
+    return mutate({id,key,action:'record',base:item.revision,draftVersion:x.draftVersion,reason,
+     correction:{rowId,fieldId,unit,previous,value}},'更正已保存','',(result,status)=>{
+      if(status!==409&&status!==404)return false;
+      if(!form.isConnected||!dialog.open)return true;
+      $('run-error').textContent=result.error||'原记录已变化，请刷新数据。';
+      $('refresh-reading').hidden=false;return true
+    })
+   },'保存更正');
+  const form=dialog.querySelector('form'),input=$('reading-value');
+  $('refresh-reading').onclick=()=>{
+   if(!dirty()||confirm('放弃当前更正并重新读取数据？'))refreshSource()
+  };
+  initial=fingerprint();
+  input.focus({preventScroll:true});input.select()
+ }
  function openStep(x,item,start,unavailable){
   if(x.state==='active'){
    selected=x.id;view=item.done?'done':'todo';render()
@@ -323,5 +366,5 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    else showForm('无法读取',safe(e.message))
   }
  }
- return {page,action,dirty,openStep}
+ return {page,action,dirty,openStep,correctReading}
 }
