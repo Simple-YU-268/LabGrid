@@ -86,9 +86,12 @@ const LabReview=(()=>{
    const m=entry.values[i],name=b.name;
    const title=b.project===batches[0].project?name:b.project+' / '+name;
    const delta=m&&base&&i?m.mean-base.mean:null;
-   const value=m?`<strong>${number(m.mean)} ${safe(m.unit)}</strong>`:'<span>无对应读数</span>';
+   const similar=!m&&base&&b.metrics.find(r=>r.step===base.step&&r.round===base.round&&r.label===base.label&&r.group===base.group);
+   const reason=similar?'无对应读数 · '+(similar.unit!==base.unit?'单位不同 · '+safe(similar.unit||'无单位'):'字段类型不同'):'无对应读数';
+   const value=m?`<strong>${number(m.mean)} ${safe(m.unit)}</strong>${m.flagged?'<small class="rv-flag">已标记异常</small>':''}`:'<span>'+reason+'</span>';
    const x=m?pos(m.mean):zero;
    return `<div class="rv-measure">
+    ${m?`<button type="button" class="rv-target" data-review-source="${i}" aria-label="${safe(title)} · ${number(m.mean)} ${safe(m.unit)} · 查看原始读数" title="查看原始读数"></button>`:''}
     <div>${safe(title)}${m&&m.type==='samples'?`<small>n = ${m.n} · ${m.rows} 行</small>`:''}</div>
     <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
      ${m?`<rect x="${Math.min(zero,x)}" width="${Math.abs(x-zero)}" height="8" rx="1"/>`:''}
@@ -134,16 +137,138 @@ const LabReview=(()=>{
    add.disabled=selected.length>=3||!list.length
   }
   const displayBatches=()=>snapshot.batches.map(b=>({...b,name:nameOf(b)}));
+  const notes=new Map(),requests=new Map();
+  let sourceRequest,recompute=null;
+  function noteKey(entry){
+   return JSON.stringify([selected.map(b=>b.id),entry.key])
+  }
+  function selectedMetric(){
+   const option=find('#review-metric');
+   return snapshot&&option&&!option.disabled&&option.value!==''?entries[Number(option.value)]:null
+  }
+  function resetSource(){
+   sourceRequest?.abort();sourceRequest=null
+  }
+  async function showSource(button){
+   const entry=selectedMetric(),index=Number(button.dataset.reviewSource);
+   if(!entry?.values[index])return;
+   resetSource();
+   const request=sourceRequest=new AbortController();
+   const timeout=setTimeout(()=>request.abort(),16000);
+   const status=find('.rv-feedback');
+   const data=snapshot;
+   const valid=()=>sourceRequest===request&&button.isConnected&&panel.open&&snapshot===data;
+   const links=data.batches.map(b=>b.id);
+   status.textContent='正在核对原始读数…';
+   try{
+    // Keep step names, field labels and group names out of request URLs.
+    const r=await labFetch('/api/results',{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':'results'},
+     body:JSON.stringify({action:'reviewSource',links,key:entry.key,token:data.token}),signal:request.signal});
+    const result=await r.json();
+    if(!valid())return;
+    if(!r.ok)throw Error(result.error);
+    const b=result.batches[index];
+    if(!b?.value||b.id!==data.batches[index].id||result.token!==data.token||metricKey(result.metric)!==entry.key)
+     throw Error('读数已变化，请刷新复盘。');
+    status.textContent='';
+    LabReviewSource.open({batch:{...b,name:nameOf(b)},metric:result.metric,value:b.value,trigger:button})
+   }catch(err){
+    if(valid())status.textContent=request.signal.aborted?'核对超时，请重试。':
+     err.name==='TypeError'||!err.message?'无法读取来源，请重试。':err.message
+   }finally{
+    clearTimeout(timeout);
+    if(sourceRequest===request)sourceRequest=null
+   }
+  }
+  function saveControls(entry){
+   const controls=find('.rv-save');
+   const comparable=entry?.values[0]&&entry.count>1;
+   controls.hidden=!comparable;
+   find('.rv-instruction').textContent=!entry?'':comparable?'点数值查看原始读数。':'需有至少一批与基准读数匹配才能保存。';
+   if(!comparable)return;
+   const input=find('#review-note');
+   const text=notes.get(noteKey(entry))||'';
+   if(input.value!==text)input.value=text;
+   const button=find('[data-review-save]');
+   button.textContent=recompute?'另存本次对比':'保存本次对比';
+   const state=requests.get(JSON.stringify([snapshot.token,entry.key,input.value.trim()]));
+   button.disabled=!!state?.pending||!!state?.saved;
+   if(state?.saved)button.textContent='已保存';
+   if(state?.pending)button.textContent='正在保存…'
+  }
+  async function saveReview(){
+   const entry=selectedMetric();
+   if(!entry?.values[0]||entry.count<2)return;
+   const {token,batches}=snapshot,key=entry.key;
+   const input=find('#review-note'),note=input.value.trim(),links=batches.map(b=>b.id);
+   preferred=key;
+   const intent=JSON.stringify([token,key,note]);
+   const state=requests.get(intent)||{mutation:crypto.randomUUID()};
+   if(state.pending||state.saved)return;
+   requests.set(intent,state);state.pending=true;
+   const status=find('.rv-feedback');
+   const active=()=>panel.isConnected&&snapshot?.token===token&&selectedMetric()?.key===key&&input.isConnected&&input.value.trim()===note;
+   saveControls(entry);
+   status.textContent='正在核对版本…';
+   const request=new AbortController(),timeout=setTimeout(()=>request.abort(),20000);
+   try{
+    const res=await labFetch('/api/results',{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':'results'},
+     body:JSON.stringify({action:'review',links,key,token,note,mutation:state.mutation}),signal:request.signal});
+    const result=await res.json();
+    if(!res.ok)throw Error(result.error);
+    state.saved=true;
+    if(active())status.textContent='已保存，可在「数据 → 已存结果」中查看。'
+   }catch(err){
+    if(active())status.textContent=request.signal.aborted||err.name==='TypeError'?'未确认保存结果，可重试。':err.message
+   }finally{
+    clearTimeout(timeout);state.pending=false;
+    if(active())saveControls(entry)
+   }
+  }
+  async function restoreSelection(id){
+   const request=new AbortController();
+   const timer=setTimeout(()=>request.abort(),16000);
+   add.disabled=true;
+   message.textContent='正在读取已存对比…';
+   const refreshButton=find('[data-review-refresh]');
+   refreshButton.disabled=true;
+   try{
+    const response=await labFetch('/api/results?reviews=1&id='+encodeURIComponent(id),{cache:'no-store',signal:request.signal});
+    if(!response.ok)throw Error('暂时无法读取已存对比，请重新打开。');
+    const saved=await response.json();
+    if(!panel.isConnected)return;
+    if(saved.source!=='review'||saved.links[0]!==run.id)throw Error('未找到这份对比。');
+    const peers=saved.links.slice(1).map(id=>choices.find(b=>b.id===id));
+    if(peers.some(b=>!b)||saved.sourceState==='unavailable')throw Error('部分来源不可用，已保留原结果，无法重算。');
+    selected=peers;
+    preferred=metricKey(saved.metric);
+    recompute={key:preferred,name:saved.name,stamp:saved.stamp};
+    selector();
+    if(panel.open)await refresh()
+   }catch(err){
+    if(!panel.isConnected)return;
+    message.textContent=request.signal.aborted?'读取超时，请重新打开。':err.name==='TypeError'?'暂时无法读取已存对比，请检查网络后重新打开。':err.message;
+    selector()
+   }finally{clearTimeout(timer);refreshButton.disabled=false}
+  }
   function draw(){
+   resetSource();
    const batches=displayBatches();
    const option=find('#review-metric');
    if(!option)return;
-   const current=entries[Number(option.value)];
-   find('.rv-plot').innerHTML=option.disabled?'<p class="sub">没有匹配的指标，请修改搜索条件。</p>':plot(batches,current)
+   const current=selectedMetric();
+   saveControls(current);
+   find('.rv-feedback').textContent='';
+   find('.rv-plot').innerHTML=!current?'<p class="sub">没有匹配的指标，请核对步骤、轮次和单位。</p>':plot(batches,current)
   }
   function filterMetrics(){
    const select=find('#review-metric');
    if(!select)return;
+   if(recompute){
+    const index=entries.findIndex(e=>e.key===recompute.key);
+    select.innerHTML=`<option value="${index}">${safe(entries[index].label)}</option>`;
+    draw();return
+   }
    const search=find('#review-search');
    const words=search?.value.trim().toLowerCase().split(/\s+/)||[];
    const matches=[];
@@ -174,17 +299,29 @@ const LabReview=(()=>{
    entries=align(batches);
    const ambiguous=batches.reduce((n,b)=>n+b.ambiguous,0);
    const unmatched=batches.flatMap(b=>(b.unmatched||[]).map(m=>
-    `<p class="sub">${safe(b.name)} · 第 ${m.round} 轮，记录时「${safe(m.recorded)}」，当前「${safe(m.current)}」。请在原报告核对。</p>`));
+    `<p class="sub">${safe(b.name)} · 第 ${m.round} 轮，${m.uncertain?'旧流程版本不可用，':''}记录时「${safe(m.recorded)}」，当前「${safe(m.current)}」。请在原报告核对。</p>`));
+   const scope=batches.filter(b=>b.retired||b.drafts||b.skipped).map(b=>
+    `<p class="sub">${safe(b.name)} · 当前 ${b.total} 轮。草稿 ${b.drafts} 轮、跳过 ${b.skipped} 轮不计入均值。${b.retired?`另有 ${b.retired} 轮已移出当前流程，可在<a class="action" href="/archive.html?experiment=${encodeURIComponent(b.id)}#report" target="_blank" rel="noopener">原报告</a>回看。`:''}</p>`);
    const chart=entries.length?`<div class="rv-metrics">
      <label for="review-metric">指标对比</label>
-     <div class="rv-fields">
+     <div class="rv-fields" ${recompute?'hidden':''}>
       ${entries.length>24?'<input type="search" id="review-search" placeholder="搜索步骤、轮次或指标" aria-label="查找复盘指标">':''}
       ${entries.length>100?'<select id="review-page" aria-label="指标页码"></select>':''}
       <select id="review-metric"></select>
      </div>
      <div class="rv-plot" aria-live="polite"></div>
+     <small class="rv-instruction"></small>
+     <div class="rv-save" hidden>
+      <input type="text" id="review-note" placeholder="结论备注（选填）" aria-label="结论备注" maxlength="1000">
+      <button type="button" class="btn primary" data-review-save>保存本次对比</button>
+     </div>
+     <div class="rv-feedback" role="status"></div>
     </div>`:'<p class="sub">当前批次没有可比较的已完成读数。</p>';
-   content.innerHTML=overview(batches)+(batches.length>1?chart:'')+
+   const original=recompute&&entries.find(e=>e.key===recompute.key);
+   const missing=recompute&&(!original?.values[0]||original.count<2);
+   const badge=recompute?`<p class="rv-preview">${stamp(recompute.stamp)} · ${safe(recompute.name)}<br>${missing?'原指标已不可用，未重算。':'最新数据预览，已存结果保持不变。'} <button class="action" data-review-exit>退出重算</button></p>`:'';
+   content.innerHTML=badge+overview(batches)+(batches.length>1&&!missing?chart:'')+
+    (scope.length?`<details class="rv-breakdown" data-review-detail="scope"><summary>未纳入的记录${icon('downArrow')}</summary>${scope.join('')}</details>`:'')+
     (ambiguous?`<p class="sub">已略过 ${ambiguous} 个同名、无法区分的指标。请在原报告核对。</p>`:'')+
     (unmatched.length?`<details class="rv-breakdown" data-review-detail="names"><summary>名称待核对 · ${unmatched.length} 轮未比较${icon('downArrow')}</summary>${unmatched.join('')}</details>`:'')+
     breakdown(batches,false)+breakdown(batches,true)+
@@ -196,7 +333,7 @@ const LabReview=(()=>{
    }
   }
   function stop(){
-   controller?.abort();controller=null;
+   resetSource();controller?.abort();controller=null;
    snapshot=null;download.disabled=true
   }
   async function refresh(){
@@ -232,7 +369,8 @@ const LabReview=(()=>{
    }catch(err){
     if(!valid())return;
     snapshot=null;
-    message.textContent=request.signal.aborted?'读取超时，请刷新重试。':err.message||'无法读取复盘，请检查网络并刷新。'
+    message.textContent=request.signal.aborted?'读取超时，请刷新重试。':
+     err.name==='TypeError'||!err.message?'无法读取复盘，请检查网络并刷新。':err.message
    }finally{
     clearTimeout(timer);
     if(controller===request)content.removeAttribute('aria-busy')
@@ -240,10 +378,26 @@ const LabReview=(()=>{
   }
   function toggle(){
    if(!panel.open){stop();return}
-   selector();refresh()
+   if(restoreId){
+    const id=restoreId;restoreId=null;
+    restoreSelection(id);
+    return
+   }
+   if(!find('[data-review-refresh]').disabled){selector();refresh()}
   }
+  let restoreId=new URLSearchParams(location.search).get('recompute');
   panel.addEventListener('toggle',toggle);
-  body.addEventListener('input',e=>{if(e.target.id==='review-search')filterMetrics()});
+  if(restoreId)panel.open=true;
+  body.addEventListener('input',e=>{
+   if(e.target.id==='review-search')filterMetrics();
+   if(e.target.id==='review-note'){
+    const entry=selectedMetric();
+    if(!entry)return;
+    notes.set(noteKey(entry),e.target.value);
+    saveControls(entry);
+    find('.rv-feedback').textContent=''
+   }
+  });
   body.addEventListener('change',e=>{
    if(e.target.id==='review-page'){filterMetrics();return}
    if(e.target.id==='review-metric'){
@@ -252,14 +406,25 @@ const LabReview=(()=>{
    if(e.target!==add||!add.value||selected.length>=3)return;
    const choice=choices.find(b=>b.id===add.value);
    if(!choice||selected.includes(choice))return;
+   if(recompute)exitPreview();
    selected.push(choice);
    selector();refresh();
    if(add.disabled)find('[data-review-refresh]').focus({preventScroll:true})
   });
+  function exitPreview(){
+   recompute=null;
+   history.replaceState(null,'','?experiment='+encodeURIComponent(run.id)+'#report')
+  }
   body.addEventListener('click',e=>{
    const b=e.target.closest('button');
    if(!b)return;
+   if(b.hasAttribute('data-review-source'))return showSource(b);
+   if(b.hasAttribute('data-review-save'))return saveReview();
+   if(b.hasAttribute('data-review-exit')){
+    exitPreview();render([]);return
+   }
    if(b.dataset.reviewRemove){
+    if(recompute)exitPreview();
     selected=selected.filter(x=>x.id!==b.dataset.reviewRemove);
     selector();refresh();add.focus({preventScroll:true})
    }else if(b.hasAttribute('data-review-refresh'))refresh();

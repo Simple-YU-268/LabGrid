@@ -33,6 +33,7 @@ function estimates(type,value){
 // Before explicit step names, the immutable execution title included a
 // generated round suffix. Never treat an edited workflow as the original.
 function matchesStep(record,node,j){
+ if(record.unknownDefinition)return false;
  const name=node.name;
  if(record.stepName!=null)return record.stepName.trim()===name.trim();
  const saved=record.sourceTitle??record.title;
@@ -40,7 +41,19 @@ function matchesStep(record,node,j){
  return saved===name+(node.count>1?' · 第 '+(j+1)+' 轮':'')
 }
 
-export function reviewMetrics(run,draft,records){
+export const metricKey=m=>JSON.stringify([m.step,m.round,m.type,m.label,m.unit,m.group]);
+
+function sourceFor(record,field,group){
+ const raw=record.values[field.id];
+ const readings=field.type==='samples'
+   ?raw.filter(r=>r.group===group&&r.sample.trim()&&r.value!==''&&LabData.valid(r.value,'number'))
+     .map(({id,group,sample,repeat,observed,value})=>({id,group,sample,repeat,observed,value}))
+   :[{id:'',group:'',sample:'',repeat:'',observed:'',value:raw}];
+ return {task:record.task,version:record.version,stamp:record.stamp,flagged:!!record.flagged,
+   fieldId:field.id,sourceDraft:record.sourceDraft??record.draftVersion,readings}
+}
+
+export function reviewMetrics(run,draft,records,wanted=''){
  const metrics=[],unmatched=[];
  let ambiguous=0;
  if(!draft)return {metrics,ambiguous};
@@ -63,7 +76,7 @@ export function reviewMetrics(run,draft,records){
    const record=completed.get(key);
    if(!record||items.get(key).step!==node.key)continue;
    if(!matchesStep(record,node,j)){
-    unmatched.push({task:key,round:j+1,recorded:record.stepName||record.sourceTitle||record.title||'旧记录',current:step});
+    unmatched.push({task:key,round:j+1,uncertain:!!record.unknownDefinition,recorded:record.stepName||record.sourceTitle||record.title||'旧记录',current:step});
     continue
    }
    // An edited form cannot retroactively rename a field or change its unit.
@@ -74,7 +87,15 @@ export function reviewMetrics(run,draft,records){
     const {label,unit='',type}=field;
     const values=estimates(type,record.values[field.id]);
     if(repeatedSteps.has(step)||repeatedFields.has(fieldKey(field)))ambiguous+=values.length;
-    else for(const v of values)metrics.push({step,round:j+1,label,unit,type,...v})
+    else for(const v of values){
+     const metric={step,round:j+1,label,unit,type,...v};
+     if(wanted){
+      if(metricKey(metric)===wanted)metrics.push({...metric,...sourceFor(record,field,v.group)})
+     }else{
+      if(record.flagged)metric.flagged=true;
+      metrics.push(metric)
+     }
+    }
    }
   }
  }

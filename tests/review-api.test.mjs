@@ -145,3 +145,21 @@ test('renaming a step cannot align old values, even after a correction or a lega
   f.lab.db.prepare("UPDATE lab_execution SET title=?,snapshot=json_remove(snapshot,'$.sourceTitle','$.stepName','$.sourceDraft') WHERE experiment=?").run('测量后 · 第 1 轮',b);
   await check()
 });
+
+test('historical names survive a changed repeat count without conflating a literal round suffix',async t=>{
+ const {f,summary,write,review,at,create}=await setup(t);
+ const id=await create(1);
+ await write(await summary(id),0,{values:{width:'4'}});
+ f.lab.db.prepare("UPDATE lab_execution SET snapshot=json_remove(snapshot,'$.sourceTitle','$.stepName','$.sourceDraft') WHERE experiment=?").run(id);
+ const workspace=body=>f.api(at(id),'workspace',body);
+ const {docs:{draft}}=await workspace();
+ draft.nodes[0].count=1;
+ const save=async()=>workspace({key:'draft',value:draft,version:(await summary(id)).draftVersion,mutation:randomUUID()});
+ await save();
+ assert.equal((await review(id)).batches[0].metrics[0].mean,4);
+ draft.nodes[0].name='核对 · 第 1 轮';
+ await save();
+ const {unmatched,metrics}=(await review(id)).batches[0];
+ assert.equal(metrics.length,0);
+ assert.equal(unmatched[0].recorded,'核对')
+});

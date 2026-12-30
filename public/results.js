@@ -3,9 +3,74 @@
 // controls underneath stay exactly as the user left them.
 const resultUI=(()=>{
  const time=t=>new Date(t+28800000).toISOString().slice(0,16).replace('T',' ');
- const source=r=>safe(r.sourceName)+(r.sourceVersion?' · v'+r.sourceVersion:'');
+ const source=r=>safe(r.sourceName)+(r.source==='review'?' · '+r.links.length+' 批':r.sourceVersion?' · v'+r.sourceVersion:'');
  const basis=({config:c,columns})=>safe(LabData.label(columns[c.y]))+' · '+
   ({raw:'原始值',mean:'按行均值',sample:'按样品均值'})[c.aggregate]+(c.error==='none'?'':' ± '+c.error.toUpperCase());
+ function download(r,data){
+  const a=document.createElement('a'),blob=new Blob([LabData.csv(data)],{type:'text/csv;charset=utf-8'});
+  a.href=URL.createObjectURL(blob);a.download=r.name+'-明细.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }
+ // Preserve raw decimals, leading zeros, row IDs and the frozen record
+ // revisions. Names, sample IDs and other text use the shared CSV escaping.
+ function reviewRows({batches,metric:m,id,stamp}){
+  const names=['项目','批次','实验 ID','角色','步骤','轮次','指标','单位','口径','组别','样品编号','重复编号','观测时间','原始读数',
+   '标记异常','批次结果','样品数','有效行','记录版本','记录更新（北京时间）','行 ID','字段 ID','任务键','记录时流程版本','复盘时流程版本','实验版本','结果 ID','保存时间（北京时间）'];
+  const columns=names.map(name=>({name,type:['原始读数','批次结果'].includes(name)?'number':'text'}));
+  const rows=batches.flatMap((b,i)=>{
+   const v=b.value;
+   if(!v)return [];
+   return v.readings.map(row=>[b.project,b.name,b.id,i?'对比':'基准',m.step,m.round,m.label,m.unit,
+    m.type==='samples'?'样品等权均值':'单值',row.group,row.sample,row.repeat,row.observed,row.value,
+    v.flagged?'是':'否',v.mean,m.type==='samples'?v.n:'',v.rows,v.version,time(v.stamp),row.id,v.fieldId,v.task,
+    v.sourceDraft??'',b.draftVersion,b.version,id,time(stamp)].map(x=>String(x??'')))
+  });
+  return {columns,rows}
+ }
+ function reviewContent({batches,metric:m,note,sourceState,stamp,id}){
+  const base=batches[0],samples=m.type==='samples';
+  const number=n=>String(Number(n.toPrecision(7)));
+  const unit=m.unit?' ('+safe(m.unit)+')':'';
+  const group=samples?(m.group?'组别 '+safe(m.group):'未分组'):'单值';
+  const label=b=>{
+   const peers=batches.filter(p=>p!==b&&b.name===p.name&&b.project===p.project);
+   const short=b.id.slice(0,8);
+   return safe(b.name+(peers.length?' · '+(peers.some(p=>p.id.startsWith(short))?b.id:short):''))
+  };
+  const flag=v=>v?.flagged?`<span class="amber">${icon('flag')}异常</span>`:'';
+  const overview=batches.map((b,i)=>{
+   const v=b.value,diff=i&&v&&base.value?v.mean-base.value.mean:null;
+   const delta=!i?'基准':!Number.isFinite(diff)?'—':diff===0?'持平':(diff>0?'+':'')+number(diff);
+   return `<tr><th scope="row">${label(b)}<small>${safe(b.project)}</small></th>
+    <td>${v?`<strong>${number(v.mean)}</strong>${samples?`<small>${v.n} 个样品 · ${v.rows} 行</small>`:''}${flag(v)}`:'无对应读数'}</td>
+    <td>${delta}</td></tr>`
+  }).join('');
+  const count=batches.reduce((n,b)=>n+(b.value?.readings.length||0),0);
+  const records=batches.filter(b=>b.value).map(b=>{
+   const v=b.value;
+   return `<section><h3>${safe(b.project)} / ${label(b)} ${flag(v)}</h3>
+    <small>记录 v${v.version} · ${time(v.stamp)} 北京时间 · 流程 v${b.draftVersion}</small>
+    <table class="result-review-table" aria-label="${label(b)}原始读数">
+    <thead><tr>${samples?'<th>样品编号</th><th>观测时间</th>':''}<th>原始读数${unit}</th></tr></thead>
+    <tbody>${v.readings.map(row=>`<tr>${samples?`<td>${safe(row.sample)}${row.repeat?'<small>重复 '+safe(row.repeat)+'</small>':''}</td>
+     <td>${row.observed?safe(row.observed.replace('T',' ')):'—'}</td>`:''}<td>${safe(row.value)}</td></tr>`).join('')}</tbody></table></section>`
+  }).join('');
+  const unavailable=sourceState==='unavailable';
+  const state=unavailable?'来源不可用，暂时无法重算。已保留当时的读数。':
+   sourceState==='changed'?'来源已更新，以下为保存时的结果。':'与来源一致';
+  return `<div class="between"><button class="action" data-list>‹ 已存结果</button>
+    <span class="sub">${time(stamp)} 保存（北京）</span></div>
+   <div class="between"><div><strong>${safe(m.label)}${unit}</strong>
+    <small>${safe(m.step)} · 第 ${m.round} 轮 · ${group}</small></div>
+    <button class="btn" data-csv>${icon('down')}明细 CSV</button></div>
+   <div class="between"><span class="sub${sourceState==='current'?'':' amber'}">${state}</span>
+    ${unavailable?'':`<a class="action" href="/archive.html?experiment=${encodeURIComponent(base.id)}&amp;recompute=${encodeURIComponent(id)}#report" target="_blank" rel="noopener" title="在新页面查看，不会覆盖本次结果">${icon('refresh')}按最新数据重算</a>`}</div>
+   <div><table class="result-review-table result-review-overview" aria-label="保存时的批次对比">
+    <thead><tr><th>批次</th><th>${samples?'样品均值':'读数'}</th><th>较基准</th></tr></thead>
+    <tbody>${overview}</tbody></table>
+    ${samples?'<small>同一编号的重复读数先取均值，再按样品等权计算。</small>':''}</div>
+   ${note?`<div class="result-review-note"><b>备注</b><p>${safe(note)}</p></div>`:''}
+   <details class="result-review-rows"><summary>纳入明细 · ${count} 行</summary>${records}</details>`
+ }
  function modal(api){
   const dlg=document.createElement('dialog');
   dlg.id='result-dialog';dlg.setAttribute('aria-labelledby','result-title');
@@ -31,10 +96,16 @@ const resultUI=(()=>{
    try{await fn()}catch(e){alert.textContent=e.message;dlg.scrollTop=0}
    finally{box.inert=false}
   }
-  const get=id=>api('?id='+encodeURIComponent(id),null,'results');
+  const get=id=>api('?reviews=1&id='+encodeURIComponent(id),null,'results');
   const post=payload=>api('',payload,'results');
   function details(r){
    if(!dlg.isConnected)return;
+   if(r.source==='review'){
+    page(r.name,reviewContent(r));
+    box.querySelector('[data-list]').onclick=()=>run(list);
+    box.querySelector('[data-csv]').onclick=()=>download(r,reviewRows(r));
+    return
+   }
    const {config:c,columns,rows,analysis,filter:f,links}=r;
    const scope=[f.query?'搜索「'+f.query+'」':'',f.matchColumn<0?'':LabData.label(columns[f.matchColumn])+' = '+(f.matchValue||'空值'),
     f.sort<0?'':LabData.label(columns[f.sort])+(f.asc?'升序':'降序'),c.groupValues?.join('、')].filter(Boolean);
@@ -59,22 +130,19 @@ const resultUI=(()=>{
    }
    next.onclick=more;more();
    box.querySelector('[data-list]').onclick=()=>run(list);
-   box.querySelector('[data-csv]').onclick=()=>{
-    const a=document.createElement('a'),values=rows.map((row,i)=>[String(r.indices[i]+1),...row]);
-    const blob=new Blob([LabData.csv({columns:[{name:'原行号',type:'number',unit:''},...columns],rows:values})],{type:'text/csv;charset=utf-8'});
-    a.href=URL.createObjectURL(blob);a.download=r.name+'-明细.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
-   };
+   box.querySelector('[data-csv]').onclick=()=>download(r,{columns:[{name:'原行号',type:'number',unit:''},...columns],
+    rows:rows.map((row,i)=>[String(r.indices[i]+1),...row])});
    if(links.length)box.querySelector('[data-toggle]').onclick=()=>run(async()=>{
     const updated=await post({action:'report',id:r.id,include:!r.include});
     details({...r,...updated})
    })
   }
   async function list(){
-   const {results}=await api('',null,'results');
+   const {results}=await api('?reviews=1',null,'results');
    if(!dlg.isConnected)return;
    page('已存结果',results.map(r=>`<button class="result-link" data-result="${safe(r.id)}">
     <span><strong>${safe(r.name)}</strong><small>${source(r)} · ${time(r.stamp)}${r.include?' · 已加入报告':''}</small></span>${icon('chevron')}</button>`).join('')||
-     '<p class="dash-empty">在图表下点「保存本次结果」，保留当时的图表和读数。</p>');
+     '<p class="dash-empty">可在图表下保存结果，也可以在实验报告的复盘中保存对比。</p>');
    for(const b of box.querySelectorAll('[data-result]'))b.onclick=()=>run(async()=>details(await get(b.dataset.result)))
   }
   return {box,page,list,post,run,details,get}

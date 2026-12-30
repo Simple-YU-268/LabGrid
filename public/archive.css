@@ -168,3 +168,21 @@ body:has(#archive) #head .brand img{border-radius:var(--radius-sm)}
  .rv-measure rect{fill:CanvasText}
  .rv-measure path{stroke:CanvasText}
 }
+
+/* The whole comparison row is one keyboard and touch target. */
+.rv-measure{position:relative;min-height:var(--hit)}
+#batch-review .rv-target{position:absolute;inset:0;width:100%;height:100%;border:0;cursor:pointer;background:transparent;border-radius:var(--radius-md)}
+#batch-review .rv-target:hover{background:color-mix(in srgb,var(--primary) 6%,transparent)}
+.rv-target~div strong{color:var(--primary)}
+#batch-review .rv-flag{color:var(--warning)}
+.rv-save,.rv-instruction,.rv-feedback{grid-column:1/-1}
+.rv-save:not([hidden]){display:flex;align-items:center;gap:var(--space-8);flex-wrap:wrap}
+.rv-save .btn{margin-left:auto;white-space:nowrap}
+#archive #review-note{min-width:0;flex:1 1 200px}
+.rv-feedback:empty{display:none}
+.rv-preview,.rv-feedback{font-size:var(--text-label);line-height:var(--leading-label);color:var(--muted);overflow-wrap:anywhere}
+.rv-preview{background:var(--primary-bg);padding:var(--space-12);border-radius:var(--radius-md)}
+@media(max-width:480px){
+ .rv-save .btn{width:100%}
+}
+.rv-fields[hidden],.rv-save[hidden]{display:none}

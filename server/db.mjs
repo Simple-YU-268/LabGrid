@@ -112,6 +112,15 @@ export function openDatabase(filename) {
       bytes INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(account,id)
     );
     CREATE INDEX IF NOT EXISTS lab_results_list ON lab_results(account,stamp DESC);`);
+    // Cross-batch comparisons never enter a single-run report or Office's
+    // chart inputs. Retries share one immutable result per account/mutation.
+    db.exec(`CREATE TABLE IF NOT EXISTS lab_comparisons(
+      account TEXT NOT NULL REFERENCES lab_users(id), id TEXT NOT NULL,
+      name TEXT NOT NULL, stamp INTEGER NOT NULL, links TEXT NOT NULL,
+      mutation TEXT NOT NULL, request TEXT NOT NULL, payload TEXT NOT NULL,
+      PRIMARY KEY(account,id), UNIQUE(account,mutation)
+    );
+    CREATE INDEX IF NOT EXISTS lab_comparisons_list ON lab_comparisons(account,stamp DESC);`);
     // Native editor snapshots are separate from typed measurements. Activity
     // in an editor cannot change a source dataset, report or task version.
     db.exec(`CREATE TABLE IF NOT EXISTS lab_office(
@@ -196,7 +205,7 @@ function prepareUpgrade(db,filename){
     ['lab_execution','pre-5.5-'],['lab_attachments','pre-5.5.1-'],
     ['lab_sync_receipts','pre-5.5.2-'],['lab_datasets','pre-5.6.0-'],['lab_charts','pre-5.6.1-'],
     ['lab_results','pre-5.8.1-'],['lab_office','pre-5.9.0-'],['lab_schedule_changes','pre-5.9.2-'],
-    ['push_channels','pre-5.12.0-'],['step_delivery','pre-5.12.0-']
+    ['push_channels','pre-5.12.0-'],['step_delivery','pre-5.12.0-'],['lab_comparisons','pre-5.15.0-']
   ].find(([name])=>!exists(db,name));
   if(!missing)return;
   const folder=join(dirname(filename),'backups');

@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.15.0 可追溯的跨批次复盘
+
+在「实验报告 → 实验复盘」添加对比批次，点数值核对原始读数、异常标记和更正历史。选好指标后点「保存本次对比」，可选填结论。在「数据 → 已存结果」查看当时的读数、导出明细，或按最新数据重算并另存。普通报告仍只包含本实验。[查看示例](docs/wiki/Records-and-Charts.md#保存本次对比) · [升级前备份](docs/deployment.md#升级到-5150)
+
 ## 5.14.2 独占设备冲突保护
 
 延期、撤销调期、修改流程和恢复实验都会检查同一账号的独占设备。冲突时提示占用时段和可用空档，保留原安排。普通到场重叠仍可核对后继续。[调整排期](docs/wiki/Calendar-and-Reminders.md#临时延期)
@@ -217,7 +221,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.14.2-amd64.tar
+docker load -i fermentation-notes-5.15.0-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

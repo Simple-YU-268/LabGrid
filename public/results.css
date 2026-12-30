@@ -12,4 +12,21 @@
 #result-dialog .result-link svg{width:var(--icon-md);height:var(--icon-md);flex:none}
 #result-dialog .result-grid{max-height:50vh}
 #result-dialog .result-grid :is(td,th){padding:var(--space-8) var(--space-12);border-bottom:1px solid var(--line);white-space:nowrap}
-@media(max-width:540px){#result-dialog{width:96vw}}
+#result-dialog .result-review-table{table-layout:fixed;white-space:normal;overflow-wrap:anywhere}
+#result-dialog .result-review-overview thead th:first-child{width:42%}
+#result-dialog .result-review-overview thead th:last-child{width:22%}
+#result-dialog .result-review-table :is(td,th):not(:first-child){text-align:right}
+#result-dialog .result-review-table tbody th{background:transparent;color:var(--ink)}
+#result-dialog .result-review-table tbody small{font-size:var(--text-caption);line-height:var(--leading-caption)}
+#result-dialog .result-review-table .amber,#result-dialog .result-review-rows .amber{display:inline-flex;align-items:center;gap:var(--space-4);font-size:var(--text-label);font-weight:var(--weight-medium)}
+#result-dialog .result-review-table .amber{display:flex;justify-content:flex-end;margin-top:var(--space-4)}
+#result-dialog .amber svg{width:var(--icon-sm);height:var(--icon-sm)}
+#result-dialog .result-review-note{padding:var(--space-12) var(--space-16);background:var(--soft);border-radius:var(--radius-md)}
+#result-dialog .result-review-note p{margin-top:var(--space-4);white-space:pre-wrap}
+#result-dialog .result-review-rows summary{color:var(--primary);padding-block:var(--space-12)}
+#result-dialog .result-review-rows section+section{margin-top:var(--space-24)}
+#result-dialog .result-review-rows table{margin-top:var(--space-8)}
+@media(max-width:540px){
+ #result-dialog{width:96vw}
+ #result-dialog .result-review-table :is(th,td){padding:var(--space-8) var(--space-4)}
+}

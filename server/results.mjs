@@ -1,3 +1,4 @@
+import {listComparisons,savedComparison,readComparison,saveComparison} from './comparisons.mjs';
 import {randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 import {executionTable,latestDataset,resultToken} from './datasets.mjs';
@@ -14,12 +15,16 @@ const full=({payload,...r})=>({...JSON.parse(payload),...meta(r)});
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=80&&!id.includes('\0');
 
 function read(db,account,q){
+ const reviews=q.get('reviews')==='1';
  if(!q.has('id')){
   const results=db.prepare(`SELECT ${fields} FROM lab_results WHERE account=? ORDER BY stamp DESC,rowid DESC`).all(account);
-  return reply({results:results.map(meta)})
+  const list=results.map(meta);
+  if(reviews)list.push(...listComparisons(db,account));
+  return reply({results:list.sort((a,b)=>b.stamp-a.stamp)})
  }
  const row=db.prepare(`SELECT ${fields},payload FROM lab_results WHERE account=? AND id=?`).get(account,q.get('id'));
- return row?reply(full(row)):missing()
+ if(row)return reply(full(row));
+ return reviews?savedComparison(db,account,q.get('id'))??missing():missing()
 }
 
 // Use this exact query for the size limit and report export. SQLite's
@@ -102,6 +107,8 @@ export async function results(req,db,user){
  if(req.method==='GET')return transaction(db,false,()=>read(db,user.id,new URL(req.url).searchParams));
  if(req.method!=='POST'||!acceptsJson(req,'results'))return fail('无效请求。',403);
  const body=await req.json().catch(()=>null);
+ if(body?.action==='reviewSource')return transaction(db,false,()=>readComparison(db,user.id,body));
+ if(body?.action==='review')return transaction(db,true,()=>saveComparison(db,user.id,body));
  if(body?.action==='create')return transaction(db,true,()=>create(db,user.id,body));
  if(body?.action==='report')return transaction(db,true,()=>setReport(db,user.id,body));
  return fail('请保存新结果或更改报告选项。')

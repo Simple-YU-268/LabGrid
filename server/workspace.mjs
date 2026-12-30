@@ -61,9 +61,10 @@ function joinParts(rows) {
   return rows.map(row => row.payload).join('');
 }
 
-export function readDoc(db, key, owner = legacyOwner) {
+export function readDoc(db, key, owner = legacyOwner, version = null) {
   if (!isKey(key)) throw Error('Unknown workspace document');
-  const rows = db.prepare(latest).all(0, owner, key);
+  const rows = version===null ? db.prepare(latest).all(0, owner, key)
+    : db.prepare(selectVersion + '? ORDER BY p.part').all(0, owner, key, version);
   return rows.length ? JSON.parse(joinParts(rows)) : null;
 }
 
