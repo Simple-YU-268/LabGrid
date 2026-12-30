@@ -21,7 +21,7 @@ try{
  try{
    const required=['lab_timers','lab_workspace_meta','lab_revisions','lab_revision_parts','lab_calendar','push_identity','push_devices','push_delivery','lab_sessions'];
    if(db.prepare('PRAGMA integrity_check').get()?.integrity_check!=='ok'||db.prepare('PRAGMA foreign_key_check').get())throw Error('备份完整性检查失败。');
-   for(const name of required)if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name))throw Error('需要发酵手记 v5 完整备份。');
+   for(const name of required)if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name))throw Error('需要知格（原发酵手记）v5 完整备份。');
    if(!db.prepare("SELECT scope FROM lab_workspace_meta WHERE owner='owner'").get()?.scope)throw Error('缺少个人工作区。');
    db.exec("PRAGMA journal_mode = DELETE; BEGIN IMMEDIATE; DELETE FROM lab_sessions; UPDATE lab_workspace_meta SET scope=lower(hex(randomblob(32))); COMMIT;");
  }finally{db.close()}

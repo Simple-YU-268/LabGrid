@@ -25,8 +25,8 @@ function pack(db,e){
   const row=latest.get(id,item.key);
   size+=Buffer.byteLength(row.snapshot);
   if(size>16*1024*1024)return error('该实验的记录超过离线容量，请使用在线工作台。',413);
-  const {fields,values,note,flagged}=JSON.parse(row.snapshot);
-  answers.push({key:item.key,fields,values,note,flagged,actor:row.actor,stamp:row.stamp});
+  const {fields,values,note,flagged,actualStart,actualEnd}=JSON.parse(row.snapshot);
+  answers.push({key:item.key,fields,values,note,flagged,actualStart,actualEnd,actor:row.actor,stamp:row.stamp});
  }
  const nodes=draft?.nodes.map(({key,details,recordFields})=>({key,details,fields:recordFields||[]}))||[];
  return reply({id,project,name,items:steps,nodes,answers,draftVersion,version,docsVersion,record,

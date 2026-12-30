@@ -1,7 +1,7 @@
 'use strict';
 // Cache only the anonymous shell. User documents never enter CacheStorage.
-const cacheName='lab-public-v5.15.0',fallback='/offline.html';
-const shell=[fallback,'/wiki.html','/wiki.css','/wiki.js','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/appearance.css','/icon-192.png','/login.css','/apple-touch-icon.png','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css'];
+const cacheName='lab-public-v5.15.1',fallback='/offline.html';
+const shell=[fallback,'/wiki.html','/wiki.css','/wiki.js','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/appearance.css','/favicon.svg','/icon-192.png','/login.css','/apple-touch-icon.png','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(cacheName);await cache.addAll(shell);
  await self.skipWaiting();
@@ -33,7 +33,7 @@ const stepToken=value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value)?val
 self.addEventListener('push',e=>{
  let data={};try{data=e.data.json()||{}}catch{}
  const step=data.type==='step';
- e.waitUntil(self.registration.showNotification('发酵手记',{
+ e.waitUntil(self.registration.showNotification('知格',{
   body:data.body||(step?'实验步骤提醒。':'倒计时已到期。'),icon:'/icon-192.png',tag:data.tag||(step?'step':'timer'),lang:'zh-CN',requireInteraction:false,
   ...(step?{data:{type:'step',token:stepToken(data.token)}}:{})
  }))
@@ -56,9 +56,10 @@ self.addEventListener('notificationclick',e=>{
    }
    for(const tab of all){
     const url=new URL(tab.url);
-    if(url.origin===self.location.origin&&['/','/dashboard.html','/archive.html','/editor','/editor.html','/index.html'].includes(url.pathname)){
-      await tab.focus();tab.postMessage({type:'open-timers'});return
-    }
+    if(url.origin!==self.location.origin||!['/','/dashboard.html','/archive.html','/editor','/editor.html','/index.html'].includes(url.pathname))continue;
+    try{
+     await tab.focus();tab.postMessage({type:'open-timers'});return
+    }catch{/* A suspended tab can disappear between matchAll and focus. */}
    }
    return self.clients.openWindow('/?timers=1')
  })())

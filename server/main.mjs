@@ -30,7 +30,7 @@ const common={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refer
 
 const jsonError=(error,status=400)=>reply({error},status);
 const privatePages=new Set(['/','/field.html','/dashboard.html','/archive.html','/index.html','/editor','/editor.html','/office.html']);
-const publicFiles=new Set(['/wiki.html','/wiki.css','/wiki.js','/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/app-icon.svg','/favicon.svg','/sw.js','/appearance.css','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css']);
+const publicFiles=new Set(['/wiki.html','/wiki.css','/wiki.js','/webapp.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/icon-maskable-512.png','/app-icon.svg','/favicon.svg','/sw.js','/appearance.css','/login.css','/login.js','/login.html','/offline.html','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css']);
 const staticFiles=new Map();
 for(const f of readdirSync(resolve(root,'public'))){
   const type=mime[extname(f)];
@@ -236,7 +236,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const origin=process.env.LAB_ORIGIN||'http://localhost:'+port;
  const lab=createLab({filename:resolve(process.env.DATA_DIR||resolve(root,'data'),'lab.sqlite'),password:process.env.LAB_PASSWORD,origin,
    adminVerifier:process.env.LAB_ADMIN_VERIFIER,sessionKey:process.env.LAB_SESSION_KEY,setupCode:process.env.LAB_SETUP_CODE});
- lab.server.listen(port,host,()=>console.log('发酵手记已启动 '+origin));
+ lab.server.listen(port,host,()=>console.log('知格 LabGrid 已启动 '+origin));
  let closing=false;
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(!closing){closing=true;await lab.close()}})
 }

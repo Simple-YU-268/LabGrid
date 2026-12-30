@@ -35,7 +35,7 @@ const dataChart=(()=>{
 
  // Repeated readings never imply independent samples. Only an explicit
  // sample mean changes weighting. Apply the same rule to each X, group and total.
- function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error},{groupLabels,samples,origins}={}){
+ function analyze(columns,rows,{x=-1,y,group=-1,groupValues,aggregate,kind,error},{groupLabels,samples,origins,summaryOnly=false}={}){
   const bySample=aggregate==='sample',mean=aggregate==='mean'||bySample,bar=kind==='bar',overall=mean&&x<0;
   const sample=samples===null?-1:samples?.sample??columns.findIndex(c=>c.type==='sample');
   const keyColumn=samples?.group??columns.findIndex(c=>c.type==='category'&&/^(组别|分组|group|condition)$/i.test(c.name));
@@ -65,13 +65,16 @@ const dataChart=(()=>{
    visible++;
    if(bySample&&!row[sample]?.trim())continue;
    if(row[y]===''||!valid(row[y],'number')||x>=0&&(row[x]===''||!valid(row[x],type)))continue;
-   pairs.push(row);indices.push(visible);
+   pairs.push(row);
+   if(summaryOnly)continue;
+   indices.push(visible);
    if(!groups.has(key)&&groups.size<=styles.length){
     const name=group<0?'全部':groupLabels&&Object.hasOwn(groupLabels,row[group])?groupLabels[row[group]]:row[group]||'（空白）';
     groups.set(key,{name,colorIndex:chosen?.get(key)??groups.size,rows:[],points:[],buckets:new Map()})
    }
   }
   const summary=summarize(pairs),skipped=visible-pairs.length;
+  if(summaryOnly)return {summary,skipped};
   const limit=()=>({summary,skipped,warning:groups.size>styles.length?
    '请在「对比分组」中选择需要比较的组，单图最多显示 8 个分组。':'请缩小筛选范围，单图最多显示 120 根柱或 5000 个点。'});
   if(groups.size>styles.length)return limit();

@@ -57,6 +57,41 @@ test('anonymous shell, scoped offline copies and separate per-round conflicts',a
  assert.equal((await pack()).items[0].revision,2)
 });
 
+test('offline actual times survive retries, legacy edits and conflicts independently of entry time',async t=>{
+ const {f,u,api,body,pack}=await setup(t);
+ const actualStart='2027-01-01T09:05',actualEnd='2027-01-01T09:30';
+ const captured=Date.parse('2027-01-01T11:00:00+08:00');
+ const submit={...body,captured,actualStart,actualEnd};
+ const review=async()=>(await f.api({...u,run:body.id},'report?review=1')).batches[0];
+ for(const invalid of [
+  {actualEnd:undefined},{actualStart:''},{actualEnd:actualStart},{actualEnd:'2027-01-01T09:04'},
+  {actualEnd:'2028-01-01T09:06'},{actualStart:'2026-02-30T09:05'},{status:'open'},{status:'skip',reason:'未完成'}
+ ])await api('field',{...submit,...invalid,mutation:randomUUID()},400);
+ assert.equal((await pack()).items[0].revision,0);
+ await api('field',submit);
+ await f.lab.close();f.start();
+ assert.ok((await api('field',submit)).replayed);
+ await api('field',{...submit,actualEnd:'2027-01-01T09:35'},409);
+ const {items:[task],answers:[saved]}=await pack();
+ assert.deepEqual([task.revision,task.actualMinutes,task.recorded],[1,25,captured]);
+ assert.deepEqual([saved.actualStart,saved.actualEnd],[actualStart,actualEnd]);
+ const summary=await review();
+ assert.deepEqual([summary.timed,summary.actualMinutes,summary.steps[0].median],[1,25,25]);
+ // An old client correcting a note has no time fields in its queued body.
+ const legacy={...body,base:1,reason:'补充备注',note:'新备注',mutation:randomUUID()};
+ await api('field',legacy);
+ const clear={...legacy,actualStart:'',actualEnd:'',reason:'撤销计时',mutation:randomUUID()};
+ await api('field',clear,409);
+ assert.equal((await pack()).answers[0].actualStart,actualStart);
+ assert.equal((await review()).actualMinutes,25);
+ await api('field',{...clear,base:2,mutation:randomUUID()});
+ assert.equal((await pack()).answers[0].actualStart,undefined);
+ assert.equal((await review()).timed,0);
+ const history=(await api('experiments?records=owner&task='+encodeURIComponent(body.key))).history;
+ assert.deepEqual(history.map(row=>row.actualEnd),[undefined,actualEnd,actualEnd]);
+ assert.equal(history.at(-1).captured,captured)
+});
+
 test('lost acknowledgements across restart do not duplicate photos, records or batch notes',async t=>{
  const {f,u,api,p,body,pack}=await setup(t);
  const note={action:'note',batch:p.record,id:p.id,text:'memo',mutation:randomUUID(),captured:body.captured};

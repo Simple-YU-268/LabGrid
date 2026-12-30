@@ -24,7 +24,7 @@ function estimates(type,value){
  // Use the chart's weighting and missing-value rules. Each group is a
  // separate comparison, not a single plot with a limit of eight series.
  for(const [group,rows] of groups){
-  const {summary}=LabChart.analyze(columns,rows,bySample,{samples:{sample:0}});
+  const {summary}=LabChart.analyze(columns,rows,bySample,{samples:{sample:0},summaryOnly:true});
   if(summary.n)results.push({group,mean:summary.mean,n:summary.n,rows:summary.rowCount})
  }
  return results

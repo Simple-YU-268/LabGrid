@@ -64,7 +64,7 @@ function travel(undo){
  persist();render()
 }
 function shell(){
- $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>
+ $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="知格 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">知格<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>
  ${mainNavigation('studio')}
  <div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}${iconBtn('help','使用说明','info')}</div></div>`;
  $('top').innerHTML=`<div class="workspace-title"><div class="grow"><div class="row"><button data-a="rename" class="rename"><h1 id="doc-name"></h1>${icon('edit')}</button></div><div id="totals" class="sub"></div></div><div class="row actions">${btn('library','模板库','library')+btnMain('run','试运行','play')}</div></div>`

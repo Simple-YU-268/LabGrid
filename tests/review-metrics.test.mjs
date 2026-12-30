@@ -58,3 +58,15 @@ test('step or field ambiguity omits only valid affected estimates; units and fie
   ambiguous:3
  })
 });
+
+test('summary-only analysis uses exactly the plotted sample weights and missing-value rules',()=>{
+ const columns=[{type:'sample'},{type:'number'},{type:'category',name:'分组'}];
+ const rows=[['01','0','A'],['01','10','A'],['1','0.05','A'],['01','-2e-3','B'],
+  ['01','','A'],['','0','B'],['  ','3','A'],['1','bad','A'],['02','-1','C']];
+ const opts={samples:{sample:0,group:2}};
+ for(const groupValues of [undefined,['A','B'],['missing']]){
+  const config={kind:'bar',x:-1,y:1,group:2,groupValues,aggregate:'sample',error:'none'};
+  const {summary,skipped}=LabChart.analyze(columns,rows,config,opts);
+  assert.deepEqual(LabChart.analyze(columns,rows,config,{...opts,summaryOnly:true}),{summary,skipped})
+ }
+});

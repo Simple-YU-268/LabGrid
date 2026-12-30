@@ -39,7 +39,7 @@ function toast(message,results){
 }
 function navigation(){
   const tabs=[['today','今日','today'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
-  $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="发酵手记 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">发酵手记</a>
+  $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="知格 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">知格</a>
     <nav class="nav dash-nav" aria-label="工作台">${tabs.map(([k,t,i])=>
       `<a class="tab" href="/#${k}">${icon(i)}${t}</a>`).join('')}</nav>
     <div class="tools"><a class="open-wiki" href="/wiki.html" aria-label="使用指南" title="使用指南">${icon('help')}<span>使用指南</span></a>

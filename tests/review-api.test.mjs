@@ -163,3 +163,48 @@ test('historical names survive a changed repeat count without conflating a liter
  assert.equal(metrics.length,0);
  assert.equal(unmatched[0].recorded,'核对')
 });
+
+test('detail decodes only the selected round, while unrelated corrections still invalidate its token',async t=>{
+ const {f,user,summary,write,review,create,at}=await setup(t);
+ const id=await create(1),run=await summary(id);
+ for(let i=0;i<run.items.length;i++)await write(run,i,{values:{width:String(i)},note:'轮次'+i});
+ const key=JSON.stringify(['核对',5,'number','宽度','mm','']);
+ const detail=(token,status=200)=>f.api(user,'results',{action:'reviewSource',links:[id],key,token},status);
+ const {token}=await review(id);
+ const parsed=[];
+ const parse=JSON.parse;
+ const mock=t.mock.method(JSON,'parse',(...args)=>{
+  const value=parse(...args);
+  if(value?.note?.startsWith('轮次'))parsed.push(value.note);
+  return value
+ });
+ const {batches:[{value}]}=await detail(token);
+ mock.mock.restore();
+ assert.deepEqual(parsed,['轮次4']);
+ assert.deepEqual([value.task,value.mean,value.version],[run.items[4].key,4,1]);
+ await write(run,0,{base:1,values:{width:'9'},reason:'复核'});
+ await detail(token,409);
+ // Even an empty same-name step makes the selected round ambiguous. It
+ // participates in name resolution despite having no snapshot to read.
+ const {docs:{draft}}=await f.api(at(id),'workspace');
+ draft.nodes.push({...draft.nodes[0],key:'another',count:1,offset:480});
+ await f.api(at(id),'workspace',{key:'draft',version:run.draftVersion,value:draft,mutation:randomUUID()});
+ const updated=await review(id);
+ assert.equal(updated.batches[0].ambiguous,6);
+ await detail(updated.token,409)
+});
+
+test('review preserves legacy completions and the experiment ordering of deferred exceptions',async t=>{
+ const {f,summary,write,review,create}=await setup(t);
+ const id=await create(1),run=await summary(id);
+ f.lab.db.prepare('INSERT INTO lab_task_marks VALUES(?,?,?)').run(id,run.items[5].key,Date.now());
+ await write(run,0,{status:'open',flagged:true,defer:'2027-04-01T12:30'});
+ await write(run,1,{flagged:true,actualStart:'2027-04-01T10:01',actualEnd:'2027-04-01T10:14'});
+ const {items,timing}=await summary(id);
+ const {batches:[batch]}=await review(id);
+ assert.equal(batch.completed,2);
+ assert.equal(batch.drafts,1);
+ for(const k of ['timed','completed','plannedMinutes','actualMinutes','delayed'])assert.equal(batch[k],timing[k]);
+ assert.deepEqual(batch.anomalies.map(a=>a.key),items.filter(i=>i.flagged).map(i=>i.key));
+ assert.deepEqual(batch.anomalies.map(a=>a.key),[run.items[1].key,run.items[0].key])
+});

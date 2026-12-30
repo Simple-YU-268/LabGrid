@@ -54,6 +54,14 @@ const api = async (path, action, data, cookie = '') => {
   return result;
 };
 assert.equal((await api('/healthz')).ok, true);
+const manifest=await (await api('/webapp.webmanifest')).json();
+assert.equal(manifest.short_name,'知格');
+assert.equal(manifest.id,'/');
+for(const icon of [...manifest.icons,{src:'/apple-touch-icon.png',sizes:'180x180'}]){
+  const image=Buffer.from(await (await api(icon.src)).arrayBuffer());
+  assert.equal(image.readUInt32BE(16)+'x'+image.readUInt32BE(20),icon.sizes);
+}
+assert.match(await (await api('/favicon.svg')).text(),/<svg /);
 assert.equal((await fetch(origin + '/api/timers')).status, 401);
 assert.equal((await fetch(origin + '/api/charts')).status,401);
 const login = await api('/api/session', 'login', {password: process.env.LAB_PASSWORD});

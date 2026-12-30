@@ -33,6 +33,8 @@ test('HTTP authentication, isolation, standalone manifest, icons, no third-party
  assert.equal((await get('/api/calendar')).status,401);
  assert.match(await (await get('/')).text(),/访问密码/);
  const manifest=await (await get('/webapp.webmanifest')).json();
+ assert.equal(manifest.id,'/');assert.equal(manifest.scope,'/');
+ assert.equal(manifest.name,'知格 · LabGrid');assert.equal(manifest.short_name,'知格');
  assert.equal(manifest.display,'standalone');assert.equal(manifest.start_url,'/');
  for(const i of [...manifest.icons,{src:'/apple-touch-icon.png',sizes:'180x180'}]){
   const image=Buffer.from(await (await get(i.src)).arrayBuffer());
@@ -42,6 +44,8 @@ test('HTTP authentication, isolation, standalone manifest, icons, no third-party
  await login();
  for(const path of ['/','/editor.html','/index.html','/editor','/archive.html']){
   const raw=await (await get(path,true)).text();
+  assert.match(raw,/<title>[^<]+ · 知格<\/title>/);
+  assert.match(raw,/name="apple-mobile-web-app-title" content="知格"/);
   assert.match(raw,/webapp.webmanifest/);assert.match(raw,/apple-touch-icon/);
   assert.ok(!raw.includes('https://'));
   for(const m of raw.matchAll(/(?:src|href)="([\/a-z0-9.-]+)"/g))assert.equal((await get('/'+m[1].replace(/^\//,''),true)).status,200,m[1]);

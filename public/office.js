@@ -36,7 +36,7 @@
  }
  const docs=doc?documentTools({api,trap,closeButtons,date,status}):null;
  async function library(){
-  document.title=label+' · 发酵手记';
+  document.title=label+' · 知格';
   $('office-new').href=home+(doc?'&':'?')+'new';
   $('office-new').textContent='新建'+label;
   for(const type of ['sheet','doc']){
@@ -96,7 +96,7 @@
  function versionLabel(){
   versions.hidden=!meta.id;
   status(meta.version?'上次保存 · v'+meta.version:'尚未保存');
-  document.title=(meta.name||label)+' · 发酵手记'
+  document.title=(meta.name||label)+' · 知格'
  }
  async function persist(copy=false){
   await engine.settle();

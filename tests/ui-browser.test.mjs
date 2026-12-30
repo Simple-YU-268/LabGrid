@@ -6,23 +6,22 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {fixturePage,exercise} from './ui-fixture.mjs';
+import {fieldPage,exerciseField} from './field-fixture.mjs';
 
 // Run with the hosted Linux runner's Chrome or a local Chrome. The fixture is
 // isolated from the network and from the developer's browser profile.
 const chrome=process.env.CHROME_BIN||['/usr/bin/google-chrome','/opt/google/chrome/chrome'].find(p=>existsSync(p));
-if(chrome){
- for(const [width,dark] of [[320,false],[390,true],[1280,false]]){
-  test(`dashboard navigation, reflow and keyboard focus (${width}, ${dark?'dark':'light'})`,t=>{
+function checkPage(t,width,dark,page,run){
    const dir=mkdtempSync(join(tmpdir(),'lab-ui-'));
    t.after(()=>rmSync(dir,{recursive:true,force:true}));
    const html=join(dir,'test.html');
    const script=`<script>
-    (${exercise.toString()})(window,true).then(()=>{
+    (${run.toString()})(window,true).then(()=>{
      const theme=getComputedStyle(document.documentElement).colorScheme;
      document.documentElement.dataset.outcome='passed-'+theme;
     }).catch(e=>{document.documentElement.dataset.outcome=e.message});
     </script>`;
-   writeFileSync(html,fixturePage().replace('</body>',()=>script+'</body>'));
+   writeFileSync(html,page().replace('</body>',()=>script+'</body>'));
    const result=spawnSync(chrome,[
     '--headless','--disable-gpu','--no-first-run','--disable-background-networking',
     '--user-data-dir='+join(dir,'profile'),'--window-size='+width+',940',
@@ -32,6 +31,11 @@ if(chrome){
    assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-500));
    const outcome=result.stdout.match(/<html[^>]*data-outcome="([^"]+)"/)?.[1];
    assert.equal(outcome,'passed-'+(dark?'dark':'light'))
-  })
+}
+if(chrome){
+ for(const [width,dark] of [[320,false],[390,true],[1280,false]]){
+  test(`dashboard navigation, reflow and keyboard focus (${width}, ${dark?'dark':'light'})`,
+   t=>checkPage(t,width,dark,fixturePage,exercise))
  }
+ test('offline times, validation and correction in a legacy pack',t=>checkPage(t,320,false,fieldPage,exerciseField))
 }

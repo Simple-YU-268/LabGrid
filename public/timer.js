@@ -9,8 +9,8 @@ const prefix='lab-clock-'+labAccount.scope+':';
 const cache=(k,v)=>{try{if(v===undefined)return localStorage.getItem(prefix+k);
   if(!v)localStorage.removeItem(prefix+k);else localStorage.setItem(prefix+k,v)}catch{}};
 let needsRefresh=false;
-let experiments=[],rows=[],recent=[],pick=cache('pick'),mode='',writing=false,requestSeq=0,
-    lastSync=0,reference=0,offline=false,initial=true,err='',activeStartId='',loading=false;
+let experiments=[],rows=[],recent=[],pick=cache('pick'),mode='',writing=null,requestSeq=0,
+    lastSync=0,reference=0,offline=false,initial=true,err='',activeStartId='',loading=null;
 let bus;try{bus=new BroadcastChannel('lab-timer-sync-v1:'+labAccount.scope);bus.onmessage=()=>{if(loading||writing)needsRefresh=true;else refresh()}}catch{}
 const current=()=>rows.find(r=>r.id===pick)||rows[0];
 const now=()=>reference+(performance.now()-lastSync);
@@ -49,7 +49,7 @@ alarm.innerHTML=`<h2 id="tc-alarm-title" class="flex">${icon('bell')}倒计时�
     <button type="button" class="btn primary" autofocus>知道了</button></div>`;
 document.body.append(alarm);
 const acknowledged=new Set((cache('ack')||'').split(',').filter(Boolean));
-let pending=[],audio,wakeAt=null,hiddenOffset=null,muted=cache('muted')==='1';
+let pending=[],audio,wakeAt=null,preWakeSeq=0,hiddenOffset=null,muted=cache('muted')==='1';
 function acknowledge(e){
   e.preventDefault();
   for(const id of pending)acknowledged.add(id);
@@ -93,8 +93,9 @@ function signal(){
 }
 function checkAlarms(){
   // Recheck remote pauses/stops on return, with a short offline fallback.
-  if(document.hidden||writing||(wakeAt!==null&&performance.now()-wakeAt<2000)||document.getElementById('lab-session-lock'))return;
+  if(document.hidden||(wakeAt!==null&&performance.now()-wakeAt<2000)||document.getElementById('lab-session-lock'))return;
   const due=rows.filter(r=>{
+    if(r.id===writing?.id)return false;
     if(!r.duration||r.paused!=null||r.ended!=null||r.experimentState!=='active'||acknowledged.has(r.id))return false;
     const over=elapsed(r)-r.duration;
     return over>=0&&(over<=86400000||pending.includes(r.id));
@@ -175,7 +176,7 @@ function paint(){
       <div class="tc-progress"></div></div>${offline?syncButton():''}`;
   }
   if(mode==='full'){
-    pop.innerHTML=`<div class="tc-frame"><div class="between tc-top"><div class="flex">${icon('flask')}发酵手记 <span> / </span> 实验计时</div>${button('close','收起计时','x','btn tc-min')}</div>
+    pop.innerHTML=`<div class="tc-frame"><div class="between tc-top"><div class="flex"><img src="/apple-touch-icon.png" width="24" height="24" alt="">知格 <span> / </span> 实验计时</div>${button('close','收起计时','x','btn tc-min')}</div>
       <div class="tc-center"><h2 id="tc-title">${safe(r.experimentName+' · '+r.label)}</h2>
         <div class="tc-face">${fmtState(r,true)}</div>
         <div class="tc-meta">开始于 ${stamp(r.started)} <span>北京</span></div>
@@ -197,7 +198,7 @@ function paint(){
 function feedback(){
   if(el('error'))el('error').textContent=err||'';
   document.querySelectorAll('.tc-sync').forEach(x=>{x.textContent=syncText();x.classList.toggle('tc-offline',offline)});
-  document.querySelectorAll('#tc-pop button,#tc-dock button').forEach(x=>x.disabled=writing);
+  document.querySelectorAll('#tc-pop button,#tc-dock button').forEach(x=>x.disabled=!!writing);
 }
 function tick(){
   checkAlarms();
@@ -229,13 +230,15 @@ function tick(){
     if(document.title!==title)document.title=title;
   }
 }
-async function transmit(change){
-  if(writing||(!change&&loading))return;
+async function transmit(change,replaceRead=false){
+  if(writing||(!change&&loading&&!replaceRead))return;
   const seq=++requestSeq;
   const first=initial;
-  if(change){writing=true;err='';feedback()}
-  loading=true;
+  loading?.abort();
+  if(change){writing=change;err='';feedback()}
+  else needsRefresh=false;
   const t=performance.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),31000);
+  loading=controller;
   let ok=false,rerender=false;
   try{
     const response=await labFetch('/api/timers?all=1',{method:change?'POST':'GET',cache:'no-store',signal:controller.signal,
@@ -247,8 +250,17 @@ async function transmit(change){
       throw Error(data.error||'未能获取服务器时间')
     }
     const at=performance.now();
-    reference=data.now+Math.min(180,(at-t)/2);lastSync=at;
-    if(document.hidden)hiddenOffset=Date.now()-at;
+    // A write sent before sleep can still succeed. Its timestamp may already
+    // be stale, so retain the bridged clock until the follow-up read.
+    if(seq>preWakeSeq){
+      const predicted=now(),server=data.now+Math.min(180,(at-t)/2);
+      // A delayed response must not rewind a live clock and fire twice.
+      // Trust a fresh sync after sleep, reconnect, or a larger clock change.
+      const lag=predicted-server;
+      reference=!initial&&!offline&&wakeAt===null&&lag>0&&lag<=at-t?predicted:server;
+      lastSync=at;
+      if(document.hidden)hiddenOffset=Date.now()-at;
+    }
     const diff=JSON.stringify([rows,recent])!==JSON.stringify([data.list,data.recent]);
     experiments=data.experiments||[];
     const old=pick;rows=data.list;recent=data.recent;
@@ -278,11 +290,11 @@ async function transmit(change){
   }finally{
     clearTimeout(timer);
     if(seq===requestSeq){
-      writing=loading=false;
+      writing=loading=null;
       if(audio&&!rows.some(r=>r.duration&&!r.paused&&!acknowledged.has(r.id))){
         audio.close().catch(()=>{});audio=null;
       }
-      if(wakeAt!==null&&t>=wakeAt)wakeAt=null;
+      if(seq>preWakeSeq)wakeAt=null;
       if(rerender)paint();else{feedback();tick()}
       if(needsRefresh){needsRefresh=false;queueMicrotask(refresh)}
     }
@@ -336,14 +348,16 @@ setInterval(()=>{if(!document.hidden)tick()},200);
 setInterval(()=>{if(!document.hidden)refresh()},30000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){hiddenOffset=Date.now()-performance.now();return}
-  wakeAt=performance.now();
+  wakeAt=performance.now();preWakeSeq=requestSeq;
   // Some mobile browsers suspend the monotonic clock during sleep. Bridge
   // this gap if offline. The next server timestamp replaces the estimate.
   if(hiddenOffset!==null){
     reference+=Math.max(0,Date.now()-wakeAt-hiddenOffset);
     hiddenOffset=null;
   }
-  if(loading||writing)needsRefresh=true;else refresh();
+  // Reconcile immediately, even when the suspended page left a read pending.
+  // Never cancel or repeat a user action.
+  if(writing)needsRefresh=true;else transmit(null,true);
 });
 for(const name of ['focus','online','pageshow'])window.addEventListener(name,refresh);
 function showTimerList(){

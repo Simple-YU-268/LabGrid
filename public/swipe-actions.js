@@ -63,12 +63,17 @@
   }
   close()
  },true);
+ // A foreground alert must receive the first Escape, even if it opened
+ // while a swipe was exposed. Let focus move between visible actions.
+ document.addEventListener('focusin',e=>{
+  if(open&&!open.querySelector('.swipe-actions').contains(e.target))close()
+ });
  document.addEventListener('keydown',e=>{
   if(!open)return;
   if(e.key==='Escape'){
    e.preventDefault();e.stopPropagation();
    open.querySelector('.run-more,.qr-summary')?.focus({preventScroll:true})
-  }
+  }else if(open.querySelector('.swipe-actions').contains(e.target))return;
   close()
  },true);
  document.addEventListener('scroll',close,true);

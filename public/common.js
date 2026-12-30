@@ -42,7 +42,7 @@ function miniTimer(){return '<button class="tc-mini" type="button" data-tc="full
 
 const mainViews=[
  ['guide','实验引导','引导','flow'],['studio','流程编辑器','流程','grid'],
- ['calendar','发酵日历','日历','cal'],['samples','样品台账','台账','tube'],['log','实验日志','日志','book']
+ ['calendar','实验日历','日历','cal'],['samples','样品台账','台账','tube'],['log','实验日志','日志','book']
 ];
 function mainNavigation(active){
  const home=active==='studio'?'index.html'+experimentQuery:location.pathname+location.search;

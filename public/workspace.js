@@ -245,7 +245,7 @@ function compare(k){
 }
 function download(data,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([plain(data)],{type:'application/json'}));
- a.download='发酵手记-'+name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ a.download='知格-'+name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 // Bound both depth and output for large sample ledgers.
 function versionDiff(old,current){

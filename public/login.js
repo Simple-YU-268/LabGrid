@@ -1,10 +1,16 @@
 const form=document.getElementById('access'),message=document.getElementById('feedback'),btn=form.querySelector('button');
 const activation=document.getElementById('activation'),codeLabel=document.getElementById('code-label');
-// Private routes can serve the login screen in place. Keep only the opaque
-// reminder fragment across login, without a redirect URL or persistent storage.
+// The login screen may be served in place on a protected route. Keep the
+// last notification intent, never a redirect URL supplied by a push.
+let openTimers=location.search==='?timers=1';
 navigator.serviceWorker?.addEventListener('message',e=>{
+ if(e.data?.type==='open-timers'){
+  openTimers=true;
+  message.textContent='登录后查看计时器。'
+ }
  if(e.data?.type==='open-step'&&typeof e.data.token==='string'&&/^[0-9a-f]{32}$/.test(e.data.token)){
-  history.replaceState(null,'','#step='+e.data.token);
+  openTimers=false;
+  history.replaceState(null,'',(location.search==='?timers=1'?location.pathname:'')+'#step='+e.data.token);
   message.textContent='登录后查看步骤提醒。'
  }
 });
@@ -35,7 +41,8 @@ form.onsubmit=async e=>{
    }
    try{localStorage.setItem('lab-auth-event',crypto.randomUUID())}catch{}
    form.reset();
-   if(location.pathname==='/login.html')location.replace('/'+(/^#step=[0-9a-f]{32}$/.test(location.hash)?location.hash:''));
+   if(openTimers)location.replace('/?timers=1');
+   else if(location.pathname==='/login.html')location.replace('/'+(/^#step=[0-9a-f]{32}$/.test(location.hash)?location.hash:''));
    else location.reload()
  }catch{message.textContent='暂时无法连接服务器，请重试。'}finally{btn.disabled=false}
 };

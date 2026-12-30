@@ -39,7 +39,7 @@ function rail(){return `<div class="between"><h3>实验流程</h3><span class="s
 const showPage=LabMotion.route();
 function draw(scroll=false){
  if(view!==urlView())setViewHash(view);
- $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="发酵手记 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">发酵手记<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>${mainNavigation(view)}<div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}<button class="btn only" data-a="more" aria-label="更多操作">${icon('more')}</button></div></div>`;
+ $('head').innerHTML=`<div class="wrap"><button type="button" class="brand" data-lab="home" aria-label="知格 · 订阅与设备" title="订阅与设备"><img src="/apple-touch-icon.png" width="32" height="32" alt="">知格<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none"><path d="m6 9 6 6 6-6"/></svg></button>${mainNavigation(view)}<div class="tools"><button type="button" class="btn tc-launch" data-tc="manage" aria-label="计时器">${icon('clock')}<span>计时器</span></button>${LabSync.control()}${btn('export','导出','down')}<button class="btn only" data-a="more" aria-label="更多操作">${icon('more')}</button></div></div>`;
  $('app').innerHTML=`<section class="hero"><div><div class="row"><span class="hero-id mono">${safe(s.id)}</span><span class="sim">${icon('play')}流程演练</span></div><h1>批次记录与归档</h1><div class="row"><span class="meta">${icon('user')}${safe(s.owner)}</span><span class="meta">${icon('cal')}${fmt(s.seed||s.plan,true).slice(0,10)} ${s.seed?'启动':'计划启动'}</span><span class="meta">${icon('clock')}7 个阶段 · 5 轮登记</span></div></div></section>
  ${!saved?note('保存失败，请先导出备份。',true):''}
  ${view==='guide'?`<div class="layout"><aside class="rail panel">${rail()}</aside><div style="min-width:0"><button class="mobile-rail" data-a="rail"><span class="flex">${icon('flow')} 第 ${stage()+1} / 7 阶段 · ${stages[stage()]}</span><span class="green">全部流程</span></button><section class="content panel" id="task">${guide()}</section></div></div>`:`<section class="content panel">${view==='calendar'?calendar():view==='samples'?ledger():journal()}</section>`}
@@ -134,7 +134,7 @@ function archive(){
 }
 function calendar(){
  const plan=calendarEvents();
- return title('发酵日历',s.customOnly?'批次引导预览 · 尚未启用内置日程':'当前批次 · 已保存的日程',`<div class="row"><button type="button" data-lab="cal" class="btn primary">${icon('cal')}订阅 iCal</button>${btn('nav:custom','预览编辑器草稿','grid')+btn('ics','导出批次日历','cal')}</div>`)+
+ return title('实验日历',s.customOnly?'批次引导预览 · 尚未启用内置日程':'当前批次 · 已保存的日程',`<div class="row"><button type="button" data-lab="cal" class="btn primary">${icon('cal')}订阅 iCal</button>${btn('nav:custom','预览编辑器草稿','grid')+btn('ics','导出批次日历','cal')}</div>`)+
  `<div class="between bottom"><div class="sub">${s.zero?'实际':'预计'} T0　${fmt(zero(),true)}</div>${locked()?'':act('booking',s.hplc?'修改 复核预约':'添加 复核预约','edit')}</div>`+conflict()+
  plan.map(([time,name,d,p])=>`<div class="event ${p===s.pos?'current':''}"><div class="stamp">${fmt(time)}<span class="fine" style="display:block">${['周日','周一','周二','周三','周四','周五','周六'][new Date(time+':00Z').getUTCDay()]}</span></div><div><b>${name}</b><p class="sub">${d}</p></div>${p===s.pos?btn('nav:guide','继续记录','','btn tint'):tag(p===9&&s.hplc?'固定预约':p<s.pos?'已登记':'计划','neutral')}</div>`).join('')+foot('日历订阅随排期更新，导出文件只保留当前版本。',btn('nav:guide','返回引导','flow'))
 }
@@ -293,7 +293,7 @@ function onAction(a){
  case 'addNote':if(!val('note'))return fail('请先填写笔记。');return commit('笔记 · '+val('note'));
  case 'booking':return modal('复核预约记录',dt('固定时点 · 留空可移除','booking',s.hplc)+`<p class="sub top">仅在本批演练中记录，不会向其他人发送邀请。</p>`,'book','保存预约');
  case 'book':if(val('booking')&&!valid('booking'))return fail('请核对预约时间。');s.hplc=val('booking');return commit(s.hplc?'登记 复核预约':'清除 复核预约',s.hplc);
- case 'export':return modal('导出实验记录',`<div class="row"><a class="btn primary" href="/archive.html${safe(experimentQuery)}#report">实验报告与打包下载</a><a class="btn" href="/archive.html${safe(experimentQuery)}#files">图片与附件</a></div><p class="sub">报告使用已同步的记录，请等待同步完成。</p>`+menu([['subscribe','订阅 iCal','复制长期订阅链接或在系统日历打开','cal'],['csv','样品台账 · CSV','包含计划与实际时间、指标 A 和 B 的读数及异常','grid'],['report','实验日志 · TXT','批次小结、组别、例外和逐项操作记录','book'],['json','完整记录 · JSON','含设置、编号、样品、时间与操作历史','down'],['ics','发酵日历 · ICS','导出计划事件，导入设备日历后查看','cal'],['labels','样品标签 · CSV','按轮次与编号排列，用于核对或印制标签','tube']]));
+ case 'export':return modal('导出实验记录',`<div class="row"><a class="btn primary" href="/archive.html${safe(experimentQuery)}#report">实验报告与打包下载</a><a class="btn" href="/archive.html${safe(experimentQuery)}#files">图片与附件</a></div><p class="sub">报告使用已同步的记录，请等待同步完成。</p>`+menu([['subscribe','订阅 iCal','复制长期订阅链接或在系统日历打开','cal'],['csv','样品台账 · CSV','包含计划与实际时间、指标 A 和 B 的读数及异常','grid'],['report','实验日志 · TXT','批次小结、组别、例外和逐项操作记录','book'],['json','完整记录 · JSON','含设置、编号、样品、时间与操作历史','down'],['ics','实验日历 · ICS','导出计划事件，导入设备日历后查看','cal'],['labels','样品标签 · CSV','按轮次与编号排列，用于核对或印制标签','tube']]));
  case 'csv':case 'json':case 'report':case 'labels':case 'ics':return download(cmd);
  }
 }
@@ -316,7 +316,7 @@ function download(type){
  if(type==='ics'){
   const stamp=v=>add(v,-8).replace(/[-:]/g,'')+'00Z';
   mime='text/calendar';file='排期.ics';
-  str=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fermentation Notes//Batch//ZH','CALSCALE:GREGORIAN',...calendarEvents().flatMap(([t,name,d,p])=>['BEGIN:VEVENT','UID:'+s.id+'-'+s.plan.slice(0,10)+'-'+p+'@fermentation.local','DTSTAMP:'+stamp(now()),'DTSTART:'+stamp(t),'SUMMARY:演练 '+s.id+' '+name,'DESCRIPTION:'+d,'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:实验日程提示','END:VALARM','END:VEVENT']),'END:VCALENDAR',''].join('\r\n')
+  str=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//LabGrid//Batch//ZH','CALSCALE:GREGORIAN',...calendarEvents().flatMap(([t,name,d,p])=>['BEGIN:VEVENT','UID:'+s.id+'-'+s.plan.slice(0,10)+'-'+p+'@fermentation.local','DTSTAMP:'+stamp(now()),'DTSTART:'+stamp(t),'SUMMARY:演练 '+s.id+' '+name,'DESCRIPTION:'+d,'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:实验日程提示','END:VALARM','END:VEVENT']),'END:VCALENDAR',''].join('\r\n')
  }
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([str],{type:mime+';charset=utf-8'}));
  link.href=url;link.download=prefix+file;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);if(M.open)M.close();toast('已生成 '+file)

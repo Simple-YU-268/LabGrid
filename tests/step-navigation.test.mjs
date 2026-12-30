@@ -28,7 +28,7 @@ function worker(){
 test('step clicks carry only the validated token and cannot navigate an editor or arbitrary URL',async()=>{
  const {push,click,windows,tabs}=worker();
  const n=await push({type:'step',title:'secret',body:'步骤提醒',tag:'tag',token,url:'https://external.invalid',id:'private'});
- assert.equal(n.title,'发酵手记');
+ assert.equal(n.title,'知格');
  assert.equal(n.body,'步骤提醒');
  assert.equal(n.tag,'tag');
  assert.deepEqual({...n.data},{type:'step',token});
@@ -72,5 +72,34 @@ test('login preserves a reminder on the protected home page and allows no extern
   assert.equal(location.hash,'#step='+token);
   await fields.access.onsubmit({preventDefault(){}});
   assert.deepEqual(calls,[pathname==='/login.html'?'/#step='+token:'reload'])
+ }
+});
+
+test('timer clicks skip closed tabs, then use a live timer page or reopen the list',async()=>{
+ const {click,tabs,windows}=worker();
+ const messages=[];
+ tabs.push({url:origin+'/',focus:async()=>{throw Error('suspended')}});
+ tabs.push({url:origin+'/editor.html',focus:async()=>{},postMessage:data=>messages.push(data.type)});
+ await click();
+ assert.deepEqual(messages,['open-timers']);
+ assert.deepEqual(windows,[]);
+ tabs.pop();
+ await click();
+ assert.deepEqual(windows,['/?timers=1'])
+});
+
+test('a timer notification received while signed out opens the list after login',async()=>{
+ for(const pathname of ['/','/editor.html','/archive.html']){
+  const calls=[],elements={username:{value:'user'},password:{value:'pass'}};
+  const fields={access:{elements,reset(){},querySelector:()=>({})},feedback:{},activation:{hidden:true}};
+  const location={pathname,hash:'',replace:p=>calls.push(p),reload:()=>calls.push('reload')};
+  let message;
+  runInNewContext(read('login.js'),{navigator:{serviceWorker:{addEventListener:(_,fn)=>{message=fn}}},
+   document:{getElementById:id=>fields[id]},history:{replaceState:(_,__,v)=>{location.hash=v}},location,
+   fetch:async()=>({ok:true,json:async()=>({})})});
+  message({data:{type:'open-timers',url:'https://external.invalid'}});
+  assert.match(fields.feedback.textContent,/计时器/);
+  await fields.access.onsubmit({preventDefault(){}});
+  assert.deepEqual(calls,['/?timers=1'])
  }
 });

@@ -12,7 +12,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 // Exercise the real page clock with deterministic server and monotonic times.
 async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false}={}){
   const nodes=new Map(),intervals=new Map(),calls=[],signals=[];
-  let sleep=0;
+  let sleep=0,delayed;
   function element(){
     const on={};
     return {on,open:false,shown:0,innerHTML:'',classList:{toggle(){}},setAttribute(){},
@@ -36,6 +36,7 @@ async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false}={
       calls.push(options.method);
       if(offline)throw Error('offline');
       const data=structuredClone({list:rows,now:start+time+sleep,recent:[]});
+      if(delayed){const wait=delayed;delayed=null;await wait.promise}
       return {ok:true,json:async()=>data};
     }
   });
@@ -43,6 +44,8 @@ async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false}={
   return {alarm:nodes.get('tc-alarm'),items,calls,signals,document,window,
     tick(ms=0){time+=ms;intervals.get(200)()},
     sleep(ms){sleep+=ms},
+    delayNext(){delayed=Promise.withResolvers();return delayed.resolve},
+    pause(){return document.on.click({target:{closest:()=>({dataset:{tc:'pause'}})}})},
     hide(){document.hidden=true;document.on.visibilitychange()},
     async show(failed=false){offline=failed;document.hidden=false;document.on.visibilitychange();await settle()},
     ack(){nodes.get('tc-alarm').on.click({preventDefault(){}})}};
@@ -76,6 +79,63 @@ test('hidden pages reconcile pauses and remote stops before catch-up, with offli
   assert.equal(alarm.open,true);assert.match(items.innerHTML,/running/);
   assert.doesNotMatch(items.innerHTML,/paused|stopped/);
   rows.length=0;await show();assert.equal(alarm.open,false);
+});
+
+test('a read stuck since before sleep cannot trigger an alarm stopped on another device',async()=>{
+  const rows=[timer('stopped')];
+  const {window,delayNext,hide,sleep,tick,show,alarm,calls}=await clock(rows);
+  const release=delayNext();
+  window.on.focus();
+  hide();sleep(1500);rows.length=0;
+  await show();
+  tick(2100);
+  const falseAlarm=alarm.open;
+  release();await settle();
+  assert.equal(falseAlarm,false);
+  assert.equal(alarm.shown,0);
+  assert.deepEqual(calls,['GET','GET','GET']);
+});
+
+test('a stale read cannot undo the offline deadline correction when the monotonic clock slept',async()=>{
+  const {window,delayNext,hide,sleep,show,alarm,signals}=await clock([timer('elapsed')]);
+  const release=delayNext();
+  window.on.focus();
+  hide();sleep(1500);
+  await show(true);
+  release();await settle();
+  assert.equal(alarm.open,true);
+  assert.equal(signals.length,1);
+});
+
+test('a pause in flight is never replayed on wake and preserves the offline clock for other timers',async()=>{
+  const rows=[timer('paused'),timer('running')];
+  const {delayNext,pause,hide,sleep,show,alarm,items,calls}=await clock(rows);
+  rows[0].paused=start+100;
+  const release=delayNext(),write=pause();
+  hide();sleep(1500);
+  await show(true);
+  assert.deepEqual(calls,['GET','POST']);
+  release();await write;await settle();
+  assert.deepEqual(calls,['GET','POST','GET']);
+  assert.equal(alarm.open,true);
+  assert.match(items.innerHTML,/running/);
+  assert.doesNotMatch(items.innerHTML,/paused/);
+});
+
+test('a slow pause request does not delay another timer in the foreground',async()=>{
+  const rows=[timer('paused'),timer('running')];
+  const {delayNext,pause,tick,alarm,items,signals}=await clock(rows);
+  rows[0].paused=start+100;
+  const release=delayNext(),write=pause();
+  tick(1000);
+  const onTime=alarm.open,labels=items.innerHTML;
+  release();await write;
+  assert.equal(onTime,true);
+  assert.match(labels,/running/);
+  assert.doesNotMatch(labels,/paused/);
+  assert.equal(alarm.open,true);
+  tick(1000);
+  assert.equal(signals.length,1);
 });
 
 test('acknowledgment survives reload, remote pause/resume and other tabs but stays within an account',async()=>{

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {readdirSync} from 'node:fs';
+import {readdirSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import {fixture} from './lab-fixture.mjs';
 
 const plan='2028-06-12T09:00',group='甲 & 乙';
@@ -161,4 +163,34 @@ test('upgrading an existing database preserves all execution records and creates
  await api('results',request);
  await f.lab.close();f.start();
  assert.deepEqual(readdirSync(dir),[file])
+});
+
+test('online backup restores a frozen review and its corrected history without replaying old device edits',async t=>{
+ const {f,api,user,a,details,request}=await setup(t);
+ const {id}=await api('results',request);
+ const {batches}=await details(request.token);
+ const {task,version,sourceDraft}=batches[0].value;
+ await api('experiments',{action:'record',id:a,key:task,draftVersion:sourceDraft,base:version,
+  correction:{rowId:'second',unit:'mm',previous:'14',value:'20'},reason:'复核'});
+ const path=savedPath(id),history='experiments?records='+a+'&task='+encodeURIComponent(task);
+ const fixed=await api(path),journal=await api(history);
+ assert.equal(fixed.sourceState,'changed');
+ assert.equal(journal.history.length,2);
+ const execute=(script,dir,input)=>execFileSync(process.execPath,
+  [fileURLToPath(new URL('../scripts/'+script+'.mjs',import.meta.url))],
+  {env:{...process.env,DATA_DIR:dir},input,stdio:'pipe',timeout:12000});
+ const backup=readFileSync(execute('backup',f.dir).toString().trim());
+ const target=join(f.dir,'restored');
+ execute('restore-db',target,backup);
+ await f.lab.close();
+ f.options.filename=join(target,'lab.sqlite');
+ f.start();
+ await f.api(user,path,undefined,401);
+ const signedIn=await f.login();
+ assert.notEqual(signedIn.scope,user.scope);
+ await f.api({...signedIn,scope:user.scope},'results',request,403);
+ assert.deepEqual(await f.api(signedIn,path),fixed);
+ assert.deepEqual(await f.api(signedIn,history),journal);
+ assert.equal((await f.api(signedIn,'results',request)).id,id);
+ assert.equal((await f.api(signedIn,'results?reviews=1')).results.length,1)
 });

@@ -73,7 +73,7 @@ function showCalendar(){
  ${a(c.enabled?'save':'enable',c.enabled?'更新订阅内容':'生成订阅链接','btn primary lab-wide')}`)
 }
 function install(){
- shell(`<div class="lab-app"><img src="/apple-touch-icon.png" width="60" height="60" alt=""><div><b>发酵手记</b><small>${standalone()?'已从主屏幕打开':'网页 App · 使用同一个私人工作区'}</small></div></div>
+ shell(`<div class="lab-app"><img src="/apple-touch-icon.png" width="60" height="60" alt=""><div><b>知格 · LabGrid</b><small>${standalone()?'已从主屏幕打开':'网页 App · 使用同一个私人工作区'}</small></div></div>
  ${standalone()?`<p class="lab-desc">已从主屏幕打开，可以设置实验步骤和倒计时提醒。</p>${a('push','管理通知','btn primary lab-wide')}`:
  `<ol class="lab-steps">
    <li><b>用 Safari 打开本站</b><p>请使用服务器的 HTTPS 地址。如果正在使用内置浏览器，请先在 Safari 中打开。</p></li>

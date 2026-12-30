@@ -77,7 +77,7 @@ test('service worker caches only public assets and leaves APIs and calendar URLs
  const {fire,cached}=worker();
  await fire('install');
  await fire('activate');
- assert.deepEqual(cached.sort(),['/appearance.css','/apple-touch-icon.png','/data-model.js','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js','/sample-inputs.css','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/wiki.css','/wiki.html','/wiki.js']);
+ assert.deepEqual(cached.sort(),['/appearance.css','/apple-touch-icon.png','/data-model.js','/favicon.svg','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js','/sample-inputs.css','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/wiki.css','/wiki.html','/wiki.js']);
  for(const path of ['/cal/private.ics','/api/field','/api/attachments','/api/datasets','/api/charts','/api/workspace','/api/timers','/api/push','/api/calendar']){
   await fire('fetch',{request:{url:'https://lab.example.org'+path,method:'GET',mode:'navigate'},respondWith:()=>assert.fail('unexpected interception')})
  }
@@ -107,4 +107,26 @@ test('offline home, workbook and editor navigation return the anonymous cached p
   handlers.fetch({request:{url:self.location.origin+path,method:'GET',mode:'navigate'},respondWith(p){response=p}});
   assert.equal(await response,path==='/field.js'?path:'/offline.html')
  }
+});
+
+test('a previous worker and an old cache cannot announce that the new offline form is ready',async()=>{
+ const noop=()=>{},flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const old={state:'activated'},next={state:'installing'};
+ const registration={active:old,update:async()=>{registration.installing=next}};
+ const serviceWorker={register:async()=>registration,controller:old,ready:Promise.resolve(registration)};
+ const install={},document={body:{dataset:{scope:'test'}},addEventListener:noop,
+  getElementById:key=>key==='install'?install:{addEventListener:noop}};
+ let advance;
+ runInNewContext(readFileSync(new URL('../public/field.js',import.meta.url),'utf8'),{
+  navigator:{serviceWorker,onLine:true},document,recordInputs:()=>({}),caches:{match:async()=>true},
+  addEventListener:noop,setInterval:noop,setTimeout:fn=>{advance=fn}
+ });
+ await flush();
+ assert.equal(install.textContent,'正在准备离线页面…');
+ next.state='activated';
+ advance();await flush();
+ assert.equal(install.textContent,'正在准备离线页面…');
+ serviceWorker.controller=next;
+ advance();await flush();
+ assert.equal(install.textContent,'离线页面已就绪。')
 });

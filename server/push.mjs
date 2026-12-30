@@ -85,7 +85,7 @@ export function createPush(db, { origin, send = sendNotification }) {
     try {
       if (!trusted(d.endpoint)) return { statusCode: 410 };
       await send({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
-        JSON.stringify({ title: '发酵手记', body, tag, ...payload }),
+        JSON.stringify({ title: '知格', body, tag, ...payload }),
         { vapidDetails, TTL: ttl, urgency: 'high', topic: tag, timeout: 10_000 });
       return null;
     } catch (error) {

@@ -41,7 +41,7 @@
   }
   menu.open=!narrow.matches;
   query.value='';search();
-  document.title=current.querySelector('h1').textContent+' · 发酵手记';
+  document.title=current.querySelector('h1').textContent+(current===articles[0]?'':' · 知格');
   if(focus)item.firstElementChild.focus({preventScroll:true});
   if(item===current)window.scrollTo(0,0);
   else item.scrollIntoView({block:'start'})

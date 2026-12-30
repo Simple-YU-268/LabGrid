@@ -4,8 +4,14 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  const $=id=>document.getElementById(id),dialog=$('modal'),identity=document.body.dataset;
  // A cached home page cannot resolve a reminder against the signed-in account.
  // Keep offline edits intact and retry the original token only on user request.
- if(!identity.scope&&['/','/dashboard.html'].includes(location.pathname)){
+ if(!identity.scope){
   const notice=document.createElement('p');notice.setAttribute('role','alert');
+  const timers=()=>{
+   notice.textContent='计时器需要联网查看。';
+   const link=document.createElement('a');link.textContent='重新打开计时器';
+   link.href=(location.pathname==='/'?'/dashboard.html':'/')+'?timers=1';
+   notice.append(link);$('message').before(notice)
+  };
   const explain=token=>{
    notice.textContent='请联网后核对提醒对应的轮次。';
    if(typeof token==='string'&&/^[0-9a-f]{32}$/.test(token)){
@@ -15,7 +21,11 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
    $('message').before(notice)
   };
   if(location.hash.startsWith('#step='))explain(location.hash.slice(6));
-  navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open-step')explain(e.data.token)})
+  else if(location.search==='?timers=1')timers();
+  navigator.serviceWorker?.addEventListener('message',e=>{
+   if(e.data?.type==='open-step')explain(e.data.token);
+   else if(e.data?.type==='open-timers')timers()
+  })
  }
  const when=t=>new Date(t+28800000).toISOString().slice(0,16),stamp=t=>when(t).replace('T',' ');
  const btn=(act,label,icon,cls='',attrs='')=>`<button type="button" data-do="${act}" class="${cls}" ${attrs}>${safe(label)}</button>`;
@@ -30,7 +40,14 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  const index=(a,label,i,cls)=>btn(a,label,'',cls,'data-index="'+i+'"');
  const pack=id=>vault.state.packs.find(p=>p.id===id);
  const node=(p,i)=>p.nodes.find(n=>n.key===i.step);
- const answer=(p,i)=>p.answers.find(a=>a.key===i.key);
+ function answer(p,i){
+  const a=p.answers.find(a=>a.key===i.key);
+  // v5.15.0 packs only carry actual times as milliseconds on the task.
+  if(a&&!a.actualStart&&Number.isFinite(i.actualStart)&&Number.isFinite(i.actualEnd))
+   return {...a,actualStart:when(i.actualStart),actualEnd:when(i.actualEnd)};
+  return a
+ }
+ const elapsed=(start,end)=>(Date.parse(end+':00+08:00')-Date.parse(start+':00+08:00'))/60000;
  const save=patch=>vault.save({...vault.state,...patch});
  const sendError=e=>e.status||e.name==='Error'?e.message:'连接中断，已保存的本机内容会在下次同步时重试。';
  function network(){
@@ -76,6 +93,8 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
     Array.isArray(value)?value.join('、'):typeof value==='boolean'?value?'已勾选':'未勾选':value;
    return f.label+'　'+(display||'—')+(f.unit?' '+f.unit:'')
   });
+  if(b.actualStart&&b.actualEnd)lines.push('实际起止　'+b.actualStart.replace('T',' ')+' – '+b.actualEnd.replace('T',' ')+' · '+elapsed(b.actualStart,b.actualEnd)+' 分钟');
+  else if(b.actualStart===''&&b.actualEnd==='')lines.push('实际起止　清空');
   return '<pre>'+safe([...lines,new Map(statuses).get(b.status),b.flagged?'异常':'',b.note,b.reason,b.text,b.caption,b.filename].filter(Boolean).join('\n')||'（空）')+'</pre>'
  }
  async function exclusive(work){
@@ -194,8 +213,31 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
   }
   return i.roster
  }
+ function bindRecord(form,previous,correction){
+  const {status,reason,actualStart:start,actualEnd:end}=form.elements;
+  const panel=$('actual-time'),hint=$('time-hint'),clear=$('time-clear');
+  function update(){
+   const done=status.value==='done',filled=start.value||end.value;
+   reason.required=!!correction||status.value==='skip';
+   reason.parentElement.hidden=!reason.required&&!reason.value;
+   panel.hidden=start.disabled=end.disabled=!done;
+   hint.hidden=done||(!filled&&!previous&&status.value==='skip');
+   hint.textContent=filled||previous?'仅完成记录保留实际起止，本次保存将移除时间。':'选择「完成」后可补录实际起止。';
+   clear.hidden=!filled;
+   const minutes=elapsed(start.value,end.value);
+   $('time-summary').textContent=!filled?(previous?'将清空':'选填'):
+    minutes>0&&minutes<=525600?minutes+' 分钟':'请核对时间'
+  }
+  status.onchange=panel.oninput=()=>{$('run-error').textContent='';update()};
+  clear.onclick=()=>{start.value=end.value='';start.dispatchEvent(new Event('input',{bubbles:true}));start.focus()};
+  start.oninvalid=end.oninvalid=()=>{panel.open=true};
+  update()
+ }
  function edit(action,p,i,old){
-  const fields=i?node(p,i).fields:[],prior=old?.body||(i&&answer(p,i))||{};
+  const fields=i?node(p,i).fields:[],latest=i&&answer(p,i),prior=old?.body||latest||{};
+  // An omitted pair preserves server times. An explicit empty pair clears
+  // them, including when a queued correction is reopened after a conflict.
+  const times=prior.actualStart===undefined?latest||{}:prior;
   const changed=i&&prior.fields&&JSON.stringify(prior.fields)!==JSON.stringify(fields);
   const correction=old&&i&&(old.body.base!==i.revision||old.body.draftVersion!==p.draftVersion);
   const html=action==='record'?`
@@ -206,13 +248,23 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
    <label>现场备注<textarea name="note" maxlength="2000">${safe(prior.note)}</textarea></label>
    <label class="flex"><input type="checkbox" name="flagged" ${prior.flagged?'checked':''}>标记异常</label>
    <label>处理方式<select name="status">${options(statuses,prior.status||i.status)}</select></label>
-   <label>更正或跳过原因<textarea name="reason" maxlength="500" ${i.done||correction?'required':''}>${safe(prior.reason)}</textarea></label>`:
+   <small id="time-hint"></small>
+   <details id="actual-time">
+    <summary>实际起止 · <span id="time-summary" aria-live="polite"></span></summary>
+    <div class="time-pair">
+     <label>实际开始<input type="datetime-local" name="actualStart" min="2020-01-01T00:00" max="2100-12-31T23:59" value="${safe(times.actualStart)}"></label>
+     <label>实际结束<input type="datetime-local" name="actualEnd" min="2020-01-01T00:00" max="2100-12-31T23:59" value="${safe(times.actualEnd)}"></label>
+    </div>
+    <div class="between"><small>北京时间 · 留空不计耗时</small><button type="button" id="time-clear">清空起止</button></div>
+   </details>
+   <label>更正或跳过原因<textarea name="reason" maxlength="500">${safe(prior.reason)}</textarea></label>`:
    action==='photo'?`<label>选择图片 · 单张最多 12 MiB<input type="file" name="file" accept="image/*" required></label>
     <label>图片说明<input name="caption" maxlength="500"></label>`:
    `<label>快速日志<textarea name="text" rows="5" maxlength="2000" required>${safe(prior.text)}</textarea></label>`;
   const title=i?.title||(action==='note'?'快速日志':'实验图片');
   show(title,`<small>${safe(p.name)}</small><form>${html}<button class="primary">保存到本机并排队</button></form>`);
   const form=dialog.querySelector('form');bind(form,fields);
+  if(action==='record')bindRecord(form,latest?.actualStart,i.done||correction);
   form.oninput=()=>{dirty=true};
   form.onsubmit=e=>{
    e.preventDefault();
@@ -220,6 +272,16 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
     const data=Object.fromEntries(new FormData(form));
     const body={id:p.id,action,mutation:crypto.randomUUID(),captured:old?.body.captured||Date.now()};
     if(action==='record'){
+     const {actualStart,actualEnd}=data;
+     if(data.status==='done'&&(actualStart||actualEnd||times.actualStart!==undefined)){
+      const minutes=elapsed(actualStart,actualEnd);
+      if((actualStart||actualEnd)&&!(minutes>0&&minutes<=525600)){
+       $('actual-time').open=true;
+       form.elements[actualStart?'actualEnd':'actualStart'].focus();
+       throw Error(!actualStart||!actualEnd?'请同时填写实际开始和结束，或同时留空。':'实际结束须晚于开始，单次时长不能超过 365 天。')
+      }
+      Object.assign(body,{actualStart,actualEnd})
+     }
      if((i.done||correction||data.status==='skip')&&!data.reason.trim())throw Error('请填写更正或跳过原因。');
      const values=readAnswers(fields,data);if(!values)return;
      if(data.status==='done')for(const f of fields){
@@ -304,14 +366,21 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  network();
  if('serviceWorker' in navigator&&identity.scope){
   $('install').textContent='正在准备离线页面…';
-  navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready)
-   .then(async()=>{
-    for(let i=0;i<20;i++){
-     if(await caches.match('/field-store.js')){$('install').textContent='离线页面已就绪。';return}
-     await new Promise(resolve=>setTimeout(resolve,500))
+  navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(async registration=>{
+   // ready can resolve with the old worker while its replacement is still
+   // installing. Wait for the chosen worker to own this page and its shell.
+   if(registration.active&&!registration.installing&&!registration.waiting)await registration.update();
+   const worker=registration.installing||registration.waiting||registration.active;
+   for(let i=0;i<40&&worker&&worker.state!=='redundant';i++){
+    if(worker.state==='activated'&&navigator.serviceWorker.controller===worker){
+     const files=await Promise.all(['/offline.html','/field.js','/field-store.js'].map(path=>caches.match(path)));
+     if(files.every(Boolean)){$('install').textContent='离线页面已就绪。';return}
+     break
     }
-    throw Error('离线安装未完成')
-   })
+    await new Promise(resolve=>setTimeout(resolve,250))
+   }
+   throw Error('离线安装未完成')
+  })
    .catch(()=>$('install').textContent='离线页面安装失败，请联网刷新后再试。')
  }else if(!('serviceWorker' in navigator))$('install').textContent='浏览器不支持离线启动，请检查 HTTPS。'
 })();
