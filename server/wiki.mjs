@@ -8,7 +8,7 @@ const inline=s=>escape(s).replace(/\[([^\]]+)\]\((en\/README|[A-Za-z-]+)\.md\)|\
  (raw,text,page,bold,code)=>{
   if(code)return '<code>'+code+'</code>';
   if(bold)return '<strong>'+bold+'</strong>';
-  if(page==='en/README')return '<a href="https://github.com/Simple-YU-268/fermentation-notes/blob/main/docs/wiki/en/README.md" lang="en">'+text+'</a>';
+  if(page==='en/README')return '<a href="https://github.com/Simple-YU-268/LabGrid/blob/main/docs/wiki/en/README.md" lang="en">'+text+'</a>';
   return pages.includes(page)?'<a href="#'+page+'">'+text+'</a>':raw
  });
 const cells=row=>row.slice(1,-1).split('|').map(c=>inline(c.trim()));
