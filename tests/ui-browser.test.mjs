@@ -6,12 +6,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {fixturePage,exercise} from './ui-fixture.mjs';
+import {viewportPage,exerciseViewport} from './viewport-fixture.mjs';
 import {fieldPage,exerciseField} from './field-fixture.mjs';
 
 // Run with the hosted Linux runner's Chrome or a local Chrome. The fixture is
 // isolated from the network and from the developer's browser profile.
 const chrome=process.env.CHROME_BIN||['/usr/bin/google-chrome','/opt/google/chrome/chrome'].find(p=>existsSync(p));
-function checkPage(t,width,dark,page,run){
+function checkPage(t,width,dark,page,run,height=940){
    const dir=mkdtempSync(join(tmpdir(),'lab-ui-'));
    t.after(()=>rmSync(dir,{recursive:true,force:true}));
    const html=join(dir,'test.html');
@@ -24,7 +25,7 @@ function checkPage(t,width,dark,page,run){
    writeFileSync(html,page().replace('</body>',()=>script+'</body>'));
    const result=spawnSync(chrome,[
     '--headless','--disable-gpu','--no-first-run','--disable-background-networking',
-    '--user-data-dir='+join(dir,'profile'),'--window-size='+width+',940',
+    '--user-data-dir='+join(dir,'profile'),'--window-size='+width+','+height,
     ...(dark?['--force-dark-mode']:[]),
     '--virtual-time-budget=2000','--dump-dom',pathToFileURL(html).href
    ],{encoding:'utf8',timeout:30000});
@@ -33,6 +34,8 @@ function checkPage(t,width,dark,page,run){
    assert.equal(outcome,'passed-'+(dark?'dark':'light'))
 }
 if(chrome){
+ test('installed app keeps settings and navigation in the visible viewport after keyboard changes',
+  t=>checkPage(t,440,true,viewportPage,exerciseViewport,1217))
  for(const [width,dark] of [[320,false],[390,true],[1280,false]]){
   test(`dashboard navigation, reflow and keyboard focus (${width}, ${dark?'dark':'light'})`,
    t=>checkPage(t,width,dark,fixturePage,exercise))

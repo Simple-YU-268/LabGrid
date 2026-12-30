@@ -166,27 +166,30 @@ const modalGuard=(()=>{
  }};
 })();
 
-// A mobile browser can pan the visual viewport without resizing the layout.
-// Keep the field above sticky actions, without scrolling the page behind a sheet.
+// The visual viewport may stay smaller than the layout after the keyboard
+// closes or an installed app resumes. Sheets and navigation need its bottom
+// even when the active element is a button, or the dialog itself.
 (()=>{
  const view=window.visualViewport;
- if(!view||!matchMedia('(pointer:coarse)').matches)return;
+ if(!view||!(matchMedia('(any-pointer:coarse)').matches||navigator.standalone))return;
  const root=document.documentElement;
  let frame;
  function align(){
+  const usable=view.height>0&&Math.abs(view.scale-1)<.02;
+  const height=view.height,offset=Math.max(0,view.offsetTop);
+  if(root.toggleAttribute('data-visual-viewport',usable)){
+   root.style.setProperty('--visible-height',height+'px');
+   root.style.setProperty('--visible-bottom',height+offset+'px')
+  }else{
+   root.style.removeProperty('--visible-height');
+   root.style.removeProperty('--visible-bottom')
+  }
   const field=document.activeElement;
   const panel=field?.matches('input,textarea,select')&&
     field.closest('#run-form[open],#modal[open],#ws-panel[open],#lab-settings[open],#file-pop[open],.show-inspector #inspector');
-  const editing=panel&&Math.abs(view.scale-1)<.02;
-  const keyboard=!!editing&&innerHeight-view.height>80;
-  root.toggleAttribute('data-short-sheet',!!editing&&view.height<320);
-  if(root.toggleAttribute('data-keyboard',keyboard)){
-   root.style.setProperty('--keyboard-view',view.height+'px');
-   root.style.setProperty('--keyboard-bottom',Math.max(0,innerHeight-view.height-view.offsetTop)+'px')
-  }else{
-   root.style.removeProperty('--keyboard-view');
-   root.style.removeProperty('--keyboard-bottom')
-  }
+  const editing=panel&&usable;
+  root.toggleAttribute('data-short-sheet',!!editing&&height<320);
+  root.toggleAttribute('data-keyboard',!!editing&&innerHeight-height>80);
   if(!editing||!field.getClientRects().length)return;
   const scroller=field.closest('.modal-body,.lab-body');
   const box=scroller&&scroller.scrollHeight>scroller.clientHeight&&getComputedStyle(scroller).overflowY!=='visible'?scroller:panel;
@@ -208,8 +211,13 @@ const modalGuard=(()=>{
  document.addEventListener('input',e=>{if(e.target.matches?.('.qr-name input'))update()});
  document.addEventListener('focusin',update);
  document.addEventListener('focusout',update);
+ document.addEventListener('visibilitychange',update);
+ addEventListener('pageshow',update);
+ addEventListener('resize',update);
+ addEventListener('orientationchange',update);
  view.addEventListener('resize',update);
  view.addEventListener('scroll',update);
+ align()
 })();
 
 // Bind every API call to the workspace that rendered this page, even after another tab logs in.

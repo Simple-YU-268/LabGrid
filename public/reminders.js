@@ -24,6 +24,8 @@ function shell(content){
  d.innerHTML=`<div class="lab-caption"><h2 id="lab-title">${labels[view]}</h2><button type="button" data-lab="close" aria-label="关闭订阅与设备" class="btn only">${icon('x')}</button></div>
  ${['home','cal','push','install'].includes(view)?`<nav class="lab-nav" aria-label="订阅与设备">${nav('home','概览')}${nav('cal','订阅日历')}${nav('push','推送')}${nav('install','安装')}</nav>`:''}
  <div class="lab-body">${content}</div><p id="lab-notice" role="status"></p>`;
+ // Let the browser lay out a populated sheet and focus its close button.
+ if(!d.open)d.showModal();
  d.scrollTop=0;
  if(onTab)q('.lab-tab.on')?.focus({preventScroll:true})
 }
@@ -109,7 +111,6 @@ function showPush(){
 }
 async function open(key='home'){
  const turn=++job;view=key;
- if(!d.open)d.showModal();
  if(key==='home')return overview();
  if(key==='install')return install();
  if(key==='restore'){

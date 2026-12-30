@@ -366,8 +366,8 @@ button svg,.btn svg{flex-shrink:0}
  html[data-keyboard] #run-form:has(#qr-list),
  html[data-keyboard] :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open],
  html[data-keyboard] .show-inspector #inspector{
-  position:fixed;top:auto;bottom:var(--keyboard-bottom);margin-block:0;
-  max-height:calc(var(--keyboard-view) - var(--space-8) - env(safe-area-inset-top))
+  position:fixed;top:auto;bottom:max(0px,calc(100% - var(--visible-bottom)));margin-block:0;
+  max-height:calc(var(--visible-height) - var(--space-8) - env(safe-area-inset-top))
  }
  html[data-keyboard] #run-form:has(#qr-list) .form-actions{padding-block:var(--space-8)}
  html[data-keyboard] #run-form:has(#qr-list) form>.between:first-child,
@@ -378,4 +378,29 @@ button svg,.btn svg{flex-shrink:0}
  html[data-short-sheet] :is(#run-form:has(#qr-list),#run-form,#inspector){scroll-padding-block:var(--space-8)}
  html[data-short-sheet] #modal[open]{display:block;overflow:auto}
  html[data-short-sheet] #modal .modal-body{overflow:visible}
+}
+
+/* Standalone WebKit can retain an oversized fixed-position containing block.
+   Anchor from the visible bottom instead of relying on auto block margins.
+   The independent translate used for entry motion doesn't affect this anchor. */
+@media screen and (max-width:710px){
+ html[data-visual-viewport] #head .nav{
+  top:calc(var(--visible-bottom) - var(--nav-space));bottom:auto
+ }
+ html[data-visual-viewport] #run-form:has(#qr-list)[open],
+ html[data-visual-viewport] :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open]{
+  position:fixed;top:var(--visible-bottom);bottom:auto;margin-block:0;transform:translateY(-100%);
+  max-height:min(94dvh,calc(var(--visible-height) - var(--space-8) - env(safe-area-inset-top)))
+ }
+}
+@media screen{
+ html[data-visual-viewport] #lab-settings[open]{overflow:auto;overscroll-behavior:contain}
+}
+@media screen and (min-width:711px){
+ html[data-visual-viewport]:not([data-keyboard]) #run-form:has(#qr-list)[open],
+ html[data-visual-viewport]:not([data-keyboard]) :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open]{
+  position:fixed;top:calc(var(--visible-bottom) - var(--visible-height) / 2);
+  bottom:auto;margin-block:0;transform:translateY(-50%);
+  max-height:min(90dvh,calc(var(--visible-height) - var(--space-16) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))
+ }
 }
