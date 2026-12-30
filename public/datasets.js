@@ -378,7 +378,7 @@ const dataCenter=(()=>{
   },0)
  }
  function keydown(e){
-  if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey)return;
   // Navigate the displayed rows so filtering or sorting never changes direction.
   if(e.key==='Enter'&&e.target.matches('.dc-grid input[type=text][data-c]')){
    const row=e.target.closest('tr');

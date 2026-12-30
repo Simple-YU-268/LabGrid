@@ -117,6 +117,8 @@ export async function exercise(w,layout=false){
   el.dispatchEvent(new w.KeyboardEvent('keydown',{key,...modifiers,bubbles:true,cancelable:true}))
  };
  const firstName=$('.qr-row [data-prop=name]');
+ sendKey(firstName,'Enter',{keyCode:229});
+ check(doc.activeElement===firstName&&all('.qr-row').length===2,'IME commit must not insert a step');
  sendKey(firstName,'ArrowDown',{altKey:true});
  check(doc.activeElement===firstName&&all('.qr-row [data-prop=name]')[1]===firstName,'keyboard reorder follows the step');
  sendKey(firstName,'ArrowUp',{altKey:true});
@@ -207,6 +209,23 @@ export async function exercise(w,layout=false){
  click('#run-form [data-do=close]');
  click('.run-shortcuts [data-do="copy"]');
  check($('#qr-manual').hidden&&$('#run-form [name=name]').value.endsWith('第 2 次')&&$('.qr-source-info').textContent.includes('1 个记录字段'),'repeat with prefilled details');
+ click('#plan-open');
+ const endField=$('#plan-end'),runForm=$('#run-form form'),savedFetch=w.fetch;
+ endField.value='2031-02-02T15:00';endField.dispatchEvent(new w.Event('input',{bubbles:true}));
+ click('#plan-open');
+ check($('#plan-content').hidden&&$('#plan-limit').textContent.includes('2031-02-02 15:00'),'show folded deadline');
+ let createBody;
+ try{
+  w.fetch=async(url,options)=>{
+   createBody=JSON.parse(options.body);
+   return {ok:false,status:400,json:async()=>({field:'deadline',error:'超过截止时间'})}
+  };
+  await runForm.onsubmit({preventDefault(){},target:runForm});
+  check(createBody?.deadline===endField.value&&!$('#plan-content').hidden&&doc.activeElement===endField,'send folded deadline and reveal error');
+  click('#plan-clear');
+  check(!endField.value&&!$('#plan-limit').textContent&&!$('#run-error').textContent,'clear deadline explicitly');
+  click('#plan-open')
+ }finally{w.fetch=savedFetch}
  click('#run-form [data-do="close"]');
  click('.dash-week button');
  await wait(()=>$('.cal-mode'));

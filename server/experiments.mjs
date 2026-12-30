@@ -206,11 +206,11 @@ function create(db,actor,body){
   // A suggestion is not proof that the final form still fits its deadline.
   // Recalculate all enabled occurrences and guide milestones before writing.
   if(body.deadline!==undefined){
-    if(!Schedule.fixed(body.deadline))return fail('请核对最晚完成时间。');
+    if(!Schedule.fixed(body.deadline))return reply({field:'deadline',error:'请核对最晚完成时间。'},400);
     const deadline=Date.parse(body.deadline+':00+08:00');
     const items=agenda(guide,draft);
     const end=items.length?Math.max(...items.map(i=>i.end)):Date.parse(guide.plan+':00+08:00');
-    if(end>deadline)return fail('当前排期超过最晚完成时间，请调整起点或截止时间。');
+    if(end>deadline)return reply({field:'deadline',error:'当前排期超过最晚完成时间，请调整起点或截止时间。'},400);
     if(items.some(i=>i.needsDecision))notice='仅核对已生效的步骤，分支判定后请重新核对截止时间。'
   }
   db.prepare('INSERT INTO lab_workspace_meta(owner,scope) VALUES(?,?)').run(id,randomBytes(32).toString('hex'));

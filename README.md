@@ -4,6 +4,10 @@
 
 **[项目 Wiki](docs/wiki/README.md)** · [第一次使用](docs/wiki/Getting-Started.md) · [分组绘图练习](docs/wiki/Records-and-Charts.md) · [常见问题](docs/wiki/FAQ.md) · [部署与升级](docs/deployment.md)
 
+## 5.11.2 截止时间保护
+
+在「新建实验」或「再做一次」中填写最晚完成时间后，收起预览仍会保留限制。打开预览点「清除截止」可解除。创建前会按最终步骤重新核对截止时间。修复中文选词时误加步骤和手机横屏输入长名称时焦点被遮挡的问题。
+
 ## 5.11.1 工作台与表单优化
 
 桌面月历并排显示当天安排，方向键可切换日期。新建实验时按回车添加步骤，Alt + ↑ 或 ↓ 调整顺序。手机横屏适配安全区与软键盘。输入框、下拉菜单和图表设置统一使用分层填充，支持深色与高对比度外观。详见[界面与交互规范](docs/design-system.md)。
@@ -191,7 +195,7 @@
 手动加载时请选择与 Docker 主机架构一致的 tar 包。以下以 Linux amd64 为例，在包含配置文件的目录中运行。若已使用上面的部署脚本，请跳过本节。
 
 ```sh
-docker load -i fermentation-notes-5.11.1-amd64.tar
+docker load -i fermentation-notes-5.11.2-amd64.tar
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build
 ```

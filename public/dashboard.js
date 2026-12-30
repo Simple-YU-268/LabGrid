@@ -276,7 +276,7 @@ const messages={
   trash:['移入回收站','记录会保留，可在实验列表选择回收站进行恢复。请先结束计时器。'],
   restore:['恢复实验','实验及历史记录将回到移除前的状态。']
 };
-async function mutate(body,message,destination=''){
+async function mutate(body,message,destination='',onReject){
   if(busy)return;
   busy=true;
   const submit=dialog.querySelector('[type=submit]');if(submit)submit.disabled=true;
@@ -285,6 +285,7 @@ async function mutate(body,message,destination=''){
     if(r.status===413)throw Error('单次提交超过 256 KiB，请减少表格内容。');
     const result=await r.json();
     if(!r.ok){
+      if(onReject?.(result))return;
       if(r.status===409){
         await refresh(true);
         if(destination&&body.source)throw Error('来源已更新，请关闭此窗口，重新选择实验或模板后再开始。')

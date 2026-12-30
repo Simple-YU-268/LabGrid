@@ -216,7 +216,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   }
   form.noValidate=true;
   list.append(step());
-  const updatePlan=planPicker({form,plan,compose,estimate,refresh(keep){clearError();preview(keep)}});
+  const planning=planPicker({form,plan,compose,estimate,refresh(keep){clearError();preview(keep)}});
   function appointmentChoices(detail){
    const entries=detail?.appointments||[];
    if(!entries.length)return '';
@@ -251,7 +251,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   function preview(keepChoice=false){
    updateFixed();
    showName(heading);
-   if(keepChoice!==true)updatePlan();
+   if(keepChoice!==true)planning.update();
    const all=rows(),used=steps();
    const date=plan.value.replace('T',' ');
    const when=date.startsWith(wall(now()).slice(0,4))?date.slice(5):date;
@@ -422,7 +422,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    clearError();preview()
   });
   list.addEventListener('keydown',e=>{
-   if(e.isComposing||!e.target.matches('input'))return;
+   if(e.isComposing||e.keyCode===229||!e.target.matches('input'))return;
    if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.target.dataset.prop==='name'&&['ArrowUp','ArrowDown'].includes(e.key)){
     e.preventDefault();
     const row=e.target.closest('.qr-row');
@@ -461,7 +461,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   });
   source?.addEventListener('change',choose);
   form.addEventListener('keydown',e=>{
-   if(e.key!=='Enter'||e.isComposing||e.target!==heading)return;
+   if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.target!==heading)return;
    e.preventDefault();
    if(manual.hidden)plan.closest('details').open=true;
    (manual.hidden?plan:prop(list.firstElementChild,'name')).focus()
@@ -500,16 +500,19 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    return body
   }
   async function submit(data){
+   const deadline=$('#plan-end');
+   if(!deadline.checkValidity()){
+    planning.revealDeadline();return fail('请检查最晚完成时间。',deadline)
+   }
    const body=compose(data);
    if(!body)return;
-   const deadline=$('#plan-end');
-   if(!$('#plan-content').hidden){
-    if(!deadline.checkValidity())return fail('请检查最晚完成时间。',deadline);
-    if(deadline.value)body.deadline=deadline.value
-   }
+   if(deadline.value)body.deadline=deadline.value;
    const count=original?.stepCount??template?.info?.stepCount??body.workflow?.nodes.length;
    const customOnly=original?.customOnly??body.customOnly;
-   await mutate(body,'实验已创建',count?'execute':customOnly?'editor':'guide')
+   await mutate(body,'实验已创建',count?'execute':customOnly?'editor':'guide',result=>{
+    if(result.field!=='deadline'||!form.isConnected||!dialog.open)return false;
+    planning.revealDeadline();fail(result.error,deadline);return true
+   })
   }
   choose();
   snapshot=()=>JSON.stringify(Array.from(form.querySelectorAll('input,select'),el=>el.type==='checkbox'||el.type==='radio'?el.checked:el.value));

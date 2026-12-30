@@ -129,7 +129,7 @@ function recordInputs({$,btn,options,dialog,now,when}){
   // Keep rapid entry on the keyboard without submitting the whole round.
   box.addEventListener('keydown',e=>{
    const key=e.target.dataset.sample;
-   if(e.key!=='Enter'||!key||e.isComposing)return;
+   if(e.key!=='Enter'||!key||e.isComposing||e.keyCode===229)return;
    e.preventDefault();
    const row=e.target.closest('.sample-row'),next=row.nextElementSibling;
    if(key==='group')sampleValue(row,'sample').focus();

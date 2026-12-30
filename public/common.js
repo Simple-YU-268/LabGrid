@@ -196,13 +196,16 @@ const modalGuard=(()=>{
   const actions=panel.querySelector('.form-actions,.insFoot');
   if(title&&getComputedStyle(title).position==='sticky')top=Math.max(top,title.getBoundingClientRect().bottom);
   if(actions&&getComputedStyle(actions).position==='sticky')bottom=Math.min(bottom,actions.getBoundingClientRect().top);
+  const hint=field.id==='plan-end'&&field.hasAttribute('aria-invalid')&&panel.querySelector('#deadline-help small');
+  const end=hint?hint.getBoundingClientRect().bottom:target.bottom;
   if(target.top<top)box.scrollTop+=target.top-top-8;
-  else if(target.bottom>bottom)box.scrollTop+=Math.min(target.top-top,target.bottom-bottom+8)
+  else if(end>bottom)box.scrollTop+=Math.min(target.top-top,end-bottom+8)
  }
  function update(){
   cancelAnimationFrame(frame);
   frame=requestAnimationFrame(align)
  }
+ document.addEventListener('input',e=>{if(e.target.matches?.('.qr-name input'))update()});
  document.addEventListener('focusin',update);
  document.addEventListener('focusout',update);
  view.addEventListener('resize',update);

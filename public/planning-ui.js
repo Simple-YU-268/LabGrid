@@ -1,16 +1,15 @@
 'use strict';
-// Previewing and comparing alternatives never writes a run. Only the selected
-// start goes back to the creation form. A collapsed preview ignores the deadline.
+// Disclosure controls only the preview. The deadline belongs to the creation form.
 function planPicker({form,plan,compose,refresh,estimate}){
  const panel=form.querySelector('#plan-picker'),dialog=form.closest('dialog');
  const find=s=>panel.querySelector(s);
  const scope='planning-hours:'+labAccount.scope;
  let version=0,request,delay,reveal,choices=[],notice='',pending='';
- panel.innerHTML=`<button type="button" aria-expanded="false" aria-controls="plan-content" id="plan-open">${icon('cal')}排期预览与倒排${icon('chevron')}</button>
+ panel.innerHTML=`<button type="button" aria-expanded="false" aria-controls="plan-content" id="plan-open">${icon('cal')}<span>排期预览与倒排</span><small id="plan-limit"></small>${icon('chevron')}</button>
   <div id="plan-content" hidden>
    <div class="plan-inputs">
     <label class="field">最晚完成（选填）<input id="plan-end" type="datetime-local" min="2020-01-01T00:00" max="2099-12-31T23:59" aria-describedby="deadline-help"></label>
-    <small id="deadline-help" class="sub">填写后倒排，收起预览后忽略截止时间。</small>
+    <div id="deadline-help" class="sub"><small>填写后倒排，收起仍有效。</small><button type="button" class="action" id="plan-clear" hidden>清除截止</button></div>
     <label class="field">最早到场<input id="plan-from" type="time" value="08:00"></label>
     <label class="field">最晚离场<input id="plan-to" type="time" value="18:00"></label>
    </div>
@@ -24,6 +23,10 @@ function planPicker({form,plan,compose,refresh,estimate}){
   const saved=JSON.parse(localStorage.getItem(scope));
   if(saved&&[saved.from,saved.to].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t))){from.value=saved.from;to.value=saved.to}
  }catch{}
+ const limit=find('#plan-limit'),clear=find('#plan-clear');
+ clear.onclick=()=>{
+  deadline.value='';deadline.dispatchEvent(new Event('input',{bubbles:true}));deadline.focus({preventScroll:true})
+ };
  const pretty=t=>t.slice(5).replace('T',' ');
  const range=(s,e)=>pretty(s)+' – '+(s.slice(0,10)===e.slice(0,10)?e.slice(11):pretty(e));
  const late=c=>deadline.value&&c.end>deadline.value;
@@ -105,12 +108,18 @@ function planPicker({form,plan,compose,refresh,estimate}){
  }
  function update(){
   invalidate();
+  find('#deadline-help small').textContent='填写后倒排，收起仍有效。';
+  clear.hidden=!deadline.value&&!deadline.validity.badInput;
+  limit.textContent=clear.hidden?'':deadline.validity.valid?'最晚 '+deadline.value.replace('T',' '):'请检查截止时间';
   if(content.hidden)return;
   msg.textContent='正在核对日程…';const n=version;
   delay=setTimeout(()=>load(n),240)
  }
+ function display(open){
+  content.hidden=!open;toggle.setAttribute('aria-expanded',String(open))
+ }
  toggle.onclick=()=>{
-  content.hidden=!content.hidden;toggle.setAttribute('aria-expanded',String(!content.hidden));
+  display(content.hidden);
   refresh();
   if(!content.hidden){
    toggle.scrollIntoView({block:'start'});
@@ -118,5 +127,8 @@ function planPicker({form,plan,compose,refresh,estimate}){
   }
  };
  dialog.addEventListener('close',invalidate,{once:true});
- return update
+ return {update,revealDeadline(){
+  if(content.hidden){display(true);update()}
+  find('#deadline-help small').textContent=deadline.validity.valid?'超出截止时间，请调整。':'请检查最晚完成时间。'
+ }}
 }

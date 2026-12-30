@@ -62,6 +62,10 @@ test('a template or rerun preview resets branch decisions and respects fixed-tim
  assert.equal(copy.pending,1);
  assert.equal(copy.current.events.find(e=>e.title==='会议').start,date(5)+'T12:00');
  const template={source:id,template:0,customOnly:true,sourceVersion:1,plan:newPlan,shiftFixed:false};
+ for(const source of [again,template]){
+  const rejected=await f.api(u,'experiments',{action:'create',name:'复用',...source,deadline:date(5)+'T09:01'},400);
+  assert.equal(rejected.field,'deadline')
+ }
  const fixed=await preview(template);
  assert.equal(fixed.current.events.find(e=>e.title==='会议').start,date(4)+'T12:00');
  await preview({...again,sourceVersion:1},409);
@@ -99,7 +103,7 @@ test('creation recomputes every enabled occurrence and guide end against the opt
  const before=await runs();
  const reject=(body)=>f.api(u,'experiments',{action:'create',name:'核对',...body},400);
  await reject({...quick,deadline:'invalid'});
- await reject({...quick,deadline:date(4)+'T09:34'});
+ assert.equal((await reject({...quick,deadline:date(4)+'T09:34'})).field,'deadline');
  await reject({...quick,workflow:{nodes:[{...step,count:3,gap:60}]},deadline:date(4)+'T11:19'});
  await reject({...quick,workflow:{nodes:[{...step,mode:'fixed',fixed:newPlan}]},deadline:date(4)+'T23:59'});
  await reject({plan,deadline:date(10)+'T08:59'});

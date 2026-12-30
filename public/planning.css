@@ -4,7 +4,17 @@
 #plan-content{padding-block:var(--space-4) var(--space-8)}
 .plan-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-12) var(--space-8);padding-bottom:var(--space-12)}
 .plan-inputs label:first-child,#deadline-help{grid-column:1/-1}
-#deadline-help{margin-top:calc(-1 * var(--space-8))}
+#deadline-help{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-top:calc(-1 * var(--space-8))}
+#deadline-help small,#plan-limit{font-size:var(--text-label);line-height:var(--leading-label)}
+#plan-limit{margin-left:auto;text-align:right;color:var(--muted);text-wrap:balance;min-width:0}
+#plan-open>span{flex:none}
+#plan-limit:empty,#plan-open[aria-expanded=true] #plan-limit,#plan-clear[hidden]{display:none}
+#run-form #plan-open:has(#plan-limit:not(:empty))[aria-expanded=false] svg:last-child{margin-left:0}
+@container(max-width:22rem){
+ #plan-open:has(#plan-limit:not(:empty))[aria-expanded=false]{display:grid;grid-template-columns:auto minmax(0,1fr) auto;row-gap:0;padding-block:var(--space-8)}
+ #plan-limit{grid-column:2;grid-row:2;margin-left:0;text-align:left}
+ #plan-open:has(#plan-limit:not(:empty))[aria-expanded=false] svg:last-child{grid-column:3;grid-row:1/3}
+}
 #plan-content input,#plan-content label{min-width:0;max-width:100%;width:100%}
 #plan-message{font-size:var(--text-label);line-height:var(--leading-label);color:var(--muted)}
 #plan-message:not(:empty){padding-bottom:var(--space-12)}
