@@ -18,20 +18,23 @@ body{margin:0;background:var(--o-soft);color:var(--o-ink)}
 .o-item:first-child{border-radius:var(--radius-lg) var(--radius-lg) 0 0}
 .o-item:last-child{border-radius:0 0 var(--radius-lg) var(--radius-lg);border:0}
 .o-item a,.o-item span{flex:1;min-width:0;overflow-wrap:anywhere}
-.o-item a:hover{color:var(--o-blue)}
 .o-item small{display:block;font-weight:var(--weight-regular)}
 .o-empty{text-align:center;padding:calc(var(--space-48) + var(--space-4)) var(--space-24)}
 .o-btn,:where(.o-tools,.o-library,.o-toolbar,body>dialog) :is(input,select,button){box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:var(--hit);padding:var(--space-8) var(--space-16);color:var(--o-ink);font:inherit;font-size:var(--text-body);line-height:var(--leading-body);gap:var(--space-4);min-width:0}
 .o-btn,:where(.o-tools,.o-library,.o-toolbar,body>dialog) button{border:1px solid var(--o-edge);border-radius:var(--radius-md);background:var(--o-fill);cursor:pointer}
 :is(.o-head,.o-library,.o-toolbar,body>dialog) :is(a,button,input,select):focus-visible{outline:3px solid var(--o-blue);outline-offset:2px}
-:is(.o-library,.o-toolbar,body>dialog) button:hover{border-color:var(--o-blue)}
 :is(.o-head,.o-library,.o-toolbar,body>dialog) .o-primary,#office-trash[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:transparent;font-weight:var(--weight-semibold)}
 #office-edit{display:flex;flex:1;min-height:0;flex-direction:column;padding:0 var(--gutter) var(--space-12)}
 .o-toolbar{margin:var(--space-12) 0;gap:var(--space-8)}
 .o-toolbar button[title],.o-item button[title]{width:44px;padding:0}
 .o-toolbar svg,.o-item svg,.o-btn svg{width:var(--icon-md);height:var(--icon-md)}
 #office-name{flex:1;border:1px solid transparent;border-radius:var(--radius-md);font-weight:var(--weight-bold);font-size:var(--text-heading);line-height:var(--leading-heading);background:transparent}
-#office-name:focus,#office-name:hover{border-color:var(--o-edge);background:var(--o-fill)}
+#office-name:focus{border-color:var(--o-edge);background:var(--o-fill)}
+@media (hover:hover) and (pointer:fine){
+ .o-item a:hover{color:var(--o-blue)}
+ :is(.o-library,.o-toolbar,body>dialog) button:enabled:hover{border-color:var(--o-blue)}
+ #office-name:enabled:hover{border-color:var(--o-edge);background:var(--o-fill)}
+}
 #office-frame{background:#fff;color:#141722;color-scheme:light;--ink:#191a20;--muted:#585d69;flex:1;min-height:0;border:1px solid var(--o-edge);overflow:auto;border-radius:var(--radius-lg)}
 #app{height:100%;width:100%;position:relative;min-width:760px;min-height:315px}
 .o-toolbar button:disabled,body>dialog button:disabled{opacity:.5;cursor:wait}

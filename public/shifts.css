@@ -1,5 +1,5 @@
 #dashboard .shift-time{min-height:var(--hit);min-width:var(--hit);text-align:left;color:var(--primary);border-radius:var(--radius-sm);line-height:var(--leading-body)}
-#dashboard .shift-time:hover{background:var(--primary-bg)}
+@media (hover:hover) and (pointer:fine){#dashboard .shift-time:hover{background:var(--primary-bg)}}
 #dashboard .shift-time time{border-bottom:1px dashed currentColor}
 #run-form .shift-panel{display:grid;gap:var(--space-12);grid-template-columns:minmax(0,1fr)}
 .shift-panel button{min-height:var(--hit);border-radius:var(--radius-sm);padding:var(--space-8) var(--space-4);font-size:var(--text-label);line-height:var(--leading-label)}

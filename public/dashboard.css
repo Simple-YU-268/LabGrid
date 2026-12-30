@@ -26,11 +26,10 @@ body:has(#run-form[open]){overflow:hidden}
 #dashboard .dash-week .between a{display:flex;align-items:center;color:var(--primary);font-size:var(--text-label);line-height:var(--leading-label);min-height:var(--hit)}
 .dash-week>div+div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--space-4);margin-top:var(--space-8)}
 .dash-week button{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:var(--space-4);border-radius:var(--radius-md);padding:var(--space-8) 0}
-.dash-week button:hover{background:var(--soft)}
 .dash-week b{font-size:var(--text-heading);line-height:var(--leading-heading)}
 .dash-week button>i{width:min(72%,32px);height:4px;border-radius:var(--radius-pill);overflow:hidden;background:var(--track)}
 .dash-week i i{display:block;height:100%;background:var(--teal);border-radius:inherit}
-.dash-week .current-day,.dash-week .current-day:hover{background:var(--primary-bg);color:var(--primary)}
+.dash-week .current-day{background:var(--primary-bg);color:var(--primary)}
 .dash-week .current-day :is(span,small){color:inherit}
 .dash-week .current-day>i{background:var(--surface)}
 .dash-week .current-day i i{background:var(--primary)}
@@ -56,8 +55,6 @@ body:has(#run-form[open]){overflow:hidden}
 .dash-task small,.dash-clock small,.dash-log small{display:block;color:var(--muted);font-size:var(--text-label);line-height:var(--leading-label);font-weight:var(--weight-regular)}
 .task-title{display:grid;min-width:0;border-left:3px solid var(--run);padding-left:var(--space-12);text-align:left;line-height:var(--leading-body)}
 #dashboard .dash-task>.action{min-width:56px;padding:0 var(--space-8);border-radius:var(--radius-md)}
-#dashboard .dash-task:not(.is-done)>.action:hover{background:var(--primary-bg)}
-#dashboard .dash-task .task-title:hover strong{color:var(--primary)}
 #dashboard #dash-clocks{padding-block:var(--space-12)}
 #dash-clocks .dash-head{margin:0}
 #dash-clocks .action,.dash-subscribe{display:flex;align-items:center;gap:var(--space-4)}
@@ -103,7 +100,6 @@ body:has(#run-form[open]){overflow:hidden}
 .run-shortcuts [href$="#data"] svg{color:var(--purple)}
 #dashboard .run-shortcuts [data-do=copy]{color:var(--ink)}
 .run-shortcuts [data-do=copy] svg{color:var(--teal)}
-#dashboard .run-shortcuts :is(a,button):hover{background:var(--soft);color:var(--primary)}
 .run-destinations,.run-management{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-8)}
 .run-destinations :is(a,button){display:flex;align-items:center;justify-content:flex-start;gap:var(--space-8);min-height:var(--hit);padding:var(--space-8) var(--space-12);background:var(--soft);border:0;border-radius:var(--radius-md);font-size:var(--text-label);line-height:var(--leading-label);font-weight:var(--weight-medium)}
 .run-destinations .lab-icon{color:var(--primary)}
@@ -115,7 +111,7 @@ body:has(#run-form[open]){overflow:hidden}
 .cal-days{grid-column:1/-1;display:grid;grid-template-columns:inherit;gap:inherit}
 .cal-grid>small{color:var(--muted);padding:var(--space-4) 0}
 .cal-cell{display:grid;gap:var(--space-4);place-content:start center;justify-items:center;background:transparent;border:1px solid var(--line);min-height:80px;padding:var(--space-8) 0;border-radius:var(--radius-md)}
-.cal-cell:hover,.cal-cell.picked{border-color:var(--primary);color:var(--primary);background:var(--primary-bg)}
+.cal-cell.picked{border-color:var(--primary);color:var(--primary);background:var(--primary-bg)}
 .cal-cell.outside:not(.picked){color:var(--muted);background:var(--soft)}
 .cal-cell[aria-current=date] b{color:var(--primary);font-weight:var(--weight-bold);text-decoration:underline;text-underline-offset:4px}
 #dashboard .cal-cell:focus-visible{outline-offset:-3px}
@@ -153,6 +149,11 @@ body:has(#run-form[open]){overflow:hidden}
 .swatch span{display:block;width:24px;height:24px;background:var(--run);border-radius:50%}
 .swatch :checked+span{outline:2px solid var(--run);outline-offset:3px}
 .swatch :focus-visible+span{outline:3px solid var(--focus);outline-offset:5px}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ /* The radio stays 44px wide. Only the color disc reacts to the press. */
+ .swatch span{transition:scale var(--motion-select) var(--ease-out)}
+ .swatch input:enabled:active+span{scale:.88;transition-duration:var(--motion-press)}
+}
 
 .cal-agenda{border-top:1px solid var(--line);margin-top:var(--space-16);padding-top:var(--space-16)}
 .cal-agenda .dash-head{margin-bottom:var(--space-8)}
@@ -232,7 +233,6 @@ body:has(#run-form[open]){overflow:hidden}
 .exec-focus h2{margin:var(--space-16) 0 var(--space-4);font-size:var(--text-title);line-height:var(--leading-title)}
 .exec-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-8);margin-top:var(--space-16)}
 .exec-actions .action{justify-content:center;min-width:var(--hit);padding-inline:var(--space-8)}
-#dashboard .exec-actions .action:hover{background:var(--soft)}
 .exec-links .row :is(a,button){min-width:var(--hit);justify-content:center}
 .cal-mode .action{min-width:var(--hit);justify-content:center}
 @media(max-width:560px){
@@ -294,6 +294,12 @@ body:has(#run-form[open]){overflow:hidden}
 }
 @media (hover:hover) and (pointer:fine){
  .dash-task:hover,.run-shortcuts :is(a,button):hover,.run-destinations :is(a,button):hover{background-color:var(--soft)}
+ .dash-week button:not(.current-day):hover{background:var(--soft)}
+ .cal-cell:enabled:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-bg)}
+ #dashboard .dash-task:not(.is-done)>.action:hover{background:var(--primary-bg)}
+ #dashboard .dash-task .task-title:hover strong{color:var(--primary)}
+ #dashboard .run-shortcuts :is(a,button):hover{color:var(--primary)}
+ #dashboard .exec-actions .action:hover{background:var(--soft)}
  .run-shortcuts :is(a,button){border-radius:var(--radius-sm)}
  .overlap .dash-task:hover{background:transparent}
 }
@@ -347,5 +353,8 @@ body:has(#run-form[open]){overflow:hidden}
 .swipe-row .swipe-actions :is([data-do=trash],[data-quick-swipe=remove]).swipe-action{color:var(--error);background:var(--error-bg)}
 #dashboard .swipe-row .swipe-action:focus-visible,#run-form .swipe-row .swipe-action:focus-visible{outline-offset:-4px}
 @media screen and (prefers-reduced-motion:no-preference){
- .swipe-row:not(.swipe-dragging)>:is(:first-child,.swipe-actions){transition:transform 180ms var(--ease-fold)}
+ /* While dragging, both surfaces track the pointer without interpolation. */
+ .swipe-row:not(.swipe-dragging)>:is(:first-child,.swipe-actions){transition:transform var(--motion-panel) var(--ease-fold)}
+ .swipe-row[data-swipe-label]:not(.swipe-dragging)::after{animation:swipe-subject var(--motion-panel) var(--ease-out)}
+ @keyframes swipe-subject{from{color:var(--muted)}}
 }

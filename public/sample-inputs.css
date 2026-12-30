@@ -14,7 +14,8 @@
 .sample-extra .sample-tools{grid-column:1/-1}
 .sample-inputs button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-4);min-height:var(--hit);min-width:var(--hit);padding:0 var(--space-4);border:0;border-radius:var(--radius-md);background:transparent;cursor:pointer;color:var(--primary);font-size:var(--text-label);line-height:var(--leading-label);font-weight:var(--weight-medium)}
 .sample-inputs button svg{width:var(--icon-md);height:var(--icon-md)}
-.sample-inputs button:is(:hover,[aria-expanded=true]){background:var(--primary-bg)}
+.sample-inputs button[aria-expanded=true]{background:var(--primary-bg)}
+@media (hover:hover) and (pointer:fine){.sample-inputs button:enabled:hover{background:var(--primary-bg)}}
 .sample-inputs [data-sample-action=remove],.sample-inputs .sample-warning{color:var(--error)}
 .sample-warning:not(:empty){padding-top:var(--space-8);font-size:var(--text-label);line-height:var(--leading-label)}
 .sample-inputs #sample-help{margin:var(--space-4) 0 0}

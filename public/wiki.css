@@ -18,7 +18,7 @@ input{width:100%;font:inherit;padding:var(--space-8) var(--space-12);min-height:
 summary{cursor:pointer;color:var(--muted);padding:var(--space-8) var(--space-4);font-size:var(--text-label);line-height:var(--leading-label);font-weight:var(--weight-medium);min-height:var(--hit)}
 aside a{display:flex;gap:var(--space-12);align-items:center;color:var(--ink);padding:var(--space-8) var(--space-12);border-radius:var(--radius-md)}
 nav a[aria-current]{color:var(--primary);background:var(--primary-bg);font-weight:var(--weight-semibold)}
-aside a:hover,header a:hover{text-decoration:underline}
+@media (hover:hover) and (pointer:fine){aside a:hover,header a:hover{text-decoration:underline}}
 #matches{font-size:var(--text-label);line-height:var(--leading-label);color:var(--muted);margin:var(--space-8)}
 #results a{display:block;color:var(--primary);border-top:1px solid var(--line);border-radius:0}
 #results small{display:block;color:var(--muted)}

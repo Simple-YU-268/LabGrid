@@ -33,6 +33,22 @@ function checkPage(t,width,dark,page,run,height=940){
    const outcome=result.stdout.match(/<html[^>]*data-outcome="([^"]+)"/)?.[1];
    assert.equal(outcome,'passed-'+(dark?'dark':'light'))
 }
+async function landscapePicker(w){
+ const doc=w.document,$=s=>doc.querySelector(s);
+ for(let i=0;i<50&&!$('.dash-week');i++)await new Promise(resolve=>w.setTimeout(resolve,10));
+ $('.dash-actions [data-do=new]').click();
+ $('.qr-project-input button').click();
+ for(const a of doc.getAnimations())a.finish();
+ const menu=$('#qr-projects');
+ for(const item of menu.children){
+  menu.scrollTop=item.offsetTop;
+  const rect=item.getBoundingClientRect();
+  const hit=doc.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+  if(!item.contains(hit))throw Error('project covered by '+(hit?.className||'viewport'))
+ }
+ menu.lastElementChild.click();
+ if(!menu.hidden||doc.activeElement!==$('#qr-project'))throw Error('new project field is not active')
+}
 if(chrome){
  test('installed app keeps settings and navigation in the visible viewport after keyboard changes',
   t=>checkPage(t,440,true,viewportPage,exerciseViewport,1217))
@@ -41,4 +57,6 @@ if(chrome){
    t=>checkPage(t,width,dark,fixturePage,exercise))
  }
  test('offline times, validation and correction in a legacy pack',t=>checkPage(t,320,false,fieldPage,exerciseField))
+ test('landscape project choices stay clickable above the bottom actions',t=>
+  checkPage(t,844,false,()=>fixturePage(9),landscapePicker,390))
 }

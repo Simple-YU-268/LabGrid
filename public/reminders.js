@@ -214,6 +214,14 @@ async function changePush(key){
  showPush();
  const active=pushChannels();
  if(active.steps!==next.steps||active.timers!==next.timers)throw Error('设置未生效，请重新打开本机推送。');
+ // showPush replaces both switches. Only the acknowledged change should move.
+ const changed=q(`.lab-channel[data-lab="${key}"]`);
+ if(changed&&matchMedia('screen and (prefers-reduced-motion:no-preference) and (forced-colors:none)').matches){
+  changed.dataset.toggled='';
+  const clear=()=>{delete changed.dataset.toggled};
+  changed.addEventListener('animationend',clear,{once:true});
+  changed.addEventListener('animationcancel',clear,{once:true})
+ }
 }
 d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 d.addEventListener('close',()=>{job++;d.replaceChildren();backup=null;calendar=null});

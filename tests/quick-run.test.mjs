@@ -6,7 +6,21 @@ import {runInNewContext} from 'node:vm';
 import {Schedule} from '../server/schedule.mjs';
 import {fixture,timer} from './lab-fixture.mjs';
 
-const infer=runInNewContext(readFileSync(new URL('../public/quick-run.js',import.meta.url),'utf8')+'\ninferQuickKind');
+const {inferQuickKind:infer,projectChoices}=runInNewContext(
+  readFileSync(new URL('../public/quick-run.js',import.meta.url),'utf8')+'\n({inferQuickKind,projectChoices})');
+
+test('project picker shows all on open, searches partial names and preserves literal project identities',()=>{
+  const names=['默认项目','材料分析','分析 <A&B>','Lab A','Lab B'];
+  const open=projectChoices(names,'默认项目',false);
+  assert.deepEqual(Array.from(open,o=>o.name),[...names,'']);
+  assert.equal(open.at(-1).create,true);
+  assert.deepEqual(Array.from(projectChoices(names,'  分析 ',true),o=>o.name),['材料分析','分析 <A&B>','分析']);
+  assert.deepEqual(Array.from(projectChoices(names,'lab',true),o=>o.name),['Lab A','Lab B','lab']);
+  const exact=projectChoices(names,' Lab A ',true);
+  assert.equal(exact.length,1);
+  assert.ok(!exact[0].create);
+  assert.equal(projectChoices([], '   ',true)[0].name,'')
+});
 test('automatic types match the built-in workflow and all six labels, with or without fields',()=>{
   const examples=[
     ...Schedule.base().nodes,
@@ -52,6 +66,19 @@ async function setup(t){
   const workspace=async(id,body,status)=>f.api({...user,run:id},'workspace',body,status);
   return {f,user,create,runs,run,workspace}
 }
+
+test('new and reused projects resolve to the same trimmed name without changing other experiments',async t=>{
+  const {f,user,create,run,runs}=await setup(t);
+  const project='材料分析 <A&B>',initial=(await runs()).length;
+  const a=await create({project:' '+project+' '}),b=await create({project});
+  const copy=await run(b.id);
+  assert.equal(copy.project,project);
+  await f.api(user,'experiments',{action:'edit',id:copy.id,version:copy.version,name:copy.name,project:'另一个项目'});
+  assert.equal((await run(a.id)).project,project);
+  assert.equal((await run(b.id)).project,'另一个项目');
+  for(const invalid of ['   ','长'.repeat(41)])await create({project:invalid},400);
+  assert.equal((await runs()).length,initial+2)
+});
 
 test('a checklist creates its actual tasks and reminders only, with the guide available on demand',async t=>{
   const {f,user,create,run,workspace}=await setup(t);

@@ -329,9 +329,11 @@ const dataCenter=(()=>{
  function render(){
   if(!root?.isConnected)return;
   const previous=root.dataset.view;
+  const tab=root.querySelector('.dc-tabs [aria-pressed=true]');
   root.dataset.view=view==='list'&&trash?'trash':view;
   root.innerHTML=`<p id="dc-error" role="alert" class="bad"></p><div id="dc-update" role="status"></div>${view==='list'?index():view==='import'?importer():editor()}`;
   if(previous===root.dataset.view)return;
+  if(tab)LabMotion.segment(tab,root.querySelector('.dc-tabs [aria-pressed=true]'));
   // The dashboard handles a fresh mount, except for direct run links.
   if(view==='plot'&&(previous||route))revealChart();
   else if(previous)LabMotion.page($('content')||$('list')||root.querySelector('.dc-box'))
@@ -508,11 +510,13 @@ const dataCenter=(()=>{
   // A preview can appear or disappear above the phone controls. Keep the
   // edited field in place when changing a group or resolving a missing axis.
   const field=root.querySelector(selector);
+  const kind=root.querySelector('.dc-kinds [aria-pressed=true]');
   const scrollTop=$('chart-controls')?.scrollTop;
   const reveal=animate&&workbench.plotChanged();
   const anchor=window.innerWidth<=960&&field?.closest('.dc-inspector')?field.getBoundingClientRect().top:null;
   $('error').textContent='';
   $('content').innerHTML=content();
+  if(kind)LabMotion.segment(kind,root.querySelector('.dc-kinds [aria-pressed=true]'));
   if(scrollTop&&$('chart-controls'))$('chart-controls').scrollTop=scrollTop;
   if(reveal)revealChart();
   const next=root.querySelector(selector+':not(:disabled)')||

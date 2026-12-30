@@ -12,7 +12,7 @@
 <div align="center">
 
 [![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
-[![Version](https://img.shields.io/badge/version-5.15.1-6366f1?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/preview-6.0.0-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
@@ -42,7 +42,13 @@
 | 复用与管理 | 模板、再做一次、历史版本与回收站、账号隔离、备份恢复 |
 | 移动端 | 响应式网页、PWA、iCal 订阅、iOS 网页推送 |
 
-### 当前版本：5.15.1
+### v6.0.0 开发预览
+
+[新建实验](docs/wiki/Getting-Started.md)时，点「所属项目」右侧箭头选已有项目，也可以直接输入新名称，随实验一起保存。编辑和「再做一次」共用这个控件。按钮、菜单、分段选择、日历和图表使用统一的[交互动效](docs/ui-motion.md)，支持系统的「减少动态效果」。
+
+预览版仅在 `feature/v6-workbench` 分支提供源码。下方的默认部署命令和预构建镜像仍指向稳定版。
+
+### 稳定版 v5.15.1
 
 v5.15.1 正式更名为知格，GitHub 仓库更名为 LabGrid，沿用原数据卷和订阅地址。完善倒计时恢复、离线实际起止记录、快捷操作与按需加载复盘明细。跨批次复盘可核查原始读数、异常标记与更正历史，保存带来源明细的对比快照；重算不覆盖旧快照。[操作示例](docs/wiki/Records-and-Charts.md#保存本次对比) · [升级说明](docs/deployment.md#升级到-5151) · [历史版本功能及迁移入口](README.old.md)。
 

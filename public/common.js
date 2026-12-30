@@ -4,7 +4,7 @@ const paths={
  refresh:'M20 11a8 8 0 0 0-13.7-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 13.7 4l2.3-2m0 5v-5h-5',
  left:'m15 5-7 7 7 7',
  downArrow:'m5 9 7 7 7-7',
- today:'M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v4m8-4v4M4 10h16m-11 5 2 2 4-4',
+ today:['M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v4m8-4v4M4 10h16','M9 15l2 2 4-4'],
  samples:'M3 3h8m2 0h8M5 3v15a2 2 0 1 0 4 0V3m6 0v15a2 2 0 0 0 4 0V3M5 10h4m6 3h4',
  table:'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 9h18M3 15h18M10 9v11',
  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
@@ -17,14 +17,14 @@ const paths={
  attach:'M20 11 11 20a5 5 0 0 1-7-7L14 3a3.5 3.5 0 0 1 5 5L9 18a2 2 0 0 1-3-3l9-9',
  help:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M9 9a3 3 0 1 1 4.7 2.45c-1 .64-1.7 1-1.7 2.55m0 3h.01',
  overdue:'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18M12 7v6m0 3h.01',
- chart:"M3 3v18h18M8 16v-4m5 4V5m5 11V9",
+ chart:['M3 3v18h18','M8 16v-4','M13 16V5','M18 16V9'],
  trash:'M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
  plus:'M12 5v14M5 12h14',
  up:'M4 16v4h16v-4M12 15V3m-5 5 5-5 5 5',
  bell:'M4 17h16q-2-2-2-7a6 6 0 10-12 0q0 5-2 7M10 21h4',
  flask:'M9 3h6m-5 0v6L4 19q-.8 2 2 2h12q2.8 0 2-2L14 9V3M7 14q3-2 5 0t5 0M18 4v4m-2-2h4',
  flow:'M9 5h11M9 12h11M9 19h11M3 5l1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2',
- cal:'M4 5h16q1 0 1 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 1-2M3 10h18M8 3v4m8-4v4M7 14h2m4 0h2m-8 3h2',
+ cal:['M4 5h16q1 0 1 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 1-2M3 10h18M8 3v4m8-4v4','M7 14h2','M13 14h2','M7 17h2'],
  tube:'M8 3h8M9 3v15a3 3 0 0 0 6 0V3M9 11h6m-2-4h2M4 6v10m16-10v10',
  book:'M6 3h14v18H6a2 2 0 0 1 0-4h14M4 19V5q0-2 2-2m3 5h7m-7 4h4',
  more:'M5 12h.1m6.9 0h.1m6.9 0h.1',down:'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
@@ -35,7 +35,13 @@ const paths={
  flag:'M5 21V4q4-2 8 0t7 0v10q-3 2-7 0t-8 0',
  pause:'M9 5v14M15 5v14',play:'M6 4l13 8-13 8z',grid:'M4 4h16v16H4zM4 10h16M10 4v16m5-10v10M4 15h16',note:'M5 4h14v16H5zM9 9h6m-6 4h4',redo:'M3 5v6h6m-6 0a9 9 0 1 1 3 8',
 };
-const icon=name=>name&&Object.hasOwn(paths,name)?`<svg class="lab-icon" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"${name==='more'?' style="stroke-width:3.8"':''}/></svg>`:'';
+const icon=(name,split=false)=>{
+ if(!name||!Object.hasOwn(paths,name))return '';
+ const data=paths[name];
+ const parts=Array.isArray(data)?data:[data];
+ const strokes=(split?parts:[parts.join('')]).map((d,i)=>`<path d="${d}"${i?' pathLength="1"':name==='more'?' style="stroke-width:3.8"':''}/>`).join('');
+ return `<svg class="lab-icon" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${strokes}</svg>`
+};
 const btn=(a,t,i='',cls='btn',disabled=false)=>`<button type="button" class="${cls}" data-a="${a}" ${disabled?'disabled':''}>${icon(i)}${t}</button>`;
 
 function miniTimer(){return '<button class="tc-mini" type="button" data-tc="full" aria-label="放大当前计时">'+icon('clock')+'<span></span><strong></strong></button>'}
@@ -60,20 +66,21 @@ function setViewHash(hash){
 
 // Navigation, focus and data changes always commit before motion starts.
 const LabMotion=(()=>{
- const allowed=globalThis.matchMedia?.('screen and (prefers-reduced-motion: no-preference)');
+ const allowed=globalThis.matchMedia?.('screen and (prefers-reduced-motion: no-preference) and (forced-colors: none)');
  const active=new Map();
- function play(el,frames,duration,id='lab-step'){
-  if(!allowed?.matches||!el?.animate)return;
+ function play(el,frames,duration,id='lab-step',easing='cubic-bezier(.2,.75,.24,1)'){
+  if(!allowed?.matches||!el?.animate||document.hidden)return;
   // A fast second action takes over from an enclosing page transition.
   if(id!=='lab-step')for(const [parent,animation] of active){
    if(animation.id==='lab-page'&&parent!==el&&parent.contains(el))animation.cancel()
   }
   active.get(el)?.cancel();
-  const animation=el.animate(frames,{duration,easing:'cubic-bezier(.2,.75,.24,1)',id});
+  const animation=el.animate(frames,{duration,easing,id});
   active.set(el,animation);
   animation.onfinish=animation.oncancel=()=>{
    if(active.get(el)===animation)active.delete(el)
   }
+  return animation
  }
  function stop(){
   for(const animation of active.values())animation.cancel();
@@ -82,6 +89,81 @@ const LabMotion=(()=>{
  allowed?.addEventListener?.('change',()=>{if(!allowed.matches)stop()});
  addEventListener('beforeprint',stop);
  addEventListener('pagehide',stop);
+ addEventListener('visibilitychange',()=>{if(document.hidden)stop()},true);
+ // A redraw replaces the buttons. Read both positions in the new group so a
+ // change of layout, scroll position or label width cannot move the text.
+ function segment(previous,current){
+  if(!allowed?.matches||document.hidden||!previous?.parentElement||!current?.animate)return;
+  const group=current.parentElement;
+  if(!group||group.getAttribute('aria-label')!==previous.parentElement.getAttribute('aria-label'))return;
+  const oldIndex=Array.prototype.indexOf.call(previous.parentElement.children,previous);
+  const from=group.children[oldIndex];
+  if(!from||from===current)return;
+  const a=from.getBoundingClientRect(),b=current.getBoundingClientRect(),box=group.getBoundingClientRect();
+  if(!a.width||!b.width||Math.abs(a.top-b.top)>1)return; // never fly across wrapped rows
+  const last=group.querySelector('.lab-slider');
+  if(last){active.get(last)?.cancel();last.remove()}
+  const plate=document.createElement('i');
+  plate.className='lab-slider';plate.setAttribute('aria-hidden','true');
+  Object.assign(plate.style,{left:b.left-box.left+group.scrollLeft+'px',top:b.top-box.top+'px',
+   width:b.width+'px',height:b.height+'px',borderRadius:getComputedStyle(current).borderRadius});
+  group.append(plate);
+  const animation=play(plate,[{transform:`translateX(${a.left-b.left}px) scaleX(${a.width/b.width})`},
+   {transform:'none'}],160,'lab-segment');
+  const remove=()=>plate.remove();
+  if(animation)animation.finished.then(remove,remove);else remove()
+ }
+ function datePicked(el){
+  play(el,[{backgroundColor:'var(--surface)'},{backgroundColor:'var(--primary-bg)'}],140,'lab-date')
+ }
+ // Adapted from lucide-animated calendar-check, calendar-days, play,
+ // chart-column-increasing and flask (pqoqubbw/icons c7324af9).
+ /*
+  MIT License
+
+  Copyright (c) 2024-2026 pqoqubbw
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+ */
+ function selectTab(link){
+  for(const a of active.values())if(a.id==='lab-tab')a.cancel();
+  if(!allowed?.matches||document.hidden||!link)return;
+  const svg=link.querySelector('svg');
+  if(!svg)return;
+  const move=(target,frames,ms)=>play(target,frames,ms,'lab-tab','ease-in-out');
+  if(link.hash==='#execute'){
+   move(svg,[{transform:'none'},{offset:.2,transform:'translateX(-1px) rotate(-6deg)'},
+    {offset:.5,transform:'translateX(2px)'},{transform:'none'}],200)
+  }else if(link.hash==='#runs'){
+   move(svg,[0,5,-3,0].map(angle=>({transform:'rotate('+angle+'deg)'})),210)
+  }else{
+   // Keep the calendar frame or chart axes still. Each detail has unit length.
+   const dots=link.hash==='#calendar';
+   svg.querySelectorAll('path[pathLength]').forEach((mark,i)=>{
+    const start=i*.13;
+    const initial=dots?{opacity:1}:{opacity:.35,strokeDasharray:'1 1',strokeDashoffset:1};
+    const end=dots?{opacity:1}:{opacity:1,strokeDasharray:'1 1',strokeDashoffset:0};
+    move(mark,[initial,{...initial,offset:start},...(dots?[{opacity:.3,offset:start+.3}]:[]),
+     {...end,offset:start+.72},end],210)
+   })
+  }
+ }
  function page(el){
   play(el,[{opacity:.6,translate:'0 4px'},{opacity:1,translate:'none'}],160,'lab-page')
  }
@@ -127,7 +209,7 @@ const LabMotion=(()=>{
    }
   }
  }
- return {enter,beforeMove,route,page,calendar,chart}
+ return {enter,beforeMove,route,page,calendar,chart,selectTab,segment,datePicked}
 })();
 
 // Compare form values, including changes reverted by the user, without storing drafts on disk.
@@ -199,7 +281,8 @@ const modalGuard=(()=>{
   const actions=panel.querySelector('.form-actions,.insFoot');
   if(title&&getComputedStyle(title).position==='sticky')top=Math.max(top,title.getBoundingClientRect().bottom);
   if(actions&&getComputedStyle(actions).position==='sticky')bottom=Math.min(bottom,actions.getBoundingClientRect().top);
-  const hint=field.id==='plan-end'&&field.hasAttribute('aria-invalid')&&panel.querySelector('#deadline-help small');
+  const hint=field.id==='qr-project'&&field.getAttribute('aria-expanded')==='true'?panel.querySelector('#qr-projects'):
+   field.id==='plan-end'&&field.hasAttribute('aria-invalid')&&panel.querySelector('#deadline-help small');
   const end=hint?hint.getBoundingClientRect().bottom:target.bottom;
   if(target.top<top)box.scrollTop+=target.top-top-8;
   else if(end>bottom)box.scrollTop+=Math.min(target.top-top,end-bottom+8)
@@ -208,7 +291,7 @@ const modalGuard=(()=>{
   cancelAnimationFrame(frame);
   frame=requestAnimationFrame(align)
  }
- document.addEventListener('input',e=>{if(e.target.matches?.('.qr-name input'))update()});
+ document.addEventListener('input',e=>{if(e.target.matches?.('.qr-name input,#qr-project'))update()});
  document.addEventListener('focusin',update);
  document.addEventListener('focusout',update);
  document.addEventListener('visibilitychange',update);

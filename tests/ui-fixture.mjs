@@ -2,7 +2,7 @@
 // Only local resources are embedded. No account, session or server is needed.
 import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url),'utf8');
-export function fixturePage(){
+export function fixturePage(projectCount=1){
  const setup=`<script>
  Object.defineProperty(navigator,'serviceWorker',{value:new EventTarget()});
  const run={id:'demo',name:'示例批次 · 一组较长的实验名称用于检查换行与焦点',project:'样例项目',record:'A-01',
@@ -29,7 +29,11 @@ export function fixturePage(){
    savedCharts.set(id,chart);
    return JSON.parse(JSON.stringify(chart))
   }
-  if(!path.startsWith('/api/datasets'))return {runs:[run],now:Date.now()};
+  if(!path.startsWith('/api/datasets')){
+   const runs=[run];
+   for(let i=1;i<${projectCount};i++)runs.push({...run,id:'demo'+i,project:'项目 '+i});
+   return {runs,now:Date.now()}
+  }
   if(opts.method==='POST'){
    window.datasetWrites++;
    dataset={...JSON.parse(opts.body),id:'test',version:1,stamp:Date.now(),deleted:null};
@@ -107,12 +111,16 @@ export async function exercise(w,layout=false){
  fit();
  click('.dash-actions [data-do="new"]');
  check(!$('#plan-open').closest('details')&&$('#plan-open').getAttribute('aria-expanded')==='false','planning is directly available');
- const animated=layout&&w.matchMedia('screen and (prefers-reduced-motion: no-preference)').matches;
+ const animated=layout&&w.matchMedia('screen and (prefers-reduced-motion: no-preference) and (forced-colors:none)').matches;
  if(layout)check((w.getComputedStyle($('#run-form')).animationName==='lab-arrive')===animated,'dialog follows motion preference');
  check(all('#qr-list .qr-row').length===1&&!$('#qr-manual').hidden,'start with a simple step');
  check(all('.qr-line :is(input,button,select)').length===3&&all('#run-form [data-do=close]').length===1,'only name, type and duration on each line and a single close action');
  check(!$('.qr-plan').open&&!$('.run-extras').open&&$('.qr-plan summary').textContent.includes('开始时提醒'),'show schedule and reminder summary by default');
  click('.qr-plan summary');
+ if(layout){
+  const dateInput=$('.qr-plan input');dateInput.focus();
+  check(doc.activeElement===dateInput,'first-frame focus after disclosure')
+ }
  $('#qr-remind').value='off';$('#qr-remind').dispatchEvent(new w.Event('input',{bubbles:true}));
  click('.qr-plan summary');
  check($('.qr-plan summary').textContent.includes('不提醒'),'summary follows changes to the reminder');
@@ -141,6 +149,35 @@ export async function exercise(w,layout=false){
   el.focus();
   el.dispatchEvent(new w.KeyboardEvent('keydown',{key,...modifiers,bubbles:true,cancelable:true}))
  };
+ const project=$('#qr-project'),projectList=$('#qr-projects');
+ check(project?.name==='project'&&!project.closest('details')&&project.getAttribute('role')==='combobox','project is visible without more settings');
+ project.focus();
+ check(!layout||project.selectionEnd-project.selectionStart===project.value.length,'keyboard users can replace the prefilled name');
+ click('.qr-project-input button');
+ const cancelPopup=new w.Event('cancel',{cancelable:true});
+ $('#run-form').dispatchEvent(cancelPopup);
+ check(cancelPopup.defaultPrevented&&projectList.hidden&&$('#run-form').open,'system back closes only the list');
+ click('.qr-project-input button');
+ check(!projectList.hidden&&projectList.textContent.includes('样例项目'),'prefill does not filter the list');
+ sendKey(project,'ArrowDown');
+ check(project.getAttribute('aria-activedescendant')===projectList.firstElementChild.id,'announce keyboard option');
+ sendKey(project,'Enter');
+ check(project.value==='样例项目'&&projectList.hidden&&$('#run-form').open,'selection does not submit');
+ click('#qr-project');
+ check($('#qr-projects [aria-selected=true]')?.textContent.trim()==='样例项目','mark current project');
+ click('.qr-new-project');
+ check(project.value===''&&doc.activeElement===project,'type in the same input');
+ project.value='   ';project.dispatchEvent(new w.Event('input',{bubbles:true}));
+ check(!project.checkValidity(),'whitespace cannot be saved as a project');
+ project.value='  新项目 <b>  ';project.dispatchEvent(new w.Event('input',{bubbles:true}));
+ check(project.checkValidity(),'correcting a project clears the error');
+ check(projectList.textContent.includes('新项目 <b>')&&!projectList.querySelector('b'),'project labels are literal text');
+ sendKey(project,'Enter',{isComposing:true});
+ check(!projectList.hidden,'IME Enter does not select');
+ sendKey(project,'Escape');
+ check(projectList.hidden&&$('#run-form').open,'first Escape only closes list');
+ click('#qr-project');click('#qr-projects [role=option]');
+ check(new w.FormData(project.form).get('project')==='样例项目','one form value after reselect');
  const firstName=$('.qr-row [data-prop=name]');
  sendKey(firstName,'Enter',{keyCode:229});
  check(doc.activeElement===firstName&&all('.qr-row').length===2,'IME commit must not insert a step');
@@ -311,6 +348,7 @@ export async function exercise(w,layout=false){
  };
  motion('#board','lab-page');
  click('.segments [data-do="month"]');
+ if(layout)check(!!$('.segments .lab-slider')===animated,'selection follows rebuilt buttons and motion settings');
  motion('.cal-days','lab-calendar');
  motion('.cal-agenda','lab-calendar');
  motion('#board','lab-page',false);
@@ -341,6 +379,7 @@ export async function exercise(w,layout=false){
  click('[data-do=prev]');
  check($('.cal-controls b').textContent===month,'returns to the original month');
  click('.cal-cell:not(.picked):not(.outside)');
+ motion('.cal-cell.picked','lab-date');
  motion('.cal-days','lab-calendar',false);
  motion('.cal-agenda','lab-calendar');
  check(doc.activeElement.matches('.cal-cell[aria-pressed=true]'),'date focus');

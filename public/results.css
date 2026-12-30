@@ -6,7 +6,7 @@
 #result-dialog summary,#result-dialog .result-include{line-height:var(--leading-body);cursor:pointer;min-height:var(--hit)}
 #result-dialog .result-include input{width:20px;height:20px;accent-color:var(--primary)}
 #result-dialog .result-link{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:var(--space-16);background:var(--soft);border:1px solid transparent;border-radius:var(--radius-md);width:100%;color:var(--ink);font:inherit;cursor:pointer}
-#result-dialog .result-link:hover{border-color:var(--primary)}
+@media (hover:hover) and (pointer:fine){#result-dialog .result-link:hover{border-color:var(--primary)}}
 #result-dialog .result-link:focus-visible{outline-offset:-2px}
 #result-dialog small{color:var(--muted);display:block;margin-top:var(--space-4)}
 #result-dialog .result-link svg{width:var(--icon-md);height:var(--icon-md);flex:none}
