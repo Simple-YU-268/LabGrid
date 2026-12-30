@@ -28,6 +28,9 @@ In Execution, open the experiment entry and select Undo last reschedule. Process
 
 ## Subscribe in a system calendar
 
+> [!IMPORTANT]
+> **Live ICS subscriptions require a continuously reachable HTTPS URL.** Deploy on a server with a public IP or VPS, a domain and trusted HTTPS, or use a secure public reverse proxy or tunnel. LAN- or VPN-only deployments can refresh only when the calendar client can reach that network; cloud-based fetchers such as iCloud generally cannot access private addresses. You can instead download a one-time ICS snapshot (no automatic updates) or use the in-app calendar. See the [deployment guide (Chinese)](../../deployment.md#已有反向代理或通过内网与-vpn-访问).
+
 1. Open Calendar → Subscribe iCal (订阅 iCal). Select one experiment or all experiments, including later ones.
 2. Select Editor workflows for custom checklists. Optionally include built-in batch plans or countdown due times.
 3. Generate a subscription link and open it in your system calendar. If the app does not open automatically, copy the link and add it manually.

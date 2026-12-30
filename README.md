@@ -74,6 +74,9 @@ sh deploy.sh localhost
 
 将域名替换为自己的域名。Caddy 模式需完成 DNS 解析并开放 TCP 80/443、UDP 443；已有反代模式将根路径转发至 `http://127.0.0.1:3000`。新安装按首次登录提示修改初始密码；HTTPS 激活码由服务器管理。不要公开 `.env`。见[首次登录与账号管理](docs/deployment.md#登录和成员管理)。
 
+> [!IMPORTANT]
+> **iCal / ICS 在线订阅的网络要求：** 系统日历（尤其是通过 iCloud 等云端服务代为刷新时）必须能够持续访问订阅 HTTPS 地址。建议具备公网 IP 的服务器或 VPS，并配置域名与受信任的 HTTPS；没有公网 IP 时可通过安全的公网反向代理或隧道提供可达地址。仅内网部署、`localhost` 或 VPN 之外不可达的链接无法保证在外网自动刷新；一次性下载 ICS 不受在线订阅限制。订阅地址含私密令牌，请勿公开。详见[日历与提醒](docs/wiki/Calendar-and-Reminders.md#订阅到系统日历)。
+
 ### 使用 GHCR 镜像
 
 旧镜像保留在 `ghcr.io/simple-yu-268/fermentation-notes`。更名后的镜像发布到 `ghcr.io/simple-yu-268/labgrid`。确认标签已通过发布检查且有权拉取后，在原目录运行以下命令。

@@ -74,6 +74,9 @@ Open `http://localhost:3000` on the server. For production, use trusted HTTPS:
 
 Replace the example domain. Caddy needs DNS to point at the host and access to TCP 80/443 and UDP 443. In reverse-proxy mode, forward the domain root to `http://127.0.0.1:3000`. Follow the first-login instructions to change the initial password. The HTTPS activation code is managed on the server. Never publish `.env`. See the [login and member management guide (Chinese)](docs/deployment.md#登录和成员管理).
 
+> [!IMPORTANT]
+> **Network requirement for live iCal / ICS subscriptions:** The calendar client (including a cloud service that fetches the feed on its behalf) must be able to reach the subscription HTTPS URL continuously. A publicly reachable IP or VPS with a domain and trusted HTTPS is recommended; a secure public reverse proxy or tunnel is an alternative if the host has no public IP. LAN-only, `localhost` or unreachable VPN-only URLs cannot guarantee refresh outside that network. One-time ICS downloads do not require a live feed. Treat the subscription URL as a private credential. See [Calendars and reminders](docs/wiki/en/Calendar-and-Reminders.md#subscribe-in-a-system-calendar).
+
 ### Use a GHCR image
 
 Earlier images remain under `ghcr.io/simple-yu-268/fermentation-notes`. New builds use `ghcr.io/simple-yu-268/labgrid`. Verify the tag and pull access before running these commands in the original deployment directory.
