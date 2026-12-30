@@ -41,18 +41,23 @@ function navigation(){
   const tabs=[['today','今日','today'],['calendar','日历','cal'],['execute','执行','play'],['data','数据','chart'],['runs','实验','flask']];
   $('head').innerHTML=`<div class="wrap"><a class="brand" href="/#today" aria-label="知格 · 今日工作台"><img width="34" height="34" src="/apple-touch-icon.png" alt="">知格</a>
     <nav class="nav dash-nav" aria-label="工作台">${tabs.map(([k,t,i])=>
-      `<a class="tab" href="/#${k}">${icon(i)}${t}</a>`).join('')}</nav>
+      `<a class="tab" href="/#${k}">${icon(i,true)}${t}</a>`).join('')}</nav>
     <div class="tools"><a class="open-wiki" href="/wiki.html" aria-label="使用指南" title="使用指南">${icon('help')}<span>使用指南</span></a>
     <button class="btn tc-launch" data-tc="manage" aria-label="全部计时器" aria-haspopup="dialog">${icon('clock')}<span>计时器</span></button>
     <button class="dash-profile" data-lab="home" aria-label="账号、订阅与设备" aria-haspopup="dialog">${icon('user')}<span>${safe(labAccount.username)}</span></button></div></div>`;
   highlight()
 }
 function highlight(){
+  let previous,current;
+  const hash='#'+page();
   for(const link of $('head').querySelectorAll('.dash-nav a')){
-    const selected=link.hash==='#'+page();
+    if(link.hasAttribute('aria-current'))previous=link;
+    const selected=link.hash===hash;
+    if(selected)current=link;
     link.classList.toggle('active',selected);
     if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')
   }
+  if(previous&&previous!==current)LabMotion.selectTab(current)
 }
 function allItems(list){
   return list.flatMap(x=>x.items.map(i=>({...i,run:x}))).sort((a,b)=>a.start-b.start);

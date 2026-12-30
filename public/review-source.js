@@ -9,6 +9,12 @@ const LabReviewSource=(()=>{
  const flag=v=>v.flagged?'<span class="rs-flag">'+icon('flag')+' 异常</span>':'';
  const observed=row=>row.observed?safe(row.observed.replace('T',' ')):'未填观测时间';
 
+ // Text is immediate. Replacing the status also removes its delayed animation.
+ function reading(status,label){
+  status.textContent=label;
+  status.insertAdjacentHTML('beforeend','<span class="rs-flow" aria-hidden="true"><i></i><i></i><i></i></span>')
+ }
+
  function details(batch,metric,value){
   const samples=metric.type==='samples',suffix=unit(metric);
   let source='';
@@ -128,10 +134,10 @@ const LabReviewSource=(()=>{
    if(controller)return;
    const request=controller=new AbortController();
    const timer=setTimeout(()=>request.abort(),16000);
-   more.hidden=true;message.textContent='正在读取原记录…';
+   more.hidden=true;reading(message,'正在读取原记录');
    try{
     const page=await historyPage(batch,value,request.signal,before,found);
-    if(!dialog.open)return;
+    if(controller!==request||!dialog.open)return;
     const initial=!found;
     const first=page.records.find(r=>r.version===value.version&&r.stamp===value.stamp);
     if(first)list.insertAdjacentHTML('afterbegin',revision(first,value));
@@ -142,13 +148,19 @@ const LabReviewSource=(()=>{
     more.textContent=found?'更早的版本':'继续查找';
     more.hidden=before==null
    }catch(error){
-    if(!dialog.open)return;
+    if(controller!==request||!dialog.open)return;
     message.textContent=request.signal.aborted?'读取超时。':error.name==='TypeError'?'请检查网络连接。':error.message;
     more.textContent='重试';more.hidden=false
-   }finally{clearTimeout(timer);controller=null}
+   }finally{clearTimeout(timer);if(controller===request)controller=null}
   }
   history.onclick=()=>{display(true);if(!list.childElementCount)load()};
-  back.onclick=()=>display(false);
+  back.onclick=()=>{
+   if(controller){
+    controller.abort();controller=null;
+    message.textContent='';more.hidden=before==null
+   }
+   display(false)
+  };
   more.onclick=load;
   close.onclick=()=>dialog.close();
   dialog.onclick=e=>{
@@ -163,5 +175,5 @@ const LabReviewSource=(()=>{
   document.body.append(dialog);
   dialog.showModal()
  }
- return {open,details,revision,historyPage}
+ return {open,details,revision,historyPage,reading}
 })();
