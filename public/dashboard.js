@@ -68,7 +68,7 @@ function entry(i){
   const clock=`<time class="${late?'late':''}"><small>${datePart}</small>${time(i.start)}</time>`;
   return `<div class="dash-task ${i.done?'is-done':''}" style="--run:${x.color}">
     ${i.step&&!i.done&&!i.fixed&&x.state==='active'?`<button class="shift-time" title="调整排期" aria-label="调整排期 · ${safe(i.title)} · ${time(i.start)}" data-do="shift" ${ref}>${clock}</button>`:clock}
-    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${i.needsDecision?' · 待判定':''}${i.flagged?' · 异常':''}${i.deferred?' · 已延期':''}${late?' · 已逾期':''}</small></${tag}>
+    <${tag} ${url} class="task-title"><strong>${safe(i.title)}</strong><small>${safe(x.name)} · ${i.group}${i.equipment?' · '+safe(i.equipment):''}${i.presence==='none'?' · 无需到场':i.presence==='edges'?' · 起止到场':''}${i.needsDecision?' · 待判定':''}${i.flagged?' · 异常':''}${i.deferred?' · 已延期':''}${late?' · 已逾期':''}</small></${tag}>
     ${i.group==='步骤'?btn(i.done||i.fieldCount||page()==='execute'?'fill':'mark',i.done?(i.status==='skip'?'已跳过':'已完成'):i.fieldCount||page()==='execute'?'记录':'完成','',i.status==='skip'?'action skipped':'action',ref):i.done?'已完成':timer?icon('clock'):`<a class="action" href="${link(x)}">查看</a>`}</div>`
 }
 function card(x){
@@ -148,7 +148,7 @@ function catalog(){
 }
 function conflictNote(i,map){
   const other=map.get(i);
-  return other?`<strong>与${other.run.id===i.run.id?'':'「'+safe(other.run.name)+'」'}${safe(other.title)} 时间重叠</strong>`:''
+  return other?`<strong>与${other.run.id===i.run.id?'':'「'+safe(other.run.name)+'」'}${safe(other.title)} ${safe(Schedule.occupancyConflict(i,other))}</strong>`:''
 }
 function timeline(items,all,start){
   const groups=C.slices(items,start,start+7*day,midnight);

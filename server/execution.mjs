@@ -113,7 +113,12 @@ export function record(db,e,actor,body,captured){
     ({values,note,flagged,status}=body);
     if(body.defer!==undefined){
       if(status!=='open'||(body.defer!==null&&(!Schedule.fixed(body.defer)||Date.parse(body.defer+':00+08:00')<=item.start)))return fail('延期时间须晚于原计划。');
-      deferred=body.defer===null?null:Date.parse(body.defer+':00+08:00');
+      const requested=body.defer===null?null:Date.parse(body.defer+':00+08:00');
+      // A legacy inline edit has no dependency preview. Route any change in a
+      // constrained workflow through the same checked batch as the calendar.
+      if(requested!==deferred&&(node.mode==='fixed'||draft.nodes.some(n=>n.timing==='strict')))
+        return fail('固定时刻或严格间隔受保护，请通过调整排期检查相关步骤。');
+      deferred=requested;
     }
   }else return fail('操作无效。');
   if(!text(note,2000)||typeof flagged!=='boolean'||!values||typeof values!=='object'||Array.isArray(values)||

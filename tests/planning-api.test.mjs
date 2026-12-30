@@ -112,3 +112,24 @@ test('creation recomputes every enabled occurrence and guide end against the opt
  assert.match(checked.notice,/分支判定/);
  assert.ok(checked.id)
 });
+
+test('same-account equipment and attendance survive copies and strict constraints cannot be bypassed with a legacy delay',async t=>{
+ const {f,u,preview,create,runs}=await setup(t);
+ const machine={...step,equipment:'仪器甲',presence:'none',len:60};
+ const {id}=await create({plan,customOnly:true,workflow:{nodes:[machine,{...step,key:'b',base:'a',mode:'after',timing:'strict'}]}});
+ const source=(await runs()).find(x=>x.id===id);
+ assert.equal(source.items[0].presence,'none');
+ assert.equal(source.items[0].equipment,'仪器甲');
+ assert.equal(source.items[1].timing,'strict');
+ const check=equipment=>preview({plan,customOnly:true,workflow:{nodes:[{...step,equipment}]}});
+ assert.equal((await check('仪器乙')).current.conflicts,0);
+ assert.equal((await check('仪器甲')).current.conflicts,1);
+ const again=await create({again:true,source:id,sourceVersion:1,plan:newPlan});
+ assert.equal((await runs()).find(x=>x.id===again.id).items[0].equipment,'仪器甲');
+ const args={id,version:source.version,draftVersion:source.draftVersion,key:source.items[0].key};
+ await f.api(u,'experiments',{...args,action:'record',status:'open',base:0,values:{},flagged:false,note:'',defer:date(4)+'T09:30'},400);
+ assert.equal((await runs()).find(x=>x.id===id).version,source.version);
+ const r=await f.api(u,'experiments',{...args,action:'previewShift',mode:'follow',start:source.items[0].start+30*60000});
+ assert.equal(r.changes.length,2);
+ assert.equal(r.changes[1].to,source.items[1].start+30*60000)
+});

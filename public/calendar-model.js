@@ -1,6 +1,7 @@
 'use strict';
 // Keep the source event intact. The same item can be displayed on multiple days.
 globalThis.LabCalendar=(()=>{
+ const S=typeof Schedule!=='undefined'?Schedule:globalThis.LabSchedule;
  const day=86400000;
  const end=i=>Math.max(i.start+60000,i.end??i.start);
  const intersects=(item,left,right)=>item.start<right&&end(item)>left;
@@ -23,7 +24,7 @@ globalThis.LabCalendar=(()=>{
   for(const i of ordered){
    for(const prev of ongoing){
     if(end(prev)<=i.start){ongoing.delete(prev);continue}
-    if(i.lane&&i.lane===prev.lane&&i.step!==prev.step&&i.run.id===prev.run.id)continue;
+    if(!S.occupancyConflict(i,prev,left,right))continue;
     if(!found.has(i))found.set(i,prev);
     if(!found.has(prev))found.set(prev,i)
    }

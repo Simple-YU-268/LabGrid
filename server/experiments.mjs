@@ -31,10 +31,11 @@ export function summary(db,e){
   const marks=new Set(db.prepare('SELECT task FROM lab_task_marks WHERE experiment=?').all(e.id).map(x=>x.task));
   const progress={seed:2,start:3,'round-24':4,'round-48':5,'round-72':6,'round-96':7,'round-120':8,end:9,booking:10};
   const entries=states(db,e.id), forms=new Map(draft?.nodes.map(n=>[n.key,n.recordFields?.length||0]));
+  const resources=new Map(draft?.nodes.map(({key,presence,equipment,timing})=>[key,{presence,equipment,timing}]));
   const fixed=new Set(draft?.nodes.filter(n=>n.mode==='fixed').map(n=>n.key));
   const items=agenda(guide,draft,timers,entries).map(({key,title,start,end,group,lane,step,needsDecision})=>({
     key,title,start,end,group,lane,step,needsDecision,
-    ...(step?{...(fixed.has(step)?{fixed:true}:{}),fieldCount:forms.get(step),status:entries.get(key)?.status||(marks.has(key)?'done':'open'),
+    ...(step?{...resources.get(step),...(fixed.has(step)?{fixed:true}:{}),fieldCount:forms.get(step),status:entries.get(key)?.status||(marks.has(key)?'done':'open'),
       flagged:!!entries.get(key)?.flagged,deferred:!!entries.get(key)?.deferred,revision:entries.get(key)?.version||0}:{}),
     done:group==='步骤'?marks.has(key)||entries.get(key)?.status==='skip':group==='批次记录'&&guide.pos>=progress[key]
   })).sort((a,b)=>a.start-b.start);
@@ -80,7 +81,7 @@ function write(db,id,key,value,version=0){
 // revision and start time. The shared scheduler validates fields and dependencies.
 const only=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
 const createKeys=['action','name','project','tag','assignee','color','plan','customOnly','deadline'];
-const nodeKeys=['key','kind','name','details','mode','base','offset','fixed','len','count','gap','alerts','alertOverride','recordFields','flow'];
+const nodeKeys=['key','kind','name','details','mode','base','offset','fixed','len','count','gap','alerts','alertOverride','recordFields','flow','presence','timing','equipment'];
 function quickDraft(workflow,title){
   if(!only(workflow,['nodes','defaultAlerts'])||!Array.isArray(workflow.nodes)||workflow.nodes.length>80)return null;
   const {nodes,defaultAlerts=[15]}=workflow;

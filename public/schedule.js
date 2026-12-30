@@ -93,6 +93,31 @@ const Schedule=(()=>{
    requireThat(c.op==='manual'?[null,'yes','no'].includes(c.value):finite(c.threshold)&&(c.value===null||finite(c.value)),'请检查阈值和判定值。')
   }
  }
+ // Resource reservations are half-open millisecond intervals. An empty
+ // equipment name denotes the person's time. Equipment is always exclusive.
+ function occupancy(i){
+  if(i.done||i.status==='done'||i.status==='skip'||i.group==='倒计时')return [];
+  const {start,presence='full',equipment=''}=i;
+  const end=i.end>start?i.end:i.step?start:start+unit;
+  if(end<=start)return [];
+  const slots=equipment?[{start,end,equipment}]:[];
+  if(presence==='edges'&&end-start>10*unit){
+   slots.push({start,end:start+5*unit,equipment:''},{start:end-5*unit,end,equipment:''})
+  }else if(presence!=='none')slots.push({start,end,equipment:''});
+  return slots
+ }
+ function parallel(a,b){
+  return a.lane&&a.lane===b.lane&&a.step!==b.step&&(a.runId??a.run?.id)===(b.runId??b.run?.id)
+ }
+ function occupancyConflict(a,b,left=-Infinity,right=Infinity){
+  const reservations=occupancy(b);
+  for(const x of occupancy(a))for(const y of reservations){
+   if(x.equipment!==y.equipment||Math.max(left,x.start,y.start)>=Math.min(right,x.end,y.end))continue;
+   if(x.equipment)return '设备重叠 · '+x.equipment;
+   if(!parallel(a,b))return '到场时间重叠'
+  }
+  return ''
+ }
  // Both the editor and the server use these same graph and timing rules.
  function calc(doc,{calendar=false,conflicts=true}={}){
   requireThat(doc&&validKey(doc.id)&&whole(doc.revision,1,2000000000)&&Array.isArray(doc.nodes)&&doc.nodes.length<=80&&fixed(doc.t0)&&typeof doc.title==='string'&&doc.title.trim()&&doc.title.length<=50,'模板格式或 T0 无效。');
@@ -102,6 +127,10 @@ const Schedule=(()=>{
    requireThat(s&&validKey(s.key)&&!map.has(s.key)&&whole(s.kind,0,5)&&typeof s.name==='string'&&s.name.trim()&&(calendar||s.name.length<=50)&&typeof s.details==='string'&&s.details.length<=1800,'请核对步骤编号、类型、名称和说明。');
    requireThat(['relative','after','parallel','fixed'].includes(s.mode)&&validKey(s.base||'none')&&typeof s.base==='string'&&fixed(s.fixed)&&whole(s.offset,-525600,525600)&&whole(s.len,0,525600)&&whole(s.count,1,99)&&whole(s.gap,1,525600),'单项时长与间隔最多 365 天，每步可重复 1 至 99 次。');
    checkLogic(s);checkFields(s.recordFields);
+   requireThat(s.presence===undefined||['full','edges','none'].includes(s.presence),'请检查到场方式。');
+   requireThat(s.timing===undefined||['flexible','clock','strict'].includes(s.timing),'请检查时间约束。');
+   requireThat(s.equipment===undefined||typeof s.equipment==='string'&&s.equipment.trim()===s.equipment&&
+    s.equipment.length<=40&&!/[\x00-\x1f\x7f]/.test(s.equipment),'设备名最多 40 字，请移除首尾空格或换行。');
    if(s.sampleRoster!==undefined){
     const r=s.sampleRoster;
     requireThat(r&&validKey(r.field)&&Object.keys(r).every(k=>['field','rows'].includes(k))&&validSampleRows(r.rows),'请核对样品清单。');
@@ -148,10 +177,15 @@ const Schedule=(()=>{
   list.sort((a,b)=>a.at-b.at);
   const alerts=list.flatMap(x=>x.alerts.map(m=>({when:x.at-m,lead:m,event:x,aid:x.uid+'_'+m}))).sort((a,b)=>a.when-b.when);
   const pairs=[],overlap=new Set();
+  const slots=conflicts&&list.map(x=>{
+   const {lane,s}=done.get(x.key);
+   return {start:x.at*unit,end:x.until*unit,step:x.key,lane,presence:s.presence,equipment:s.equipment}
+  });
   if(conflicts)for(let i=0;i<list.length;i++){
    let a=list[i];
    for(let j=i+1;j<list.length&&list[j].at<Math.max(a.at+1,a.until);j++){
-    const b=list[j];if(a.key!==b.key&&done.get(a.key).lane===done.get(b.key).lane)continue;overlap.add(a.uid);overlap.add(b.uid);pairs.push([a,b])
+    const b=list[j];if(!occupancyConflict(slots[i],slots[j]))continue;
+    overlap.add(a.uid);overlap.add(b.uid);pairs.push([a,b])
    }
   }
   const pending=blocks.filter(b=>b.state==='active'&&b.s.flow?.condition&&outcome(b.s.flow.condition)===null);
@@ -209,12 +243,16 @@ const Schedule=(()=>{
    t>=Date.parse('2020-01-01T00:00+08:00')&&t<Date.parse('2101-01-01T00:00+08:00');
   requireThat(['single','follow','avoid'].includes(mode)&&inRange(start),'请核对延期方式与时间。');
   const open=i=>!i.done&&(!i.status||i.status==='open');
-  const local=new Map(items.filter(i=>i.runId==null&&i.step).map(i=>[i.key,i]));
+  const {blocks}=calc(draft,{calendar:true,conflicts:false});
+  const active=new Map(blocks.filter(b=>b.state==='active').map(b=>[b.key,b.s]));
+  const agenda=items.map(i=>{
+   const n=i.runId==null&&active.get(i.step);
+   return n?{...i,presence:n.presence,equipment:n.equipment,timing:n.timing}:i
+  });
+  const local=new Map(agenda.filter(i=>i.runId==null&&i.step).map(i=>[i.key,i]));
   const selected=local.get(key);
   requireThat(selected&&open(selected),'请选择尚未完成的流程步骤。');
   requireThat(start>selected.start,'延期时间须晚于当前时间安排。');
-  const {blocks}=calc(draft,{calendar:true,conflicts:false});
-  const active=new Map(blocks.filter(b=>b.state==='active').map(b=>[b.key,b.s]));
   const ordered=[],groups=new Map(),movable=new Set();
   // Resolve dependencies before their children even for zero-duration joins
   // or when a previous single delay has reversed the displayed order.
@@ -236,7 +274,7 @@ const Schedule=(()=>{
     for(const p of rows)deps.push({p,lag:(j-p.j)*s.gap*unit});
     const job={item,j,deps,at:item.start,duration:item.end-item.start};
     if(item===selected)requireThat(s.mode!=='fixed','固定预约请在流程中单独调整。');
-    if(item===selected||mode!=='single'&&open(item)&&deps.some(({p})=>movable.has(p.item)))movable.add(item);
+    if(item===selected||mode!=='single'&&open(item)&&!(s.timing==='clock'&&s.count>1)&&deps.some(({p})=>movable.has(p.item)))movable.add(item);
     rows.push(job);ordered.push(job)
    }
    groups.set(s.key,rows);
@@ -245,9 +283,39 @@ const Schedule=(()=>{
   for(const s of active.values())visit(s);
   requireThat(movable.has(selected),'当前步骤尚未生效。');
   const warnings=new Set(),notices=[],changes=[],placed=[];
-  const slots=items.filter(i=>open(i)&&i.group!=='倒计时'&&!movable.has(i));
-  slots.sort((a,b)=>a.start-b.start||a.end-b.end);
-  const parallel=(a,b)=>b.runId==null&&a.lane&&a.lane===b.lane&&a.step!==b.step;
+  const byResource=new Map();
+  function reserve(item,sorted){
+   for(const segment of occupancy(item)){
+    const resource=segment.equipment;
+    if(!byResource.has(resource))byResource.set(resource,[]);
+    const list=byResource.get(resource);
+    const k=sorted?list.findIndex(x=>x.start>segment.start):-1;
+    list.splice(k<0?list.length:k,0,{...segment,item})
+   }
+  }
+  for(const i of agenda)if(!movable.has(i))reserve(i,false);
+  for(const list of byResource.values())list.sort((a,b)=>a.start-b.start||a.end-b.end);
+  // Each reservation has its own cursor, so moving the last five minutes
+  // around an appointment also rechecks the first five without skipping gaps.
+  function freeSlot(item,duration,at){
+   const spans=occupancy({...item,start:0,end:duration}).map(s=>({...s,list:byResource.get(s.equipment)||[],i:0}));
+   let previous;
+   do{
+    previous=at;
+    for(const s of spans)while(s.i<s.list.length){
+     const x=s.list[s.i];
+     if(x.start>=at+s.end)break;
+     s.i++;
+     if(x.end<=at+s.start||!s.equipment&&parallel(item,x.item))continue;
+     if(mode==='avoid')at=Math.ceil((x.end-s.start)/unit)*unit;
+     else{
+      warnings.add('「'+item.title+'」与「'+(x.item.title||'其他任务')+'」'+(s.equipment?'设备重叠 · '+s.equipment:'到场时间重叠')+'，可尝试避开冲突。');
+      return at
+     }
+    }
+   }while(previous!==at);
+   return at
+  }
   const stamp=t=>time(t/unit+480).replace('T',' ');
   let blocked=false;
   for(const job of ordered){
@@ -257,24 +325,20 @@ const Schedule=(()=>{
    let at=item===selected?start:item.start;
    if(affected&&at<earliest){
     if(mode!=='single'&&movable.has(item))at=earliest;
-    else warnings.add('「'+item.title+'」早于前置步骤或轮次间隔允许的时间'+(open(item)?'，建议顺延后续。':'，已完成的记录保持不变。'))
+    else warnings.add('「'+item.title+'」早于前置步骤或轮次间隔允许的时间'+(!open(item)?'，已完成的记录保持不变。':
+     item.timing==='clock'?'，其他轮次保持原时刻。':'，建议顺延后续。'))
    }
-   if(!movable.has(item))continue;
    // A zero-duration join is a milestone. A point appointment in the guide
    // still occupies its calendar minute. Adjacent intervals may touch.
    // Slack may have kept a sibling at its scheduled time even though another
    // moved sibling now occupies that slot. Only repair newly caused clashes.
-   const touched=at>item.start||placed.some(s=>s.start<at+duration&&s.end>at&&!parallel(item,s));
-   if(touched&&duration>0)for(const slot of slots){
-    if(slot.start>=at+duration)break;
-    const until=slot.step?slot.end:Math.max(slot.end,slot.start+unit);
-    if(until<=at||until<=slot.start||parallel(item,slot))continue;
-    if(mode==='avoid')at=Math.ceil(until/unit)*unit;
-    else{
-     warnings.add('「'+item.title+'」与「'+(slot.title||'其他任务')+'」时间重叠，可尝试避开冲突。');
-     break
-    }
+   const move=movable.has(item);
+   if(move&&duration>0&&(at>item.start||placed.some(s=>occupancyConflict(item,s))))at=freeSlot(item,duration,at);
+   if(affected&&open(item)&&item.timing==='strict'&&Number.isFinite(earliest)&&at!==earliest){
+    warnings.add('「'+item.title+'」必须保持严格间隔，请调整前置步骤或预约。');
+    blocked=true;break
    }
+   if(!move)continue;
    if(!inRange(at+duration)){
     blocked=true;warnings.add('调整超出可排期范围，请选择更早的时间。');break
    }
@@ -286,13 +350,12 @@ const Schedule=(()=>{
     if(mode==='avoid'&&at>Math.max(item===selected?start:item.start,earliest))
      notices.push('已避开占用，「'+item.title+'」改至 '+stamp(at)+'。')
    }
-   const next=slots.findIndex(s=>s.start>at);
-   slots.splice(next<0?slots.length:next,0,resolved)
+   reserve(resolved,true)
   }
   return {changes:blocked?[]:changes,warnings:[...warnings],blocked,...(!blocked&&notices.length?{notices}:{})}
  }
  return {fieldTypes,checkFields,validSampleRows,clock,time,minute,base,types,id,calc,clone,detach,offsetBy,independent,fixed,
-  parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes,reschedule};
+  parents,clearLinks,outcome,ops,resetDecisions,adjustment,changes,reschedule,occupancy,occupancyConflict};
 })();
 if(typeof module!=='undefined')module.exports=Schedule;
 

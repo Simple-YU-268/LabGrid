@@ -69,6 +69,14 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
       <div class="qr-repeat" hidden>${measure('gap','每轮开始间隔',1,1,'1440')}</div>
      </div>
     </details>
+    <details class="qr-options qr-resource">
+     <summary>到场与设备<span></span></summary>
+     <div class="dash-pair">
+      <label class="field">到场方式<select data-prop="presence">${options([['full','全程到场'],['edges','起止各 5 分钟'],['none','无需到场']],'full')}</select></label>
+      <label class="field">时间约束<select data-prop="timing">${options([['flexible','允许顺延'],['clock','锁定其他轮次'],['strict','严格间隔']],'flexible')}</select></label>
+     </div>
+     <label class="field">独占设备（选填）<input data-prop="equipment" maxlength="40" placeholder="同名设备全程独占"></label>
+    </details>
     <div class="qr-fields"></div>
     <button class="action" type="button" data-quick="field">${icon('plus')} 添加记录字段</button>
     <div class="qr-tools">
@@ -101,6 +109,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   });
   const choice=val(row,'kind'),name=val(row,'name');
   return {key:row.dataset.key,kind:choice==='auto'?inferQuickKind(name,fields.length):Number(choice),name,details:'',
+   ...(val(row,'equipment')?{equipment:val(row,'equipment')}:{}),
+   ...(val(row,'presence')!=='full'?{presence:val(row,'presence')}:{}),
+   ...(val(row,'timing')!=='flexible'?{timing:val(row,'timing')}:{}),
    mode:previous?'after':'relative',base:previous?.dataset.key||'',fixed:plan,
    offset:minutes(row,'offset'),len:minutes(row,'len'),count,gap:count>1?minutes(row,'gap'):1440,
    alerts:reminder==='default'?[...defaults]:alertValue(reminder),...(reminder==='default'?{}:{alertOverride:true}),recordFields:fields}
@@ -216,6 +227,10 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     row.querySelector('[data-quick=down]').hidden=i===all.length-1;
     const lead=prop(row,'lead');
     row.querySelector('.qr-options summary span').textContent=[count>1?count+' 次':'',lead.value==='default'?'':lead.selectedOptions[0].text].filter(Boolean).join(' · ');
+    row.querySelector('.qr-resource summary span').textContent=[
+     val(row,'presence')==='full'?'':prop(row,'presence').selectedOptions[0].text,
+     val(row,'timing')==='flexible'?'':prop(row,'timing').selectedOptions[0].text,
+     val(row,'equipment')].filter(Boolean).join(' · ');
     row.querySelector('.qr-repeat').hidden=count<=1;
     prop(row,'gap').disabled=count<=1;
     const fields=row.querySelectorAll('.qr-field').length;

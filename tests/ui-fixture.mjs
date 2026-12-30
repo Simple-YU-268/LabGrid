@@ -149,7 +149,12 @@ export async function exercise(w,layout=false){
  check(kindAt(0).selectedOptions[0].text==='自动 · 复核','switch back to current automatic type');
  editStep(0,'name','归档记录');
  check(kindAt(0).selectedOptions[0].text==='自动 · 归档','automatic classification follows edits again');
+ click('.qr-resource summary');
+ editStep(0,'presence','edges');editStep(0,'equipment','A');editStep(0,'timing','clock');
+ check($('.qr-resource summary span').textContent.includes('起止')&&$('.qr-resource summary span').textContent.includes('A'),'shows attendance and equipment');
+ click('.qr-resource summary');
  setKind(0,'0');click('.qr-row [data-quick=duplicate]');
+ check(['edges','A','clock'].every((v,i)=>all('.qr-row [data-prop='+['presence','equipment','timing'][i]+']')[1].value===v),'duplicate occupancy settings');
  check(kindAt(1).value==='0'&&$('.qr-row:nth-child(2) .qr-field'),'duplicate with manual type and field');
  click('.qr-row:nth-child(2) .qr-summary');
  if(layout)check($('.qr-row:nth-child(2) [data-quick=remove]').getBoundingClientRect().height>=44,'remove reachable inside details');

@@ -8,7 +8,7 @@ Object.assign(paths,{
 );
 const kindicons=['flow','flask','grid','tube','chart','book'];
 const editorTab=()=>location.hash==='#schedule'?'agenda':location.hash==='#design'?'design':'list';
-let d=S.base(),userStore=true,historyStack=[],future=[],series='',ex,sel='sample',pickMode=false,tab=editorTab(),snackTimer,showAlerts=false,dragged='',sim=null;
+let d=S.base(),userStore=true,historyStack=[],future=[],series='',ex,sel='sample',pickMode=false,tab=editorTab(),snackTimer,showAlerts=false,showGantt=true,dragged='',sim=null;
 function read(k,def){return LabSync.read(k,def)}
 function write(k,v){return LabSync.write(k,v)}
 
@@ -86,8 +86,9 @@ function render(rep='all'){
  <div class="between timebar">${startTime}
  ${ex.pairs.length?btn('conflicts',ex.pairs.length+' 处重叠','flag','alert-link'):badge('时间无重叠')}</div>`;
  for(const button of $('bar').querySelectorAll('.switcher button'))button.setAttribute('aria-pressed',String(button.dataset.a===tab));
- const canvas=$('view').querySelector('.flow-stage');
+ const canvas=$('view').querySelector('.flow-stage'),previous=$('view').querySelector('.gt-scroll');
  $('view').innerHTML=blank?design():tab==='design'?FlowUI.graph():tab==='list'?design():agenda();
+ if($('gantt'))Gantt.mount($('gantt'),ex,LabSync.snapshot().readOnly,FlowUI.adjust,previous);
  const next=$('view').querySelector('.flow-stage');
  if(next){next.scrollTop=canvas?.scrollTop||0;next.scrollLeft=canvas?.scrollLeft??Math.max(0,(next.scrollWidth-next.clientWidth)/2)}
  showPage(tab==='agenda'&&showAlerts?'alerts':tab,$('view'));
@@ -128,9 +129,12 @@ function design(){
  }).join('')}</div>${btn('add','添加步骤','plus','appendBtn')}</div>`
 }
 function agenda(){
+ const gantt=showGantt&&!showAlerts;
  const set=showAlerts?ex.alerts.map(a=>({x:a.event,t:a.when,detail:lead(a.lead)+' · '+fmt(a.event.at)+' 开始'})):ex.list.map(x=>({x,t:x.at,detail:(x.at===x.until?'时间点':'至 '+(x.start.slice(0,10)===x.end.slice(0,10)?x.end.slice(11):fmt(x.end)))+' · '+(x.alerts.length?x.alerts.map(lead).join('、'):'无提醒')}));
  let day='';
- return `<div class="agenda"><div class="between draft-source"><strong>当前流程 · 已接入统一日历</strong><a class="action" href="/#calendar">查看统一日历</a></div><div class="between"><div class="row">${btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div><div class="sub top8">${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
+ const toolbar=`<div class="agenda"><div class="between draft-source"><strong>当前流程 · 已接入统一日历</strong><a class="action" href="/#calendar">查看统一日历</a></div><div class="between"><div class="row">${btn('gantt','甘特图','','chip '+(gantt?'selected':''))+btn('events','全部日程 '+ex.list.length,'','chip '+(showAlerts||gantt?'':'selected'))+btn('alarms','提醒 '+ex.alerts.length,'','chip '+(showAlerts?'selected':''))}</div><div class="row">${btn('ics','导出草稿日历','down','action')}</div></div>`;
+ if(gantt)return toolbar+'<div id="gantt"></div></div>';
+ return toolbar+`<div class="sub top8">${showAlerts?'相同时间的提醒按任务分别列出。':'点击日程可修改对应步骤。'}</div>
  ${set.length?set.map(({x,t,detail})=>{const date=S.time(t).slice(0,10),newDay=date!==day;day=date;return `${newDay?`<h3 class="dayHead">${date.replaceAll('-','/')}　周${'日一二三四五六'[new Date(date+'T00:00:00Z').getUTCDay()]}</h3>`:''}<button type="button" class="entry ${sel===x.key?'curr':''}" data-a="open:${x.key}"><span class="eventTime">${S.time(t).slice(-5)}</span>${kindImage(x.kind)}<span class="grow"><b>${safe(x.title)}</b><span class="desc">${detail}</span></span>${ex.overlap.has(x.uid)&&!showAlerts?badge('重叠','warm'):''}</button>`}).join(''):'<div class="empty">暂无记录</div>'}</div>`
 }
 const qty=(name,key,value,max=525600,min=0)=>{
@@ -172,6 +176,11 @@ function inspector(){
  <details id="step-more" ${more?'open':''}><summary>更多设置 <small>${s.recordFields?.length?s.recordFields.length+' 个字段':'记录表单'} · ${s.flow?.condition?FlowUI.decision(s):FlowUI.relation(s)} · ${s.alerts.length?s.alerts.length+' 次提醒':'无提醒'}</small></summary>
  <div class="step-options">
  ${options('步骤类型','kind',S.types.map((k,i)=>[i,k]),s.kind)}
+ <div class="two">
+ ${options('到场方式','presence',[['full','全程到场'],['edges','起止各 5 分钟'],['none','无需到场']],s.presence||'full')}
+ ${options('时间约束','timing',[['flexible','允许顺延'],['clock','锁定其他轮次'],['strict','严格间隔']],s.timing||'flexible')}
+ </div>
+ ${field('独占设备（选填）','equipment',s.equipment||'','maxlength="40" placeholder="同名设备全程独占"')}
  <label class="field">操作说明<textarea id="details" rows="2" maxlength="1800" placeholder="例如，记录需要核对的样品编号">${safe(s.details)}</textarea></label>
  ${fieldPanel(s)}
  ${FlowUI.panel(s)}
@@ -348,8 +357,8 @@ function perform(a){
   case 'help':return box('编辑实验流程',`<div class="stack">${notice('选中步骤即可修改，输入后自动同步至服务器草稿。有效路径同步到统一日历。试运行使用独立副本。')}<p><b>分支</b>　选择任务，在「更多设置 → 步骤关系」中添加判断。填写人工选择或数值后启用对应路径。未判定时分支及其汇合点不进入日历。</p><p><b>并行</b>　并行任务跟随原任务的开始时刻。汇合点按所有有效前置任务的最晚结束时间排期。</p><p><b>调整</b>　使用「动态调整」预览受影响的日程，再确认。试运行可独立改期或插入后续任务。</p><p><b>排期</b>　T0 表示批次起点。相对时间跟随 T0，固定日期保持不变。串行清单可拖动排序，也可选中步骤后按 Alt + ↑ 或 ↓ 移动。流程图中拖动卡片可设置跟随关系，手机可在更多设置中修改时间基准。</p><p><b>重复</b>　分轮登记按开始间隔展开，跟随节点从最后一轮的计划结束时间起算。若仅改一轮，先拆分为独立步骤。</p><p><b>提醒</b>　试运行可预演提醒。订阅 iCal 可在系统日历中查看后续更新，下载 ICS 仅保留当前排期。</p><p class="sub">模板中的 T0、准备时长、登记间隔和提醒提前量均可修改。此排期用于演示记录功能。</p></div>`);
   case 'close':return modalGuard.close();
   case 'hide':hide();if(pc()){toast(userStore?'步骤已更新':'请导出草稿');reveal(sel)}return;
-  case 'design':case 'list':case 'agenda':case 'see':tab=k==='see'?'agenda':k;showAlerts=false;hide();render();if(k!=='see')$('bar').querySelector('.switcher .on, [data-a="t0"]').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
-  case 'alarms':case 'events':showAlerts=k==='alarms';render('view');return;
+  case 'design':case 'list':case 'agenda':case 'see':tab=k==='see'?'agenda':k;showAlerts=false;showGantt=k!=='see';hide();render();if(k!=='see')$('bar').querySelector('.switcher .on, [data-a="t0"]').focus({preventScroll:true});else document.querySelector('.entry.curr')?.scrollIntoView({block:'nearest'});return;
+  case 'gantt':case 'alarms':case 'events':showAlerts=k==='alarms';showGantt=k==='gantt';render('view');return;
   case 'undo':return travel(true);
   case 'redo':return travel(false);
   case 'rename':return box('流程名称',field('名称','docName',d.title,'maxlength="50"'),'renameOk','保存名称');
@@ -422,6 +431,10 @@ function editProp(z){
  if(['name','details'].includes(id)){
   if(id==='name'&&!z.value.trim())return;
   changeStep(s=>s[id]=z.value,id,'view');return
+ }
+ if(['presence','equipment','timing'].includes(id)){
+  const value=z.value.trim(),defaults={presence:'full',equipment:'',timing:'flexible'};
+  return changeStep(t=>{if(value===defaults[id])delete t[id];else t[id]=value},id,'view')
  }
  if(id==='kind')return changeStep(t=>t.kind=+z.value);
  if(id==='mode')return changeBase(z.value);
@@ -529,7 +542,7 @@ function applyCloud(keys,initial=false){
 window.addEventListener('hashchange',()=>{
  const next=editorTab();
  if(next===tab||!ex)return;
- tab=next;showAlerts=false;hide();render();
+ tab=next;showAlerts=false;showGantt=true;hide();render();
  if(!M.open)$('bar').querySelector('.switcher .on, [data-a="t0"]').focus({preventScroll:true});
 });
 LabSync.boot({defaults:{draft:d},load(){applyCloud(['draft','trial','templates'],true)},apply:applyCloud});

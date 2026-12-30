@@ -40,6 +40,7 @@ globalThis.LabPlanner=(()=>{
    for(const e of plan.list){
     const n=active.get(e.key),p=resolve(e.key),gap=e.j*n.gap;
     rows.push({title:e.title,step:e.key,lane:lanes.get(e.key),fixed:n.mode==='fixed',len:n.len,
+     presence:n.presence,equipment:n.equipment,
      fixedAt:p.fixedAt+gap,offset:p.offset+gap})
    }
    pending=plan.pending.length
@@ -63,16 +64,20 @@ globalThis.LabPlanner=(()=>{
   return {rows,pending,selected}
  }
 
- function occupied(items){
-  const list=items.filter(i=>!i.done&&i.status!=='skip'&&i.status!=='done'&&i.group!=='倒计时').map(i=>({
-   start:Math.floor(local(i.start)),end:Math.ceil(local(Math.max(i.end??i.start,i.start+minute))),
+ function occupied(S,items){
+  const list=items.flatMap(i=>S.occupancy(i).map(s=>({
+   resource:s.equipment,start:Math.floor(local(s.start)),end:Math.ceil(local(s.end)),
    title:[i.runName,i.title].filter(Boolean).join(' · ')||'已有日程'
-  })).sort((a,b)=>a.start-b.start);
+  }))).sort((a,b)=>a.start-b.start);
   // For each start keep only the interval extending the frontier. The first
   // end after a query's start gives a real overlapping title, even with nesting.
-  const frontier=[];
-  for(const i of list)if(!frontier.length||i.end>frontier.at(-1).end)frontier.push(i);
-  return frontier
+  const byResource=new Map();
+  for(const i of list){
+   if(!byResource.has(i.resource))byResource.set(i.resource,[]);
+   const frontier=byResource.get(i.resource);
+   if(!frontier.length||i.end>frontier.at(-1).end)frontier.push(i)
+  }
+  return byResource
  }
  function firstAfter(busy,start){
   let l=0,r=busy.length;
@@ -81,9 +86,8 @@ globalThis.LabPlanner=(()=>{
  }
  // A zero-duration join may coincide with its successor. Two coincident
  // batch milestones (last round and wrap-up) are also intentional.
- const occupies=r=>r.len||(r.guide?1:0);
- const independent=(a,b)=>occupies(a)&&occupies(b)&&!(a.guide&&b.guide&&!a.fixed&&!b.fixed)&&
-   !(a.lane&&a.lane===b.lane&&a.step!==b.step);
+ const independent=(a,b)=>a.index!==b.index&&a.resource===b.resource&&!(a.guide&&b.guide&&!a.fixed&&!b.fixed)&&
+   (a.resource||!(a.lane&&a.lane===b.lane&&a.step!==b.step));
 
  // Intersect the two linear pieces of every event pair once. Mark ranges
  // of conflicting T0 choices on a difference array, not a DAG per minute.
@@ -92,8 +96,8 @@ globalThis.LabPlanner=(()=>{
   const pieces=rows.map(r=>{
    const turn=r.fixedAt-r.offset;
    const parts=[];
-   if(turn>=lo)parts.push({left:lo,right:Math.min(hi,turn),b:r.fixedAt,len:occupies(r),moves:false});
-   if(turn<hi)parts.push({left:Math.max(lo,turn+1),right:hi,b:r.offset,len:occupies(r),moves:true});
+   if(turn>=lo)parts.push({left:lo,right:Math.min(hi,turn),b:r.fixedAt,len:r.len,moves:false});
+   if(turn<hi)parts.push({left:Math.max(lo,turn+1),right:hi,b:r.offset,len:r.len,moves:true});
    return parts
   });
   function pair(a,b){
@@ -123,23 +127,36 @@ globalThis.LabPlanner=(()=>{
   check(span,'到场时段的开始与结束不能相同。');
   check(deadline===''||S.fixed(deadline),'请核对最晚完成时间。');
   const {rows,pending,selected}=projection(S,draft,guide,shiftFixed);
-  const busy=occupied(items);
-  const night=(row,t)=>(t-open+day)%day+Math.max(1,row.len)>span;
+  const calendars=occupied(S,items);
+  // Project the full task for display but search the actual resource spans.
+  // Both edges of a visit always belong to one task in the displayed counts.
+  const segments=rows.flatMap((r,index)=>S.occupancy({...r,start:0,end:r.len*minute}).map(s=>({
+   ...r,index,resource:s.equipment,busy:calendars.get(s.equipment)||[],
+   offset:r.offset+s.start/minute,fixedAt:r.fixedAt+s.start/minute,len:(s.end-s.start)/minute
+  })));
+  const night=(row,t)=>!row.resource&&(t-open+day)%day+row.len>span;
   function render(t,label){
-   const slots=rows.map(r=>({...r,start:at(r,t)})).sort((a,b)=>a.start-b.start);
    let end=-Infinity;
-   const events=slots.map((r,i)=>{
-    const a=r.start,b=a+r.len;
+   const events=rows.map(r=>{
+    const a=at(r,t),b=a+r.len;
     end=Math.max(end,b);
-    const prev=busy[firstAfter(busy,a)];
-    let conflict=prev&&prev.start<a+Math.max(1,r.len)?prev.title:'';
-    if(!conflict)for(let j=0;j<slots.length;j++){
-     const x=slots[j];
-     if(x.start>=a+occupies(r))break;
-     if(i!==j&&independent(r,x)&&x.start+occupies(x)>a){conflict=x.title;break}
-    }
-    return {title:r.title,start:S.time(a),end:S.time(b),fixed:r.fixed,night:night(r,a),conflict}
+    return {title:r.title,start:S.time(a),end:S.time(b),fixed:r.fixed,night:false,conflict:''}
    });
+   const slots=segments.map(r=>({...r,start:at(r,t)})).sort((a,b)=>a.start-b.start);
+   function mark(segment,title){
+    const e=events[segment.index];
+    if(!e.conflict||segment.resource)e.conflict=segment.resource?'设备「'+segment.resource+'」 · '+title:title
+   }
+   for(let i=0;i<slots.length;i++){
+    const r=slots[i],b=r.start+r.len,prev=r.busy[firstAfter(r.busy,r.start)];
+    if(night(r,r.start))events[r.index].night=true;
+    if(prev&&prev.start<b)mark(r,prev.title);
+    for(let j=i+1;j<slots.length&&slots[j].start<b;j++){
+     const x=slots[j];
+     if(independent(r,x)){mark(r,x.title);mark(x,r.title)}
+    }
+   }
+   events.sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
    return {label,start:S.time(t),end:S.time(events.length?end:t),events,
     night:events.filter(e=>e.night).length,conflicts:events.filter(e=>e.conflict).length}
   }
@@ -158,19 +175,23 @@ globalThis.LabPlanner=(()=>{
   if(rows.every(r=>r.offset===-Infinity))return finish('所有步骤均已固定，调整起点不会移动预约。');
   if(deadline)lo=Math.max(lo,hi-7*day);
   else hi=Math.min(hi,lo+7*day);
-  const n=hi-lo+1,blocked=internal(rows,lo,hi);
+  const n=hi-lo+1,blocked=internal(segments,lo,hi);
   const offHours=new Uint16Array(n),nearby=new Uint16Array(n);
+  const counted=new Uint16Array(n),padded=new Uint16Array(n);
   // Each row traverses at most seven days. Event start times are monotone
   // in T0, so busy intervals can be scanned in order rather than per choice.
-  for(const r of rows){
+  for(const r of segments){
+   const {busy}=r;
    let idx=firstAfter(busy,at(r,lo)-15);
    for(let k=0;k<n;k++){
     if(blocked[k])continue;
-    const a=at(r,lo+k),b=a+Math.max(1,r.len);
+    const a=at(r,lo+k),b=a+r.len;
     while(idx<busy.length&&busy[idx].end<=a)idx++;
     if(idx<busy.length&&busy[idx].start<b){blocked[k]=1;continue}
-    if(idx>0&&a-busy[idx-1].end<15||idx<busy.length&&busy[idx].start-b<15)nearby[k]++;
-    if(night(r,a))offHours[k]++
+    if(padded[k]!==r.index+1&&(idx>0&&a-busy[idx-1].end<15||idx<busy.length&&busy[idx].start-b<15)){
+     nearby[k]++;padded[k]=r.index+1
+    }
+    if(counted[k]!==r.index+1&&night(r,a)){offHours[k]++;counted[k]=r.index+1}
    }
   }
   let first=-1,daytime=-1,buffer=-1;

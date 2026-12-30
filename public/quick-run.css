@@ -180,3 +180,4 @@
   :is(.qr-settings details,.qr-options):not([open])::details-content{height:0;opacity:0;pointer-events:none}
  }
 }
+.qr-resource summary span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

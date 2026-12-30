@@ -68,6 +68,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  const {control,readAnswers,bind}=recordInputs({$,btn,options,dialog,now,when});
  function form(x,i,data){
   const {fields,planned,history,details}=data,prior=history[0];
+  const inlineDelay=!i.fixed&&!x.items.some(t=>t.timing==='strict');
   const changed=prior&&JSON.stringify(prior.fields)!==JSON.stringify(fields);
   const unitChanges=[];
   const prefill=f=>{
@@ -96,18 +97,18 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    <button id="exec-files" type="button" class="btn">${icon('up')} 本轮图片与附件</button>
    <label class="field">现场备注<textarea data-formula name="note" maxlength="2000" rows="2">${safe(prior?.note)}</textarea></label>
    <label class="flex"><input type="checkbox" name="flagged" ${i.flagged?'checked':''}>标记异常</label>
-   <label class="field">任务处理<select name="status">${options([['done','完成'],['open',i.fixed?'待完成 · 暂存':'待完成 · 暂存或延期'],['skip','跳过']],i.done?i.status:'done')}</select></label>
+   <label class="field">任务处理<select name="status">${options([['done','完成'],['open',inlineDelay?'待完成 · 暂存或延期':'待完成 · 暂存'],['skip','跳过']],i.done?i.status:'done')}</select></label>
    <label class="field" id="delay-wrap">本轮延期至<input type="datetime-local" name="delay" value="${i.deferred?when(i.start):''}"><small>原定 ${stamp(planned)}，留空恢复原计划。后续步骤不移动。</small></label>
    <label class="field" id="reason-wrap">跳过或更正原因<textarea name="reason" maxlength="500"></textarea></label>
    ${i.revision?btn('taskHistory','查看已保存版本 ('+i.revision+')','book','action',ref(x,i)):''}`,data=>{
     const answers=readAnswers(fields,data);if(!answers)return;
     return mutate({id:x.id,action:'record',key:i.key,base:i.revision,version:x.version,draftVersion:x.draftVersion,
       values:answers,status:data.status,flagged:!!data.flagged,note:data.note,reason:data.reason,
-      ...(data.status==='open'&&!i.fixed?{defer:data.delay||null}:{})},'已保存执行记录');
+      ...(data.status==='open'&&inlineDelay?{defer:data.delay||null}:{})},'已保存执行记录');
    },'保存记录');
   const form=dialog.querySelector('form'),status=form.elements.status;
   function update(){
-   $('delay-wrap').hidden=i.fixed||status.value!=='open';
+   $('delay-wrap').hidden=!inlineDelay||status.value!=='open';
    $('reason-wrap').hidden=!(i.done||status.value==='skip');
    form.elements.reason.required=!$('reason-wrap').hidden;
   }

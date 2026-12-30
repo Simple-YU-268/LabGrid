@@ -78,10 +78,11 @@ const FlowUI=(()=>{
     `<input type="number" step="any" id="flow-result" placeholder="未填写时保持待判定" value="${c.value??''}">`}</label>`
  }
  const titles={branch:'条件分支',parallel:'添加并行任务',insert:'插入后续步骤',join:'设置汇合',adjust:'动态调整',resolve:'判定条件',clearCondition:'移除条件'};
- function open(kind,key=sel,trial=false){
+ function open(kind,key=sel,trial=false,delta=null){
   const doc=trial?sim.doc:d,plan=S.calc(doc),b=plan.blocks.find(x=>x.key===key);
   if(!b)return err('找不到所选步骤');
   const s=b.s,c=s.flow?.condition,available=candidates(doc,key);
+  if(delta!==null&&(s.mode==='fixed'||LabSync.snapshot().readOnly))return err('固定步骤或只读流程不可移动。');
   let fields='';
   const input=(name,id,value)=>field(name,id,value,'maxlength="50" required');
   const bridge=`<label class="flow-check"><input type="checkbox" id="flow-bridge" checked>让原先直接跟随的步骤等待新任务完成</label>`;
@@ -102,16 +103,16 @@ const FlowUI=(()=>{
     `<div class="flow-choices">${available.map(x=>`<label class="flow-check"><input type="checkbox" name="parents" value="${x.key}" ${S.parents(s).includes(x.key)?'checked':''}>${safe(x.name)} · ${fmt(findB(x.key).end)}</label>`).join('')}</div>`+
     field('等待分钟数','flow-delay',s.mode==='after'?s.offset:0,'min="0" max="525600"','number')
   }else if(kind==='adjust'){
-   fields=dt(s.count>1?'首轮开始 · 北京时间':'开始时间 · 北京时间','flow-start',S.time(b.begin))+
+   fields=dt(s.count>1?'首轮开始 · 北京时间':'开始时间 · 北京时间','flow-start',S.time(b.begin+(delta??0)))+
     `<div class="row">${[-30,15,30,60].map(v=>btn('shift:'+v,(v>0?'+':'')+v+' 分钟','','chip')).join('')}</div>`+
     field('每次持续分钟数','flow-length',s.len,'min="0" max="525600"','number')+
-    notice('保留当前依赖关系，后续任务和提醒随排期更新。独立的固定时间不移动。')
+    notice((s.count>1?'调整首轮会移动全部轮次。':'')+'保留当前依赖关系，后续任务和提醒随排期更新。独立的固定时间不移动。')
   }else{
    fields=input('任务名称','flow-name',kind==='parallel'?'并行记录':'新增任务')+
     field('持续分钟数','flow-length',15,'min="0" max="525600"','number')+
     (kind==='parallel'?notice('与所选步骤同时开始。勾选下方选项后，原后续步骤等待两项任务都结束。'):notice('在所选步骤最后一轮结束后插入。'))+bridge
   }
-  dialog={kind,key,trial,doc,plan,ids:[S.id(),S.id(),S.id()]};
+  dialog={kind,key,trial,doc,plan,delta,ids:[S.id(),S.id(),S.id()]};
   box((trial?'试运行 · ':'')+titles[kind],`<div class="stack flow-form"><b>${safe(s.name)}</b>${fields}<div id="flow-preview" aria-live="polite"></div></div>`,'applyFlow','应用调整');
   preview()
  }
@@ -195,9 +196,12 @@ const FlowUI=(()=>{
    sim.seen=sim.seen.filter(id=>keep.has(id));
    return simView()
   }
+  const timeline=dialog.delta!==null;
   if(changed(v=>Object.assign(v,next),'','all',focus)){
    if(M.open)M.close();
-   hide();tab='design';render();reveal(focus);
+   hide();
+   if(timeline)$('gantt')?.querySelector('[data-step="'+focus+'"]')?.focus({preventScroll:true});
+   else{tab='design';render();reveal(focus)}
    toast('已更新排期，可撤销')
   }
  }
@@ -220,5 +224,5 @@ const FlowUI=(()=>{
  for(const event of ['input','change'])document.addEventListener(event,e=>{
    if(e.target.closest('.flow-form'))preview()
  });
- return {decision,graph,panel,candidates,command,relation,rule,names}
+ return {decision,graph,panel,candidates,command,relation,rule,names,adjust:(key,delta)=>open('adjust',key,false,delta)}
 })();
