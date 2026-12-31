@@ -1,0 +1,44 @@
+name: Capture real LabGrid product promotion
+on:
+  push:
+    branches: [preview/promo-real-v6-20261231]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify pinned application source
+        run: |
+          test "$(node -p "require('./package.json').version")" = "6.0.0"
+          git diff --exit-code 1819caf9c69fbf4bb105e7a450207b6b3834b712 HEAD -- public server package.json package-lock.json docs/wiki
+      - name: Install product dependencies and screenshot browser driver
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/promo-playwright" --no-audit --no-fund playwright-core@1.53.2
+          if ! fc-list :lang=zh | grep -q Noto; then
+            sudo apt-get update
+            sudo apt-get install -y fonts-noto-cjk
+          fi
+      - name: Run isolated actual product and capture
+        env:
+          PROMO_SOURCE: 1819caf9c69fbf4bb105e7a450207b6b3834b712
+        run: |
+          export PROMO_PLAYWRIGHT="$RUNNER_TEMP/promo-playwright"
+          node scripts/capture-real-promo.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: labgrid-v6-real-promo
+          path: promo-output/
+          if-no-files-found: warn
+          retention-days: 7
