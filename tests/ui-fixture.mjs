@@ -59,7 +59,7 @@ export function fixturePage(projectCount=1){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','project-context.js','project-compare.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','planning-ui.js','quick-run.js','calendar-model.js','dashboard.js','swipe-actions.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','project-context.js','project-compare.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-recommendations.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','dataset-views.js','datasets.js','schedule.js','planning-ui.js','quick-run.js','calendar-model.js','dashboard-views.js','dashboard.js','swipe-actions.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 

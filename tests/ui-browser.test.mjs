@@ -11,6 +11,7 @@ import {reusePage,exerciseReuse} from './project-reuse-fixture.mjs';
 import {viewportPage,exerciseViewport} from './viewport-fixture.mjs';
 import {fieldPage,exerciseField} from './field-fixture.mjs';
 import {projectPage,exerciseProject} from './project-fixture.mjs';
+import {designerPage,exerciseDesigner} from './designer-fixture.mjs';
 
 // Run with the hosted Linux runner's Chrome or a local Chrome. The fixture is
 // isolated from the network and from the developer's browser profile.
@@ -53,6 +54,8 @@ async function landscapePicker(w){
  if(!menu.hidden||doc.activeElement!==$('#qr-project'))throw Error('new project field is not active')
 }
 if(chrome){
+ for(const width of [390,1280])test(`designer views retain workflow editing, undo and schedule (${width})`,
+  t=>checkPage(t,width,width===390,designerPage,exerciseDesigner));
  test('installed app keeps workflow search and its results above the mobile keyboard',
   t=>checkPage(t,390,false,keyboardPage,exerciseSourceKeyboard,844))
  for(const width of [320,1280])test(`reuse searches the chosen project and preserves target and source (${width})`,

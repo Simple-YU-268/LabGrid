@@ -12,7 +12,7 @@
 <div align="center">
 
 [![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
-[![Version](https://img.shields.io/badge/version-6.1.1-6366f1?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-6.1.2-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
@@ -68,12 +68,19 @@ For original desktop and mobile screenshots, see the [complete product gallery](
 | Reuse and administration | Reuse templates and experiments, inspect versions, restore deleted items, isolate accounts and back up data |
 | Mobile | Responsive web UI, PWA, iCal subscriptions and iOS web push |
 
-### Current version v6.1.1
+### Current version v6.1.2
+
+- In Data, choose a project without narrowing to a single experiment, then select the project summary. It includes latest execution records from non-deleted experiments, including archived batches. Identical sample IDs in different batches remain distinct.
+- Dashboard, Data Center, chart recommendations and workflow editor views are separated from state and actions, without changing the database schema or existing endpoints.
+
+[Upgrade with the original data volume (Chinese)](docs/deployment.md#升级到-612) · [Frontend module guide](docs/frontend-modules.md)
+
+### Previous version v6.1.1
 
 - [Reuse workflow](docs/wiki/en/Getting-Started.md#run-again) lists recent experiments and templates from the selected project first. Search by name or batch. Choosing a source from another project keeps your destination unchanged.
 - Choose [Compare batches](docs/wiki/en/Records-and-Charts.md#cross-batch-review) in the project overview and select 2–4 batches. The first is the baseline. You can change it before starting. Return to resume the original list with its filters and position.
 
-[Upgrade with the original data volume (Chinese)](docs/deployment.md#升级到-611)
+[Upgrade with the original data volume (Chinese)](docs/deployment.md#升级到-612)
 
 ### Previous version v6.1.0
 
@@ -127,7 +134,7 @@ Replace the example domain. Caddy needs DNS to point at the host and access to T
 Earlier images remain under `ghcr.io/simple-yu-268/fermentation-notes`. New builds use `ghcr.io/simple-yu-268/labgrid`. Verify the tag and pull access before running these commands in the original deployment directory.
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.1.1
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.1.2
 docker pull "$LAB_IMAGE"
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build

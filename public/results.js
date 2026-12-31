@@ -112,7 +112,7 @@ const resultUI=(()=>{
     return
    }
    const {config:c,columns,rows,analysis,filter:f,links}=r;
-   const scope=[f.query?'搜索「'+f.query+'」':'',f.matchColumn<0?'':LabData.label(columns[f.matchColumn])+' = '+(f.matchValue||'空值'),
+   const scope=[r.projectName?'项目范围：'+r.projectMembers.length+' 个实验（保存时）':'',f.query?'搜索「'+f.query+'」':'',f.matchColumn<0?'':LabData.label(columns[f.matchColumn])+' = '+(f.matchValue||'空值'),
     f.sort<0?'':LabData.label(columns[f.sort])+(f.asc?'升序':'降序'),c.groupValues?.join('、')].filter(Boolean);
    page(r.name,`<div class="sub">${source(r)} · ${time(r.stamp)} 北京时间</div>
     <div class="between"><b>${rows.length} 行 · ${basis(r)}</b><button class="btn" data-csv>${icon('down')} 明细 CSV</button></div>
@@ -177,7 +177,7 @@ const resultUI=(()=>{
   const ids=result.links.filter(id=>runs.some(r=>r.id===id&&!r.deleted));
   const m=modal(api,library);
   m.page('保存本次结果',`<form class="stack">
-   <p class="sub">${result.rows.length} 行 · ${basis(result)}<br>保留当前数据与图表，后续更正不会改动本次结果。</p>
+   <p class="sub">${result.rows.length} 行 · ${basis(result)}<br>保留当前数据与图表，后续更正不会改动本次结果。${data.projectName?'<br>项目范围：'+safe(data.projectName)+' · '+data.projectMembers.length+' 个实验':''}</p>
    <label class="field">名称<input name="name" value="${safe(name.slice(0,100))}" maxlength="100" required></label>
    ${ids.length?`<label class="flex result-include"><input type="checkbox" name="include">加入${ids.length===1?'实验报告':ids.length+' 份关联实验报告'}</label>`:''}
    <div class="row end"><button type="submit" class="btn primary">${icon('save')} 保存结果</button></div></form>`);
@@ -186,7 +186,7 @@ const resultUI=(()=>{
    const form=new FormData(e.target);
    m.run(async()=>{
     const saved=await m.post({action:'create',name:form.get('name').trim(),include:form.has('include'),
-     source:data.source?data.runId?'run:'+data.runId:'all':'dataset:'+data.id,
+     source:data.source?data.runId?'run:'+data.runId:data.projectName?'project:'+data.projectName:'all':'dataset:'+data.id,
      token:data.resultToken||String(data.version),config:result.config,filter:result.filter});
     m.details({...result,...saved})
    })

@@ -18,7 +18,7 @@ To find unlinked items or snapshots whose original experiment was removed, selec
 
 When editing a number, Enter moves to the next row in the same column; Shift+Enter moves to the previous row according to the current sort and filters. Enter still inserts a newline in multiline text.
 
-1. On the Data tab, choose an experiment and tap View summary (查看汇总, or 汇总 on narrow screens). The button stays disabled when only a project is selected. To include all experiments in your account except those in the trash, choose All projects and then All experiments.
+1. On the Data tab, choose an experiment and tap View summary (查看汇总, or 汇总 on narrow screens). When only a project is selected, use the separate project summary (汇总本项目) button. It includes the current account’s non-deleted project experiments, including archived ones; sample IDs from different batches are distinct. Saved results retain the project and member scope. To include all experiments in your account except those in the trash, choose All projects and then All experiments.
 2. Search the data table or select a column and filter value. In Analysis or Samples, expand Filters and export. On mobile, Data table and Visual analysis are labelled Table and Analysis.
 3. Single-experiment data defaults to completed records; reset filters and sorting to see drafts or skipped rounds. If a group is missing from a chart, select All under Compare groups.
 4. Export CSV downloads the filtered records. To edit them independently, save the filtered result as a new dataset. Additional actions may be in the More menu.

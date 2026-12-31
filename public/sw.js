@@ -1,6 +1,6 @@
 'use strict';
 // Cache only the anonymous shell. User documents never enter CacheStorage.
-const cacheName='lab-public-v6.1.1',fallback='/offline.html';
+const cacheName='lab-public-v6.1.2',fallback='/offline.html';
 const guideImages=['overview','record','start','analysis','mobile','calendar','workflow','ics'].map(topic=>'/wiki-'+topic+'.png');
 const shell=[fallback,'/wiki.html','/wiki.css','/wiki.js',...guideImages,
  '/appearance.css','/favicon.svg','/icon-192.png','/login.css','/apple-touch-icon.png','/field.css','/field-store.js','/field.js','/record-inputs.js','/data-model.js','/sample-inputs.css'];

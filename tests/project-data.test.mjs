@@ -45,6 +45,10 @@ test('project and stale run scopes cannot silently request account-wide statisti
  assert.equal(scopeFor(runs,'','').canSummarize,true);
  assert.equal(scopeFor(runs,'乙','ab').canSummarize,true);
  assert.equal(scopeFor(runs,'乙','').canSummarize,false);
+ assert.equal(scopeFor(runs,'乙','').canSummarizeProject,true);
+ assert.equal(scopeFor(runs,'乙','ab').canSummarizeProject,false);
+ assert.equal(scopeFor(runs,'','').canSummarizeProject,false);
+ assert.equal(scopeFor(runs,'旧项目','').canSummarizeProject,false);
  for(const [project,id] of [['乙','a'],['乙','c'],['','c'],['','gone'],['旧项目','']]){
   const scope=scopeFor(runs,project,id);
   assert.equal(scope.canSummarize,false);

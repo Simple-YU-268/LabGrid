@@ -18,6 +18,14 @@ export function projectPage(){
      stamp:Date.now(),sourceName:'示例',row_count:2,col_count:4,version:1}));
    if(url.startsWith('/api/results'))return reply({results:entries});
    if(url==='/api/datasets')return reply({list:entries});
+   if(url.startsWith('/api/datasets?project=')){
+    const projectName=new URLSearchParams(url.split('?')[1]).get('project');
+    window.projectReads=(window.projectReads||[]).concat(projectName);
+    const {columns,rows,samples,sources}=await (await original('/api/datasets?source=demo',options)).json();
+    return reply({source:true,projectName,projectMembers:['sample001'],name:projectName+' · 项目执行记录汇总',
+     columns,rows:rows.map(r=>r.map((v,i)=>i===7?'sample001':v)),samples,sources,
+     links:['sample001'],runLabels:{sample001:'乙 / 色卡 A'},description:'当前项目'})
+   }
    return original(url,options)
   }
  };
@@ -50,8 +58,20 @@ export async function exerciseProject(w){
  await tab('data','#dc-filter');
  check($('#project').value==='乙'&&$('#dc-filter').options.length===2,'project data');
  check($('[data-dc=source]').disabled,'no accidental all-account calculation');
+ check(!$('[data-dc=projectSource]').disabled,'explicit project summary');
+ $('[data-dc=projectSource]').click();
+ await wait('#dc-heading');
+ check($('#dc-heading').textContent.includes('乙 · 项目执行记录汇总'),'project source heading');
+ check(w.projectReads.join(',')==='乙','exact project endpoint');
+ $('[data-dc=reload]').click();
+ for(let i=0;i<60&&w.projectReads.length<2;i++)await new Promise(resolve=>w.setTimeout(resolve,8));
+ check(w.projectReads.join(',')==='乙,乙','refresh retains exact scope');
+ for(let i=0;i<60&&$('#data-center').inert;i++)await new Promise(resolve=>w.setTimeout(resolve,8));
+ $('[data-dc=back]').click();
+ await wait('#dc-filter');
+ check($('#project').value==='乙','return retains scope');
  change('#dc-filter','sample001');
- check(!$('[data-dc=source]').disabled&&all('.dc-item').length===2,'explicit single source');
+ check(!$('[data-dc=source]').disabled&&$('[data-dc=projectSource]').disabled&&all('.dc-item').length===2,'explicit single source');
  $('[data-dc=results]').click();
  await wait('[data-result]');
  check(all('[data-result]').length===2&&$('[data-result="result1"]')&&$('[data-result="result2"]'),'shared results once');

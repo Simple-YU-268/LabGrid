@@ -49,7 +49,8 @@ globalThis.LabResults=(()=>{
   const links=data.source?[...new Set(rows.map(r=>r[7]))]:data.links||[];
   analysis.trace=false;
   return {columns,rows,sources,indices,config,filter,analysis,links,
-    sourceName:data.name,sourceVersion:data.source?null:data.version}
+    sourceName:data.name,sourceVersion:data.source?null:data.version,
+    ...(data.projectName?{projectName:data.projectName,projectMembers:data.projectMembers}:{})}
  }
  return {freeze,subset}
 })();
