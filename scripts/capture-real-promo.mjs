@@ -20,12 +20,12 @@ let browser;
 const wall=(day,h,m=0)=>{let d=new Date(Date.now()+28800000+day*86400000).toISOString().slice(0,10);return d+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')};
 const seedStart=wall(0,8);
 const step=(key,name,offset,len=30,extra={})=>({key,name,details:'',kind:1,mode:'relative',base:'',offset,fixed:seedStart,count:1,len,gap:60,alerts:[10],...extra});
-const fields=[{id:'od',label:'OD600',type:'number',unit:'',precision:3,required:true},{id:'concentration',label:'产物浓度',type:'number',unit:'g/L',precision:3,required:false},{id:'volume',label:'取样体积',type:'number',unit:'mL',precision:1,required:false},{id:'note',label:'观测备注',type:'memo',required:false}];
+const fields=[{id:'od',label:'OD600',type:'number',min:0,max:null,unit:'',precision:3,required:true},{id:'concentration',label:'产物浓度',type:'number',min:0,max:null,unit:'g/L',precision:3,required:false},{id:'volume',label:'取样体积',type:'number',min:0,max:null,unit:'mL',precision:1,required:false},{id:'note',label:'观测备注',type:'memo',required:false}];
 const nodes=[
  step('medium','配制发酵培养基',0,30,{details:'核对培养基配方、批次和体积。'}),
- step('inoculation','接种并开始培养',40,40,{details:'记录接种时间及初始培养条件。'}),
- step('sample','取样与 OD600 测定',100,30,{recordFields:fields,details:'核对样品编号，记录 OD600、产物浓度与取样体积。'}),
- step('hplc','HPLC 样品前处理',300,45,{details:'记录稀释倍数与检测批次。'}),
+ step('inoculation','接种并开始培养',10,40,{mode:'after',base:'medium',details:'记录接种时间及初始培养条件。'}),
+ step('sample','取样与 OD600 测定',20,30,{mode:'after',base:'inoculation',recordFields:fields,details:'核对样品编号，记录 OD600、产物浓度与取样体积。'}),
+ step('hplc','HPLC 样品前处理',170,45,{mode:'after',base:'sample',details:'记录稀释倍数与检测批次。'}),
  step('next','24 h 取样与产物检测',1540,30,{recordFields:fields,count:4,gap:1440,details:'按计划采样，统一记录浓度。'}),
  step('summary','汇总实验数据',7300,35,{details:'检查原始记录与数据完整性。'})
 ];
@@ -44,10 +44,10 @@ const seed=async()=>{
  const a=await create('发酵性能评估 · A 批次','生物制造',seedStart,nodes);
  const b=await create('发酵性能评估 · B 批次','生物制造',wall(0,7,30),nodes);
  const m=await create('MOF 稳定性评估','材料表征',wall(0,10),[
-  step('prep','准备材料样品',0,30),step('uv','检测吸收光谱',60,45,{recordFields:[{id:'abs',label:'吸光度',type:'number',unit:'',required:false,precision:3}]}),step('check','整理光谱原始数据',1440,40),step('comparison','对比材料稳定性',4320,30)
+  step('prep','准备材料样品',0,30),step('uv','检测吸收光谱',60,45,{recordFields:[{id:'abs',label:'吸光度',type:'number',min:0,max:null,unit:'',required:false,precision:3}]}),step('check','整理光谱原始数据',1440,40),step('comparison','对比材料稳定性',4320,30)
  ]);
  const e=await create('酶活性对照实验','生物制造',wall(0,11),[
-  step('prep','准备标准样品',0,20),step('activity','测定酶活性',120,30,{recordFields:[{id:'activity',label:'酶活性',type:'number',unit:'U/mL',required:false,precision:2}]}),step('review','复核重复样本',1500,30)
+  step('prep','准备标准样品',0,20),step('activity','测定酶活性',120,30,{recordFields:[{id:'activity',label:'酶活性',type:'number',min:0,max:null,unit:'U/mL',required:false,precision:2}]}),step('review','复核重复样本',1500,30)
  ]);
  const getRun=async id=>(await raw('experiments')).runs.find(x=>x.id===id);
  for(const id of [a.id,b.id]){
@@ -100,13 +100,13 @@ h1 em{font-style:normal;color:#005dc6}
 .hero .copy{position:absolute;left:82px;right:82px;top:144px}
 .hero h1{font-size:69px;line-height:1.14;margin:9px 0 14px}
 .hero .desc{font-size:27px}
-.hero .pc{position:absolute;left:82px;top:335px;width:1138px}
-.hero .mob{position:absolute;left:1270px;top:310px;width:331px}
-.hero .side{position:absolute;left:1637px;top:402px;width:225px;color:#585d69;font-size:21px;line-height:1.8}
+.hero .pc{position:absolute;left:82px;top:312px;width:1074px}
+.hero .mob{position:absolute;left:1200px;top:312px;width:298px}
+.hero .side{position:absolute;left:1550px;top:402px;width:286px;color:#585d69;font-size:21px;line-height:1.8}
 .hero .side strong{display:block;color:#005dc6;font-size:25px;margin-bottom:14px}
 .hero .footer{position:absolute;left:82px;right:82px;bottom:29px;padding-top:14px}
-.hero .screen img{height:658px;object-fit:contain;object-position:top center}
-.hero .phone img{height:685px;object-fit:contain;object-position:top center}
+.hero .screen img{height:640px;object-fit:contain;object-position:top center}
+.hero .phone img{height:620px;object-fit:contain;object-position:top center}
 .poster .brand{position:absolute;left:64px;right:64px;top:56px}
 .poster .copy{position:absolute;left:64px;right:64px;top:150px}
 .poster .copy h1{font-size:57px;max-width:950px}
@@ -149,6 +149,7 @@ try{
  await go(p,'/#runs','我的实验');await snap(p,'pc-runs','.run-card');
  await go(p,'/?run='+ids.a+'#execute','执行工作台');await snap(p,'pc-execution','.exec-focus');
  await p.locator('.exec-focus [data-do="fill"]').click();await p.locator('#run-form[open]').waitFor();await p.locator('#run-form').getByText('OD600',{exact:false}).first().waitFor({timeout:15000});await snap(p,'pc-record','#run-form[open]');
+ await p.locator('#run-form[open]').press('Escape');
  await p.goto(origin+'/editor.html?experiment='+ids.a+'#design',{waitUntil:'domcontentloaded'});await p.locator('.flow-node').first().waitFor({state:'visible',timeout:15000});await snap(p,'pc-workflow','.flow-node');
  await go(p,'/#data','实验数据中心');await p.locator('[data-dc="analyze"][data-id="'+ids.ds+'"]').waitFor();await snap(p,'pc-data','[data-dc="analyze"]');
  await p.locator('[data-dc="analyze"][data-id="'+ids.ds+'"]').click();
@@ -164,7 +165,7 @@ try{
   await compose(design,en?'hero-en':'hero-zh',1920,1080,html('hero',brand(en)+'<div class="copy">'+copy+'</div><div class="pc"><div class="label">'+(en?'Desktop · Visual analytics':'PC · 可视化分析工作台')+'</div>'+screen('pc-analysis')+'</div><div class="mob"><div class="label">'+(en?'Mobile · Today':'移动端 · 今日工作台')+'</div>'+screen('mobile-today','phone')+'</div><div class="side"><strong>AGPL-3.0</strong>'+(en?'Open source<br>Self-hosted<br>Desktop & mobile':'开源<br>Docker 自托管<br>跨端工作区')+'</div>'+footer(en)));
  }
  const posters=[
- ['01-today','今日工作台','今天的实验，一眼掌握。','待办、实验进度与七日安排，集中查看。','pc-today','从电脑到手机，同一工作区。','mobile-today'],
+ ['01-today','今日工作台','今天的实验，一眼掌握。','待办、实验进度与七日安排，集中查看。','pc-today','从电脑到手机，同一工作区。'],
  ['02-calendar','统一日历','实验再多，也井然有序。','多项目排期与统一时间轴，统筹实验节奏。','pc-calendar','实验计划 · 时间轴 · 日历视图'],
  ['03-workflows','流程编排','让每次实验，有据可循。','把实验方法沉淀为可视化流程与可复用模板。','pc-workflow','实验步骤 · 条件分支 · 流程模板'],
  ['04-execution','执行工作台','专注于下一步。','从当前待办到后续步骤，在执行工作台管理任务。','pc-execution','实验执行 · 任务提醒 · 计时器'],
