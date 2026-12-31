@@ -39,6 +39,24 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  };
  const index=(a,label,i,cls)=>btn(a,label,'',cls,'data-index="'+i+'"');
  const pack=id=>vault.state.packs.find(p=>p.id===id);
+ // Derive the label from the local pack, never rewrite queued mutations.
+ const labels=new Map(),repeated=new Set();
+ function indexRuns(items){
+  const names=new Set(),groups=new Map();
+  labels.clear();repeated.clear();
+  for(const p of items){
+   if(names.has(p.name))repeated.add(p.name);
+   names.add(p.name);
+   const label=(p.project?p.project+' / ':'')+p.name;
+   if(!groups.has(label))groups.set(label,[]);
+   groups.get(label).push(p.id)
+  }
+  for(const [label,ids] of groups){
+   const size=new Set(ids.map(id=>id.slice(0,8))).size===ids.length?8:undefined;
+   for(const id of ids)labels.set(id,label+(ids.length>1?' · '+id.slice(0,size):''))
+  }
+ }
+ const jobLabel=job=>labels.get(job.body.id)||job.name+' · '+job.body.id;
  const node=(p,i)=>p.nodes.find(n=>n.key===i.step);
  function answer(p,i){
   const a=p.answers.find(a=>a.key===i.key);
@@ -57,21 +75,22 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
   network();
   if(!vault)return;
   const {user,packs,jobs}=vault.state;
+  const cached=new Set(packs.map(p=>p.id)),available=runs.filter(r=>!cached.has(r.id));
+  indexRuns([...packs,...available]);
   $('gate').hidden=true;
   $('lock').hidden=$('sync').hidden=$('book').hidden=false;
   $('status').textContent=user+' · '+(busy?'处理中…':jobs.length?'待同步 '+jobs.length+' 条':'没有待同步内容');
   const q=$('queue');
   q.hidden=!jobs.length;
   q.innerHTML='<h2>待同步 · '+jobs.length+'</h2>'+jobs.map((j,k)=>`<article>
-   <b>${safe(j.title)}</b><small>${safe(j.name)} · ${stamp(j.body.captured)}</small>
+   <b>${safe(j.title)}</b><small>${safe(jobLabel(j))} · ${stamp(j.body.captured)}</small>
    ${j.error?`<p class="warning">${safe(j.error)}</p>`:''}
    <div class="row">${index('review',j.error?'核对内容':'查看',k)}${index('download','导出本机内容',k)}</div></article>`).join('');
   if(!pack(selected))selected=packs[0]?.id;
   const prev=$('runs').value;
-  const available=runs.filter(r=>!pack(r.id));
-  $('runs').innerHTML=options(available.map(r=>[r.id,r.project+' / '+r.name]),prev)||'<option value="">暂无可添加的实验</option>';
+  $('runs').innerHTML=options(available.map(r=>[r.id,labels.get(r.id)]),prev)||'<option value="">暂无可添加的实验</option>';
   $('add').disabled=!available.length||!navigator.onLine;
-  $('tabs').innerHTML=packs.map((p,k)=>btn('select',p.name,'','',`data-index="${k}" aria-pressed="${selected===p.id}"`)).join('');
+  $('tabs').innerHTML=packs.map((p,k)=>btn('select',repeated.has(p.name)?labels.get(p.id):p.name,'','',`data-index="${k}" aria-pressed="${selected===p.id}"`)).join('');
   const p=pack(selected);
   if(!p){$('work').innerHTML='<section>请联网选择实验并保存。断网后可查看任务、填写记录和添加图片。</section>';return}
   $('work').innerHTML=`<section><small>${safe(p.project)} · 副本更新于 ${stamp(p.saved)}</small>
@@ -150,7 +169,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
    try{packs.push(await getPack(p.id))}
    catch(e){
     if(![404,423].includes(e.status))throw e;
-    errors.push(p.name+' · '+e.message);packs.push(p)
+    errors.push(labels.get(p.id)+' · '+e.message);packs.push(p)
    }
   }
   if(packs.length)await save({packs});
@@ -262,7 +281,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
     <label>图片说明<input name="caption" maxlength="500"></label>`:
    `<label>快速日志<textarea name="text" rows="5" maxlength="2000" required>${safe(prior.text)}</textarea></label>`;
   const title=i?.title||(action==='note'?'快速日志':'实验图片');
-  show(title,`<small>${safe(p.name)}</small><form>${html}<button class="primary">保存到本机并排队</button></form>`);
+  show(title,`<small>${safe(labels.get(p.id))}</small><form>${html}<button class="primary">保存到本机并排队</button></form>`);
   const form=dialog.querySelector('form');bind(form,fields);
   if(action==='record')bindRecord(form,latest?.actualStart,i.done||correction);
   form.oninput=()=>{dirty=true};
@@ -313,7 +332,7 @@ const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
   const b=job.body,p=pack(b.id),i=p?.items.find(x=>x.key===b.key);
   const a=i&&answer(p,i);
   const editable=i&&b.action==='record'&&JSON.stringify(job.fields)===JSON.stringify(node(p,i).fields);
-  show(job.title,`<small>${safe(job.name)} · 本机填写于 ${stamp(b.captured)}</small>
+  show(job.title,`<small>${safe(jobLabel(job))} · 本机填写于 ${stamp(b.captured)}</small>
    ${job.error?`<p class="warning">${safe(job.error)}</p>`:''}
    <b>本机待同步内容</b>${describe(b,job.fields)}
    ${b.action==='record'?`<b>服务器副本 · ${stamp(p.saved)}</b>${i?describe({...a,status:i.status},a?.fields):'<p>当前流程中找不到此轮。</p>'}`:''}

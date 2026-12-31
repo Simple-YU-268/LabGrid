@@ -86,6 +86,16 @@ function bin(result){
   ${files.map((f,i)=>row(f.name,[f.run,f.title,size(f.bytes),stamp(f.deleted)].filter(Boolean).join(' · '),f.state==='active'?button('restore','恢复',i)+button('purge','彻底删除',i,'action danger'):'实验只读，请先恢复进行')).join('')||blank('没有已移除的附件')}</section>`
 }
 const showPage=LabMotion.route();
+// Only accept a complete selection from this account. Missing a peer must
+// not turn a comparison into a different comparison or a single-run report.
+function comparisonPeers(available){
+ const params=new URLSearchParams(location.search),ids=params.getAll('compare');
+ if(!ids.length)return [];
+ if(ids.length>3||params.getAll('experiment').length!==1||params.get('experiment')!==current||
+    params.has('recompute')||params.has('focus')||new Set([current,...ids]).size!==ids.length+1)return null;
+ const peers=ids.map(id=>available.find(r=>r.id===id));
+ return peers.every(Boolean)?peers:null
+}
 async function load(message=''){
  if(busy)return;
  const ticket=++generation,tab=view();
@@ -110,11 +120,21 @@ async function load(message=''){
   choose.innerHTML=available.map(x=>option(x.id,x.project+' / '+nameOf(x))).join('');
   run=available.find(x=>x.id===current);
   if(!run&&!location.search)run=available[0];
+  const peers=tab==='report'?comparisonPeers(available):[];
+  if(!peers||peers.length&&!run){
+   choose.selectedIndex=-1;
+   root.innerHTML=blank('对比链接无效或批次已不可用。请返回实验，重新选择 2 至 4 个批次。');
+   return
+  }
   if(!run){choose.selectedIndex=-1;root.innerHTML=blank('实验不可用，请切换实验或在回收站恢复。');return}
   choose.value=current=run.id;
   const data=await api(current,tab==='files'?'attachments':'report');
   if(ticket!==generation)return;
-  if(tab==='files')filePage(data);else report(data,available,nameOf);
+  if(tab==='files')filePage(data);
+  else{
+   if(data.run?.id!==current)throw Error('报告核对失败，请刷新。');
+   report(data,{available,nameOf,peers})
+  }
   showPage(tab,root);
  }catch(e){if(ticket===generation){root.innerHTML=button('retry','重新读取');tell(e.message)}}
 }
@@ -171,10 +191,10 @@ async function syncReport(expected,valid=()=>true){
  if(expected&&data.revision!==expected)throw Error('实验已再次更新，请刷新复盘。');
  if(data.unchanged||data.revision===reportRevision)return false;
  if(data.run?.id!==id)throw Error('报告核对失败，请刷新。');
- report(data,null,null,true);
+ report(data);
  return true
 }
-function report(data,available,nameOf,update=false){
+function report(data,initial){
  reportRevision=data.revision;
  run=data.run;files=data.files;groups=sections(data);
  diagram=data.draft?.nodes.length?LabExport.flow(data.draft,Schedule):'';
@@ -206,7 +226,7 @@ function report(data,available,nameOf,update=false){
   ${Object.values(data.guide?.samples||{}).some(x=>x.demo)?'<p class="file-info">含模拟值，仅供演示。</p>':''}
   ${snapshots(data.results)}
   ${LabExport.preview(fixed<0?groups:groups.slice(0,fixed),heading)}<div id="print-photos"></div></article>`;
- if(update){
+ if(!initial){
   const template=document.createElement('template');
   template.innerHTML=markup;
   const formats=template.content.querySelector('.export-formats');
@@ -217,11 +237,16 @@ function report(data,available,nameOf,update=false){
   return
  }
  root.innerHTML=markup;
+ const {available,nameOf,peers}=initial;
  reportName=nameOf;
  const review=$('batch-review');
  if(review){
-  const instance=LabReview.mount(review,run,available,nameOf,syncReport);
-  disposeReview=instance.dispose;refreshReview=instance.refresh
+  // Put a requested comparison before the single-report exports. Keep the
+  // return link visible and let the sticky timer occupy its normal space.
+  if(peers.length)root.prepend(review);
+  const instance=LabReview.mount(review,run,available,nameOf,syncReport,peers);
+  disposeReview=instance.dispose;refreshReview=instance.refresh;
+  if(peers.length)review.querySelector('summary').focus({preventScroll:true})
  }
  if(new URLSearchParams(location.search).get('focus')==='again'){
   history.replaceState(null,'','?experiment='+encodeURIComponent(run.id)+'#report');

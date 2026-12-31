@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {fixture,timer as startTimer} from './lab-fixture.mjs';
 
 const source=readFileSync(new URL('../public/timer.js',import.meta.url),'utf8');
 const start=1790000000000;
@@ -10,18 +11,19 @@ const timer=(id,overrides={})=>({id,experiment:'run',experimentName:'批次',exp
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 // Exercise the real page clock with deterministic server and monotonic times.
-async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false}={}){
+async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false,experiments=[]}={}){
   const nodes=new Map(),intervals=new Map(),calls=[],signals=[];
   let sleep=0,delayed;
   function element(){
     const on={};
     return {on,open:false,shown:0,innerHTML:'',classList:{toggle(){}},setAttribute(){},
       addEventListener(key,fn){on[key]=fn},querySelector(){return this},querySelectorAll(){return []},
-      showModal(){this.shown++;this.open=true},close(){this.open=false}};
+      showModal(){this.shown++;this.open=true},close(){this.open=false},select(){}};
   }
   const items=element();
   nodes.set('tc-alarm-items',items);
   nodes.set('head',{after(){}});
+  nodes.set('tc-inputs',element());nodes.set('tc-label',element());
   const document={...element(),createElement:element,getElementById:id=>nodes.get(id),
     body:{classList:{toggle(){}},append(node){nodes.set(node.id,node)}},hidden:false,hasFocus:()=>true};
   const window={...element(),dispatchEvent(){}};
@@ -31,17 +33,18 @@ async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false}={
     Date:class extends Date {static now(){return start+time+sleep}},
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     navigator:{vibrate:ms=>signals.push(ms)},Notification:{permission:'denied'},
-    icon:()=>'',safe:String,LabReminders:{update(){},launch:()=>''},labAccount:{scope},
+    icon:()=>'',safe:String,LabReminders:{update(){},launch:()=>''},labAccount:{scope},experimentId:'owner',crypto,
     async labFetch(_,options){
       calls.push(options.method);
       if(offline)throw Error('offline');
-      const data=structuredClone({list:rows,now:start+time+sleep,recent:[]});
+      const data=structuredClone({list:rows,now:start+time+sleep,recent:[],experiments});
       if(delayed){const wait=delayed;delayed=null;await wait.promise}
       return {ok:true,json:async()=>data};
     }
   });
   await settle();
-  return {alarm:nodes.get('tc-alarm'),items,calls,signals,document,window,
+  return {alarm:nodes.get('tc-alarm'),items,calls,signals,document,window,pop:nodes.get('tc-pop'),
+    open(tc,experiment){return document.on.click({target:{closest:()=>({dataset:{tc,experiment}})}})},
     tick(ms=0){time+=ms;intervals.get(200)()},
     sleep(ms){sleep+=ms},
     delayNext(){delayed=Promise.withResolvers();return delayed.resolve},
@@ -50,6 +53,53 @@ async function clock(rows,{scope='one',storage=new Map(),time=0,offline=false}={
     async show(failed=false){offline=failed;document.hidden=false;document.on.visibilitychange();await settle()},
     ack(){nodes.get('tc-alarm').on.click({preventDefault(){}})}};
 }
+
+test('the global timer list keeps project labels for paused and finished experiments',async t=>{
+  const f=fixture(t),user=await f.login(),project='工作台甲';
+  const {id}=await f.api(user,'experiments',{action:'create',name:'批次',project,plan:'2027-01-02T10:00'});
+  const change=async action=>{
+    const {version}=(await f.api(user,'experiments')).runs.find(r=>r.id===id);
+    await f.api(user,'experiments',{id,action,version})
+  };
+  const timer=startTimer();
+  await f.api(user,'timers?all=1',{...timer,experiment:id});
+  await change('paused');
+  const {list,experiments}=await f.api(user,'timers?all=1');
+  assert.ok(!experiments.some(r=>r.id===id));
+  assert.equal(list[0].experimentProject,project);
+  await f.api(user,'timers?all=1',{action:'stop',experiment:id,id:timer.id,version:list[0].version});
+  await change('finished');
+  assert.equal((await f.api(user,'timers?all=1')).recent[0].experimentProject,project)
+});
+
+test('same-name alarms identify the project and disambiguate matching batch IDs',async()=>{
+  const rows=['abcd1234-1','abcd1234-2','efgh5678-1'].map((experiment,i)=>timer('clock'+i,
+    {experiment,experimentProject:i===2?'乙':'甲',label:'检查'}));
+  const {items,tick}=await clock(rows);
+  tick(1000);
+  assert.match(items.innerHTML,/甲 \/ 批次 · abcd1234-1 · 检查/);
+  assert.match(items.innerHTML,/甲 \/ 批次 · abcd1234-2 · 检查/);
+  assert.match(items.innerHTML,/乙 \/ 批次 · 检查/)
+});
+
+test('creating a timer honors project defaults, explicit targets and the unselected state',async()=>{
+  const experiments=['owner','abcdef12-1','bcdef123-2'].map((id,i)=>({id,name:'批次',project:i?'乙':'甲'}));
+  const {window,open,pop}=await clock([],{experiments});
+  await open('new');
+  assert.match(pop.innerHTML,/value="owner" selected/);
+  window.labClockDefaults=()=>({experiment:'select',label:'新计时'});
+  await open('new');
+  assert.match(pop.innerHTML,/选择进行中的实验/);
+  assert.doesNotMatch(pop.innerHTML,/ selected/);
+  assert.match(pop.innerHTML,/乙 \/ 批次 · abcdef12</);
+  await open('new','abcdef12-1');
+  assert.match(pop.innerHTML,/value="abcdef12-1" selected/);
+  window.labClockDefaults=()=>({experiment:'bcdef123-2',label:'新计时'});
+  for(const action of ['new','manage']){
+    await open(action);
+    assert.match(pop.innerHTML,/value="bcdef123-2" selected/)
+  }
+});
 
 test('the page signals all due timers once without notification permission and keeps measuring',async()=>{
   const rows=[timer('up',{duration:0}),timer('a'),timer('b'),timer('later',{duration:1500}),

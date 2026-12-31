@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 import {readDoc} from './workspace.mjs';
+import {executionRows} from './execution-projection.mjs';
 import '../public/data-model.js';
 
 const fail=(error,status=400)=>reply({error},status);
@@ -11,7 +12,13 @@ const stamp=t=>new Date(t+28800000).toISOString().slice(0,16);
 
 // Pivot the latest snapshot of each iteration. Retain zero, false, and the exact
 // task key and revision. Never mix fields with different units or types.
-export function executionTable(db,account,run,fieldMap){
+export function executionTable(db,account,run,fieldMap,projectName=null){
+ // A project request must never degrade to an account-wide projection.
+ const members=projectName===null?null:db.prepare(
+  'SELECT id FROM lab_experiments WHERE account=? AND project=? AND deleted IS NULL ORDER BY id LIMIT 5001'
+ ).all(account,projectName).map(r=>r.id);
+ if(members&&!members.length)return {error:'项目不可用，请重新选择。',status:404};
+ if(members?.length>5000)return {error:'项目实验超过 5000 个，请按实验分别查看。',status:413};
  const experiment=run&&db.prepare('SELECT name FROM lab_experiments WHERE account=? AND id=? AND deleted IS NULL').get(account,run);
  const columns=['实验','步骤','记录时间','状态','异常','备注','版本','实验 ID','任务键'].map((name,i)=>
   ({name,type:i===2?'time':i===0||i===3||i===4?'category':'text',unit:''}));
@@ -50,16 +57,8 @@ export function executionTable(db,account,run,fieldMap){
    row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
   }
  }
- const query=db.prepare(`SELECT e.*,r.name,r.project,first.stamp AS entered,
-  json_extract(first.snapshot,'$.captured') AS captured
-  FROM lab_execution e JOIN lab_experiments r ON r.id=e.experiment
-  JOIN lab_execution first ON first.experiment=e.experiment AND first.task=e.task AND first.version=(
-   SELECT min(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
-  WHERE r.account=? AND r.deleted IS NULL AND (?='' OR r.id=?) AND e.task<>''
-  AND e.version=(SELECT max(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
-  ORDER BY e.id`);
  let size=0;
- for(const r of query.iterate(account,run,run)){
+ for(const r of executionRows(db,account,run,projectName)){
   const s=JSON.parse(r.snapshot);
   if(!experiment&&!s.fields?.length)continue;
   // Editing a reading must not move its point to the correction time.
@@ -120,8 +119,9 @@ export function executionTable(db,account,run,fieldMap){
   }
  }
  return {source:true,runLabels,sources,...(samples?{samples}:{}),...(experiment?{id:'run:'+run,runId:run}:{}),
-  name:experiment?experiment.name+' · 实验数据':'执行记录汇总',
-  description:'记录时间取首次登记，更正不改时间。北京时间。',
+  ...(members?{projectName,projectMembers:members}:{}),
+  name:experiment?experiment.name+' · 实验数据':members?projectName+' · 项目执行记录汇总':'执行记录汇总',
+  description:(members?'仅本账号当前项目的未删除实验（含归档）；每轮取最新记录。':'')+'记录时间取首次登记，更正不改时间。北京时间。',
   links:[...links],columns,rows:rows.map(row=>columns.map((_,j)=>row[j]??''))}
 }
 
@@ -135,12 +135,14 @@ export function latestDataset(db,account,id){
 }
 
 function read(db,account,q){
- if(q.has('source')){
+ if(q.has('source')||q.has('project')){
+  const project=q.has('project')?q.get('project'):null;
+  if(project!==null&&(!project||project.length>40||q.has('source')||q.getAll('project').length!==1))return fail('请选择有效项目。');
   // Only the live client needs scalar field IDs. Keep provenance metadata
   // out of saved result payloads, workbook exports and their version tokens.
   const fieldMap=[];
-  const table=executionTable(db,account,q.get('source'),fieldMap);
-  return table.error?fail(table.error,413):reply({...table,fieldMap,resultToken:resultToken(table)})
+  const table=executionTable(db,account,q.get('source')||'',fieldMap,project);
+  return table.error?fail(table.error,table.status||413):reply({...table,fieldMap,resultToken:resultToken(table)})
  }
  if(q.has('metrics')){
   // Reuse numeric definitions without copying measurements.

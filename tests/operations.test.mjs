@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {fileURLToPath} from 'node:url';
 import {createLab} from '../server/main.mjs';
+import {screenshots} from '../server/wiki.mjs';
 
 function temp(t) {
  const dir=mkdtempSync(join(tmpdir(),'selfhost-'));
@@ -77,7 +78,7 @@ test('service worker caches only public assets and leaves APIs and calendar URLs
  const {fire,cached}=worker();
  await fire('install');
  await fire('activate');
- assert.deepEqual(cached.sort(),['/appearance.css','/apple-touch-icon.png','/data-model.js','/favicon.svg','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js','/sample-inputs.css','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/wiki.css','/wiki.html','/wiki.js']);
+ assert.deepEqual(cached.sort(),['/appearance.css','/apple-touch-icon.png','/data-model.js','/favicon.svg','/field-store.js','/field.css','/field.js','/icon-192.png','/login.css','/offline.html','/record-inputs.js','/sample-inputs.css',...screenshots.map(name=>'/'+name).sort(),'/wiki.css','/wiki.html','/wiki.js']);
  for(const path of ['/cal/private.ics','/api/field','/api/attachments','/api/datasets','/api/charts','/api/workspace','/api/timers','/api/push','/api/calendar']){
   await fire('fetch',{request:{url:'https://lab.example.org'+path,method:'GET',mode:'navigate'},respondWith:()=>assert.fail('unexpected interception')})
  }
@@ -106,6 +107,20 @@ test('offline home, workbook and editor navigation return the anonymous cached p
   let response;
   handlers.fetch({request:{url:self.location.origin+path,method:'GET',mode:'navigate'},respondWith(p){response=p}});
   assert.equal(await response,path==='/field.js'?path:'/offline.html')
+ }
+});
+
+test('every public wiki screenshot can be read without a network connection',async()=>{
+ const handlers={},origin='https://lab.example.org';
+ const self={location:{origin},addEventListener:(k,f)=>handlers[k]=f};
+ const caches={match:async path=>path};
+ const fetch=async()=>{throw Error('offline')};
+ runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,caches,fetch});
+ for(const name of screenshots){
+  const path='/'+name;
+  let response;
+  handlers.fetch({request:{url:origin+path,method:'GET',mode:'no-cors'},respondWith(p){response=p}});
+  assert.equal(await response,path)
  }
 });
 

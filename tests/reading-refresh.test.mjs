@@ -7,7 +7,7 @@ import '../public/result-model.js';
 
 const read=name=>readFileSync(new URL('../public/'+name+'.js',import.meta.url),'utf8');
 const chart=runInNewContext(read('data-chart')+'\ndataChart',{LabData,safe:String});
-const create=runInNewContext(read('chart-workbench')+'\ncreateChartWorkbench',{LabData,dataChart:chart,safe:String,icon:()=>'',structuredClone});
+const create=runInNewContext(read('chart-recommendations')+'\n'+read('chart-workbench')+'\ncreateChartWorkbench',{LabData,dataChart:chart,safe:String,icon:()=>'',structuredClone});
 const group={name:'组别',type:'category',unit:''},time={name:'时间',type:'number',unit:'h'};
 const metric={name:'长度',type:'number',unit:'mm'};
 const saved={id:'chart',datasetId:'run:run1',version:1,name:'趋势',
@@ -69,7 +69,7 @@ test('retry refreshes only the live table, remaps scalar filters and sort and re
  const ctx={LabData,LabResults,document,dataChart,labFetch,icon:()=>'',safe:String,
   addEventListener(){},setInterval(){},setTimeout,clearTimeout,AbortController,
   location:{search:''},URLSearchParams,window:{innerWidth:1024}};
- const center=runInNewContext(read('chart-workbench')+'\n'+read('datasets')+'\ndataCenter',ctx);
+ const center=runInNewContext(read('chart-recommendations')+'\n'+read('chart-workbench')+'\n'+read('dataset-views')+'\n'+read('datasets')+'\ndataCenter',ctx);
  center.mount({replaceChildren(){}},[{id:'run1',name:'实验'}],'run1');
  await ready.promise;
  const change=(id,value,type='change')=>handlers[type]({target:Object.assign(document.getElementById('dc-'+id),{value})});

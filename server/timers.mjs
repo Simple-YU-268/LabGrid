@@ -5,7 +5,8 @@ const fail = (error, status = 400) => reply({ error, now: Date.now() }, status);
 
 function snapshot(db, owner, error = null, account = null) {
   if(account){
-    const query=`SELECT ${fields.split(',').map(k=>'t.'+k).join(',')},e.id AS experiment,e.name AS experimentName,e.state AS experimentState
+    const query=`SELECT ${fields.split(',').map(k=>'t.'+k).join(',')},e.id AS experiment,e.name AS experimentName,
+        e.project AS experimentProject,e.state AS experimentState
       FROM lab_timers t JOIN lab_experiments e ON t.owner=e.id
       WHERE e.account=? AND e.deleted IS NULL AND t.ended`;
     const list=db.prepare(query+' IS NULL ORDER BY t.started DESC,t.rowid DESC').all(account);

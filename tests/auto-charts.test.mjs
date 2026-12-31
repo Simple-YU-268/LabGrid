@@ -90,7 +90,7 @@ test('repeat inherits only independent live and currently linked chart settings,
 
 function workbench(charts=[]){
  let seen;
- const code=readFileSync(new URL('../public/chart-workbench.js',import.meta.url),'utf8');
+ const code=['chart-recommendations.js','chart-workbench.js'].map(file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8')).join('\n');
  const create=runInNewContext(code+'\ncreateChartWorkbench',{LabData,safe:String,icon:()=>'',dataChart:{
   render:(_cols,_rows,c)=>{seen=JSON.parse(JSON.stringify(c));return ''}
  }});

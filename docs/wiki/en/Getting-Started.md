@@ -17,6 +17,14 @@ The arrow lists existing projects. Type in the same field to filter them or ente
 
 ![Example experiment list with New experiment and project selection](../wiki-start.png)
 
+## Work within a project
+
+In Experiments (实验), select the Practice group heading. The summary shows the project totals and the next task. Select the task to open it. Today, Calendar, Execution and Data keep this project selected in the current tab. Use × beside the project to see all projects.
+
+- Check the project and ID before recording a reading. IDs distinguish experiments with the same name. If a project has no active experiments, start one or return to all projects.
+- Open an experiment's workflow and use 返回实验 to resume the list. If a reminder takes you to another project, use the browser's Back button to return.
+- Switching accounts clears the filters. A saved comparison always retains its full set of sources.
+
 ## Enter the first reading
 
 1. Under Measure length, click Fill in record (填写记录) and enter `12.5`. The unit is predefined; enter just the number.
@@ -37,6 +45,9 @@ In a new-experiment checklist, swipe left on a step to duplicate or remove it. U
 On the experiment card choose More → Experiment report → Export and print. Choose Attachments instead to find the original files.
 
 ## Run again
+
+1. In New experiment, check the destination Project, then choose Reuse workflow (复用流程). Search by experiment name, batch number or template name. Switch to All sources (全部来源) to use a workflow from another project. Your destination stays selected.
+2. Check the source and start time. Change workflow (更换流程) lets you pick a different source. Add manually (手动添加) restores the steps you typed.
 
 Choose Run again (再做一次) on the original experiment card. The original project is preselected. Confirm the project, new name and time, then start. Steps, fields and saved chart configurations are reused; readings and completion states remain in the original experiment. To continue the original second step, open Execution on the original card instead.
 

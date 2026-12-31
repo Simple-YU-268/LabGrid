@@ -6,11 +6,19 @@ For an experiment with readings, choose Data (数据) on its card. For an existi
 
 ![Visualization workbench with axes, aggregation and error bar controls (demo data)](../wiki-analysis.png)
 
+## Find data by project
+
+The Data tab keeps your current project. Select an experiment to narrow both the dataset list and Saved results (已存结果). Use the IDs to tell experiments with the same name apart. In Saved results, search by result name or linked experiment.
+
+For example, a comparison between projects A and B appears once under project B, marked Cross-project (跨项目). Opening it still shows both batches. Project filters affect which items appear in the list. The original data and saved statistics stay intact.
+
+To find unlinked items or snapshots whose original experiment was removed, select All projects (全部项目) and All experiments (全部实验), then clear the search field.
+
 ## Filter and export records
 
 When editing a number, Enter moves to the next row in the same column; Shift+Enter moves to the previous row according to the current sort and filters. Enter still inserts a newline in multiline text.
 
-1. Under Data → Execution record summary, select an experiment and view the summary, or choose All experiments. The dataset list follows this selection.
+1. On the Data tab, choose an experiment and tap View summary (查看汇总, or 汇总 on narrow screens). When only a project is selected, use the separate project summary (汇总本项目) button. It includes the current account’s non-deleted project experiments, including archived ones; sample IDs from different batches are distinct. Saved results retain the project and member scope. To include all experiments in your account except those in the trash, choose All projects and then All experiments.
 2. Search the data table or select a column and filter value. In Analysis or Samples, expand Filters and export. On mobile, Data table and Visual analysis are labelled Table and Analysis.
 3. Single-experiment data defaults to completed records; reset filters and sorting to see drafts or skipped rounds. If a group is missing from a chart, select All under Compare groups.
 4. Export CSV downloads the filtered records. To edit them independently, save the filtered result as a new dataset. Additional actions may be in the More menu.
@@ -27,7 +35,11 @@ Open the experiment card → More → Experiment report to see Duration review a
 
 ## Cross-batch review
 
-1. Open Experiment → More → Experiment report → Batch review (实验复盘). The current batch is the baseline. Add one to three comparison batches, for up to four total. Experiments with the same name have short identifiers. Removing a batch from comparison does not delete it.
+In Experiments, select the project name, choose Compare batches (对比批次), check two batches, then choose Start comparison (开始对比). The first checked batch is the baseline. Change it with the Baseline (基准) selector at the bottom. Choose up to four batches, including archived experiments. Switch to All projects to include batches from another project.
+
+Return to experiments (返回实验) restores the original project, filters and list position. Opening a comparison does not save it. If a batch is no longer available, return and select again.
+
+1. You can also start from Experiment → More → Experiment report → Batch review (实验复盘). The current batch is the baseline. Add one to three comparison batches, for up to four total. Experiments with the same name have short identifiers. Removing a batch from comparison does not delete it.
 2. Under Metric comparison, choose readings. Shared indicators are prioritized. Side-by-side comparison matches step name, round, metric name, unit, field type and group. Search by name, round or group.
 3. Expand Step duration for planned duration, median actual duration and timed round count. Only completed rounds with actual start/end contribute to timing and delayed-start statistics. A dash means time is missing. Parallel work is summed separately.
 4. In Anomalies and skipped rounds, inspect notes, reasons and versions. Only the latest state of valid rounds in the current workflow is shown, including flagged drafts. A round that is both anomalous and skipped counts in both overview counts but appears once in details.

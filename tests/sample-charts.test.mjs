@@ -7,7 +7,7 @@ import '../public/data-model.js';
 
 const source=file=>readFileSync(new URL('../public/'+file+'.js',import.meta.url),'utf8');
 const chart=runInNewContext(source('common').split('const paths=')[0]+source('data-chart')+'\ndataChart',{LabData});
-const create=runInNewContext(source('chart-workbench')+'\ncreateChartWorkbench',{LabData,dataChart:chart,safe:String,icon:()=>''});
+const create=runInNewContext(source('chart-recommendations')+'\n'+source('chart-workbench')+'\ncreateChartWorkbench',{LabData,dataChart:chart,safe:String,icon:()=>''});
 const columns=['实验 ID','组别','样品编号','重复','时间','长度'].map((name,i)=>
  ({name,type:['text','category','sample','repeat','number','number'][i],unit:['','','','','h','mm'][i]}));
 const samples={run:0,group:1,sample:2,repeat:3,metrics:[5]};

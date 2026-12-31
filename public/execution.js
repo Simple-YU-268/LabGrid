@@ -1,5 +1,5 @@
 'use strict';
-function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mutate,refresh,toast,now,date,time,label,render}){
+function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mutate,refresh,toast,now,date,time,label,render,nameOf}){
  const dialog=$('run-form');
  const fingerprint=()=>JSON.stringify([...new FormData(dialog.querySelector('form'))]);
  let initial='';
@@ -12,7 +12,8 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  const ref=(x,i)=>`data-id="${x.id}" data-key="${safe(i.key)}"`;
  const canShift=i=>i?.step&&!i.done&&!i.fixed;
  const undo=x=>x.canUndoShift?btn('undoShift','撤销上次调期','reset','action',`data-id="${x.id}"`):'';
- let selected=new URLSearchParams(location.search).get('run')||'',view='todo',wake=null,requested=false;
+ const identity=x=>x.project+' / '+nameOf(x);
+ let selected='',scope='',reminderRun='',view='todo',wake=null,requested=false;
  const awake=()=>wake&&!wake.released;
  async function keepScreen(on){
   requested=on;
@@ -24,9 +25,18 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&requested)keepScreen(true)});
  addEventListener('hashchange',()=>{if(location.hash!=='#execute'&&requested)keepScreen(false)});
- function page(list){
-  if(!list.some(x=>x.id===selected))selected='';
+ function page(list,{project='',picker='',runId}={}){
+  // A reminder targets a specific experiment, even when it changes project.
+  // A refresh may remove a selected run, but must never choose its neighbour.
+  if(reminderRun||runId!==undefined||project!==scope){
+   selected=reminderRun||runId||'';
+   if(!reminderRun)view='todo';
+   reminderRun='';
+   scope=project
+  }
   const runs=list.filter(x=>!selected||selected===x.id);
+  const missing=!!selected&&!runs.length;
+  const choices=[['',project?'本项目进行中实验':'全部进行中实验'],...list.map(x=>[x.id,project?nameOf(x):identity(x)])];
   const steps=runs.flatMap(run=>run.items.filter(i=>i.step).map(i=>({...i,run}))).sort((a,b)=>a.start-b.start);
   const pending=steps.filter(i=>!i.done),focus=pending[0];
   const decisions=steps.filter(i=>i.done&&i.needsDecision);
@@ -35,12 +45,16 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const guides=runs.filter(x=>x.record&&x.position!==11&&!x.guidePaused);
   const controls=`<div class="between page-title"><h1>执行工作台</h1><div class="row"><a class="btn" href="/field.html">${icon('save')}离线记录</a>
    ${navigator.wakeLock?btn('awake',awake()?'关闭常亮':'保持常亮','',awake()?'btn primary':'btn',`aria-pressed="${!!awake()}"`):''}</div></div>
-   <div class="between filters"><select id="exec-run" aria-label="切换实验">${options([['','全部进行中实验'],...list.map(x=>[x.id,x.project+' / '+x.name])],selected)}</select>
-    <div class="row">${selected?btn('records','历史版本','book','btn',`data-id="${selected}"`):''}<a class="action" href="/#calendar">统一时间轴 ›</a></div></div>`;
-  if(!list.length)return controls+`<div class="panel dash-box">暂无进行中的实验。${btn('new','新建实验','plus','btn primary')}</div>`;
+   <div class="between filters exec-filters">${picker}
+    <select id="exec-run" aria-label="切换实验" ${list.length?'':'disabled'}>
+     ${missing?'<option selected disabled>原实验不可用</option>':''}${options(choices,selected)}</select>
+    <div class="row">${selected&&!missing?btn('records','历史版本','book','btn',`data-id="${selected}"`):''}<a class="action" href="/#calendar">统一时间轴 ›</a></div></div>`;
+  if(!runs.length)return controls+`<div class="panel dash-box stack">
+   <p role="status">${missing?'原实验已移出当前范围或不再进行中。':project?'本项目暂无进行中的实验。':'暂无进行中的实验。'}</p>
+   ${list.length?'<p class="sub">请在上方切换实验。</p>':`<div class="row">${btn('new','新建实验','plus','btn primary')}</div>`}</div>`;
   const queue=decisions.length?`<section class="panel dash-box exec-decide"><h2>待判定 · ${decisions.length} 项</h2>
-   ${decisions.map(i=>`<a href="${decisionLink(i)}"><span>${safe(i.title)}<small>${safe(i.run.name)} · 已有记录</small></span><b>判定 ›</b></a>`).join('')}</section>`:'';
-  const context=focus&&[focus.run.name,focus.fieldCount&&focus.fieldCount+' 个字段',focus.equipment,
+   ${decisions.map(i=>`<a href="${decisionLink(i)}"><span>${safe(i.title)}<small>${safe(identity(i.run))} · 已有记录</small></span><b>判定 ›</b></a>`).join('')}</section>`:'';
+  const context=focus&&[identity(focus.run),focus.fieldCount&&focus.fieldCount+' 个字段',focus.equipment,
    focus.presence==='none'?'无需到场':focus.presence==='edges'?'起止到场':'',
    focus.deferred&&'已延期',focus.flagged&&'异常'].filter(Boolean).join(' · ');
   const hero=focus?`<div class="exec-focus"><div class="between"><span>${LabCalendar.late(focus,now())?'<span class="late-word">已逾期</span>':focus.start<=now()?'当前待办':'接下来'} · ${date(focus.start)===date(now())?'今天 '+time(focus.start):stamp(focus.start)}</span><span>${steps.length-pending.length} / ${steps.length} 已处理</span></div>
@@ -56,7 +70,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    ${items.map(entry).join('')||empty(view==='todo'?'暂无其他待办':'暂无匹配的任务')}</section></div>
    <aside class="stack"><section class="panel dash-box" id="dash-clocks">${clocks(selected)}</section>
    <section class="panel dash-box">${head('实验入口',guides.length?btn('note','快速日志','plus','action',selected?`data-id="${selected}"`:''):'')}
-    ${runs.map(x=>`<div class="exec-links"><b>${safe(x.name)}</b>
+    ${runs.map(x=>`<div class="exec-links"><b>${safe(project?nameOf(x):identity(x))}</b>
      ${x.timing?.timed?`<p class="sub">已记 ${x.timing.timed} 轮 · 用时 ${x.timing.actualMinutes} 分钟 · ${x.timing.delayed} 轮晚于原计划开始</p>`:''}
      <div class="row"><a href="/editor.html?experiment=${x.id}">编辑流程</a><a href="/?run=${x.id}#data">数据与图表</a>
      ${btn('copy','再做一次','','action',`data-id="${x.id}"`)}${undo(x)}
@@ -92,7 +106,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    if(old&&JSON.stringify(old.options)===JSON.stringify(f.options)&&Object.hasOwn(prior.values,f.id))return prior.values[f.id]
   };
   const inputs=fields.map((f,n)=>control(f,prefill(f),n)).join('');
-  showForm(safe(i.title),`<div><div class="between"><span class="sub">${safe(x.name)} · ${stamp(i.start)} 北京时间</span>
+  showForm(safe(i.title),`<div><div class="between"><span class="sub">${safe(identity(x))} · ${stamp(i.start)} 北京时间</span>
    ${canShift(i)?btn('shift','调整排期','cal','action',ref(x,i)):''}</div>${details?`<p class="sub">${safe(details)}</p>`:''}</div>
    ${notice}
    ${changed?'<p class="amber">表单有变更，仅带入兼容字段。原值保留在历史版本中。</p>':''}
@@ -174,7 +188,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
    ${!key&&r.task?btn('taskHistory','查看该任务的所有版本','','action',ref(x,{key:r.task})):''}
    ${i&&r.version<i.revision&&x.state==='active'?btn('revertRecord','恢复 v'+r.version,'','action',ref(x,i)+` data-version="${data.version}" data-target="${r.version}"`):''}
    </article>`).join('');
-  showForm('历史版本',`${notice}<p class="sub">${safe(x.name)} · 北京时间<br>恢复为新版本，保留已有记录。已移除的步骤可查看原始记录。</p>
+  showForm('历史版本',`${notice}<p class="sub">${safe(identity(x))} · 北京时间<br>恢复为新版本，保留已有记录。已移除的步骤可查看原始记录。</p>
    ${key?btn('records','全部执行历史','','action',`data-id="${x.id}"`):`<a class="btn" href="/editor.html?experiment=${x.id}&versions=1">流程、模板和批次版本</a>`}
    ${list||empty('暂无执行历史')}
    ${data.more?btn(key?'taskHistory':'records','更早的版本','','btn',`data-id="${x.id}" data-key="${safe(key)}" data-before="${data.history.at(-1).id}"`):''}`)
@@ -185,7 +199,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   const base={...shiftRef(x),key:i.key};
   let serial=0,ready,timer,controller;
   showForm('调整排期',`<section class="shift-panel">
-   <div><strong>${safe(i.title)}</strong><p class="sub">${safe(x.name)} · 原定 ${stamp(i.start)}</p></div>
+   <div><strong>${safe(i.title)}</strong><p class="sub">${safe(identity(x))} · 原定 ${stamp(i.start)}</p></div>
    <label class="field">延期至 · 北京时间<input id="shift-start" type="datetime-local" required min="${when(i.start+60000)}" value="${when(i.start+1800000)}"></label>
    <div class="shift-add" role="group" aria-label="相对原定时间推迟">
     ${defaults.map(n=>`<button type="button" data-add="${n}">+${n} 分钟</button>`).join('')}
@@ -289,7 +303,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   if(x.state!=='active'||item?.status!=='done'||'v'+item.revision!==version)
    return showForm('原记录已变化','<p>请刷新数据后重新选择读数。</p>',refreshSource,'刷新数据');
   showForm('更正读数',`<div>
-    <p class="sub">${safe(x.project)} / ${safe(x.name)} · ${safe(version)}</p>
+    <p class="sub">${safe(identity(x))} · ${safe(version)}</p>
     <strong>${safe(item.title)}</strong>${sample?`<p>${safe(sample)}</p>`:''}
    </div>
    <label class="field">${safe(label)}${unit?' · '+safe(unit):''}
@@ -321,7 +335,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
  }
  function openStep(x,item,start,unavailable){
   if(x.state==='active'){
-   selected=x.id;view=item.done?'done':'todo';render()
+   reminderRun=x.id;view=item.done?'done':'todo';render()
   }
   const moved=item.start!==start?`<p class="notice warn" role="status">本轮已改期，${stamp(start)} → ${stamp(item.start)}。</p>`:'';
   const notice=item.done?`<p><strong>${safe(item.title)} · ${item.status==='skip'?'已跳过':'已完成'}</strong></p>${moved}`:moved;
@@ -332,7 +346,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   if(!['fill','records','taskHistory','revertRecord','shift','undoShift'].includes(a))return;
   if(a==='undoShift'){
    if(!x.canUndoShift)return refresh(true);
-   return showForm('撤销上次调期',`<p>${safe(x.name)} · 恢复最近一次调整前的日程。调整后已录入或已处理的任务保留现状。</p>`,
+   return showForm('撤销上次调期',`<p>${safe(identity(x))} · 恢复最近一次调整前的日程。调整后已录入或已处理的任务保留现状。</p>`,
     ()=>mutate({...shiftRef(x),action:'undoShift'},'已撤销上次调期'),'确认撤销')
   }
   const i=x.items.find(i=>i.key===key);
@@ -344,7 +358,7 @@ function executionUI({$,btn,options,link,run,entry,head,empty,clocks,showForm,mu
   if(a==='revertRecord'){
    if(!i||x.version!==Number(b.dataset.version)){showForm('实验已更新','请重新打开历史版本。');return}
    const target=Number(b.dataset.target);
-   return showForm('恢复 v'+target,`<p>${safe(i.title)} · 将恢复记录、状态和本轮延期。</p><label class="field">恢复原因<textarea required maxlength="500" name="reason"></textarea></label>`,
+   return showForm('恢复 v'+target,`<p class="sub">${safe(identity(x))}</p><p>${safe(i.title)} · 将恢复记录、状态和本轮延期。</p><label class="field">恢复原因<textarea required maxlength="500" name="reason"></textarea></label>`,
     data=>mutate({id:x.id,version:x.version,draftVersion:x.draftVersion,action:'restoreRecord',key,target,reason:data.reason},'已恢复为新版本'),'确认恢复')
   }
   if(a==='taskHistory'&&dirty()&&!confirm('查看版本将退出当前表单，未保存的修改会丢失。继续吗？'))return;

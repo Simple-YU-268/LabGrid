@@ -109,9 +109,8 @@ const Schedule=(()=>{
  function parallel(a,b){
   return a.lane&&a.lane===b.lane&&a.step!==b.step&&(a.runId??a.run?.id)===(b.runId??b.run?.id)
  }
- function occupancyConflict(a,b,left=-Infinity,right=Infinity){
-  const reservations=occupancy(b);
-  for(const x of occupancy(a))for(const y of reservations){
+ function occupancyConflict(a,b,left=-Infinity,right=Infinity,first=occupancy(a),second=occupancy(b)){
+  for(const x of first)for(const y of second){
    if(x.equipment!==y.equipment||Math.max(left,x.start,y.start)>=Math.min(right,x.end,y.end))continue;
    if(x.equipment)return '设备重叠 · '+x.equipment;
    if(!parallel(a,b))return '到场时间重叠'
@@ -220,10 +219,14 @@ const Schedule=(()=>{
    const {lane,s}=done.get(x.key);
    return {start:x.at*unit,end:x.until*unit,step:x.key,lane,presence:s.presence,equipment:s.equipment}
   });
+  // Occupancy is immutable within this calculation. Reuse the same slots
+  // instead of rebuilding arrays for every overlapping pair.
+  const reservations=conflicts&&slots.map(occupancy);
   if(conflicts)for(let i=0;i<list.length;i++){
+   if(!reservations[i].length)continue;
    let a=list[i];
    for(let j=i+1;j<list.length&&list[j].at<Math.max(a.at+1,a.until);j++){
-    const b=list[j];if(!occupancyConflict(slots[i],slots[j]))continue;
+    const b=list[j];if(!occupancyConflict(slots[i],slots[j],-Infinity,Infinity,reservations[i],reservations[j]))continue;
     overlap.add(a.uid);overlap.add(b.uid);pairs.push([a,b])
    }
   }

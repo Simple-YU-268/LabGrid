@@ -41,6 +41,32 @@ function projectChoices(names,raw,filter){
  return items
 }
 
+// /api/experiments already orders runs by latest activity. Assign identity
+// before filtering, especially the index inside each run's template library.
+function reuseSources(runs){
+ const choices=new Map();
+ let runCount=0,templateCount=0;
+ for(const run of runs){
+  if(run.deleted)continue;
+  function add(key,title,template){
+   const info=template===undefined?run:run.libraryInfo?.[template];
+   const text=[title,run.name,run.project,run.record,run.id].join(' ').toLowerCase();
+   choices.set(key,{key,title,run,template,info,text})
+  }
+  if(run.stepCount||run.record)add('run'+runCount++,run.name);
+  run.library.forEach((title,index)=>add('tpl'+templateCount++,title,index))
+ }
+ function list(project,query){
+  const term=query.trim().toLowerCase(),recent=[],templates=[];
+  for(const entry of choices.values()){
+   if(project&&entry.run.project!==project||term&&!entry.text.includes(term))continue;
+   (entry.template===undefined?recent:templates).push(entry)
+  }
+  return {recent,templates}
+ }
+ return {choices,list}
+}
+
 // Compose the list locally. Only the Start button creates an experiment and
 // its schedule, in a single request. Advanced graphs stay in the full editor.
 function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
@@ -274,23 +300,40 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
  dialog.addEventListener('cancel',e=>{
   const dismiss=$('.qr-project-input button[aria-expanded=true]');
   if(dismiss){e.preventDefault();dismiss.click()}
+  else if($('#qr-source:not([hidden])')){e.preventDefault();$('.qr-use').click()}
   else if(!canClose())e.preventDefault()
  });
  addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=true}});
  function create(runs,project,again){
-  const available=runs.filter(r=>!r.deleted);
-  const templates=available.flatMap(r=>r.library.map((title,i)=>({label:title+' · '+r.name,source:r.id,
-   sourceVersion:r.libraryVersion,template:i,info:r.libraryInfo?.[i]})));
-  const recent=available.filter(r=>r.stepCount||r.record);
-  const picker=`<select id="qr-source" aria-label="复用实验或模板">
-   <option value="">手动添加</option>
-   ${recent.length?`<optgroup label="复用历史实验">${options(recent.map((r,i)=>['run'+i,r.name+' · '+r.project]),'')}</optgroup>`:''}
-   ${templates.length?`<optgroup label="已保存的模板">${options(templates.map((r,i)=>['tpl'+i,r.label]),'')}</optgroup>`:''}
-   <option value="guide">仅使用内置批次引导</option></select>`;
+  let sources;
+  const displayName=experimentNames(runs);
+  function nameOf(run){
+   // The generated batch code already carries the short ID. Retain full IDs
+   // for prefix collisions and custom batch labels.
+   const name=displayName(run),short=run.id.slice(0,8);
+   return run.record==='EXP-'+short.toUpperCase()&&name===run.name+' · '+short?run.name:name
+  }
+  const picker=again?'':`<div class="between qr-pick"><h3>实验步骤</h3>
+    <button type="button" class="qr-use" aria-expanded="false" aria-controls="qr-source"><span>复用流程</span>${icon('chevron')}</button>
+   </div>
+   <section id="qr-source" aria-label="复用实验或模板" hidden>
+    <div class="qr-search">
+     <div class="segments" role="group" aria-label="流程来源范围">
+      <button type="button" class="segment" data-scope="project">本项目</button>
+      <button type="button" class="segment" data-scope="all">全部来源</button>
+     </div>
+     <input type="search" id="qr-find" placeholder="搜索实验、批次或模板" aria-label="搜索实验、批次或模板" autocomplete="off" enterkeyhint="search">
+    </div>
+    <div id="qr-matches"></div>
+    <div class="qr-alternatives">
+     <button type="button" class="action" value="">手动添加</button>
+     <button type="button" class="action" value="guide">仅使用内置批次引导</button>
+    </div>
+   </section>`;
   showForm(again?'再做一次':'新建实验',`
     ${title(again?freshName(again,runs):'',true)}
     ${projectField(again?.project||project||'默认项目')}
-    ${again?'':`<div class="between qr-pick"><h3>实验步骤</h3><label class="qr-use"><span aria-hidden="true">复用流程</span>${picker}${icon('chevron')}</label></div>`}
+    ${picker}
     <div class="qr-source-info" hidden></div>
     <div id="qr-manual">
      <span id="qr-kind-hint" hidden>按步骤名称自动分类。未匹配时，有记录字段归为登记，否则归为操作。手动选择后保持不变，可选回自动。</span>
@@ -439,11 +482,91 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     (guide.checked?' · 含批次引导':'')+(overlap?' · 轮次有重叠':'');
    estimate.classList.toggle('amber',overlap||rounds>500)
   }
+  let sourceKey='';
+  function identity(run){
+   return [run.project,run.record].filter(Boolean).join(' · ')
+  }
+  function bindSources(){
+   const toggle=$('.qr-use'),target=$('#qr-project'),search=$('#qr-find'),matches=$('#qr-matches');
+   const scope=source.querySelector('.segments');
+   let all;
+   function draw(){
+    const project=target.value.trim();
+    const {recent,templates}=sources.list(all?'':project,search.value);
+    function group(label,items){
+     if(!items.length)return '';
+     return `<div role="group" aria-label="${label}"><h4>${label}</h4>${items.map(item=>{
+      const {key,title,run,template,info}=item;
+      const name=template===undefined?nameOf(run):title;
+      const meta=[identity(run),template===undefined?'':nameOf(run),info?.stepCount?info.stepCount+' 步':''].filter(Boolean).join(' · ');
+      return `<button type="button" value="${key}" aria-pressed="${key===sourceKey}">
+       <span>${safe(name)}<small>${safe(meta)}</small></span>${key===sourceKey?icon('tick'):''}</button>`
+     }).join('')}</div>`
+    }
+    // Leave templates near the top even with a long history.
+    const top=templates.length?2:recent.length;
+    matches.innerHTML=group('最近实验',recent.slice(0,top))+group('已保存的模板',templates)+group('更多实验',recent.slice(top))||
+     (sources.choices.size?`<p class="sub" role="status">${search.value.trim()?'没有匹配的流程':'本项目暂无可复用的流程'}</p>`:'');
+    matches.scrollTop=0;
+    for(const b of scope.querySelectorAll('button'))b.setAttribute('aria-pressed',String((b.dataset.scope==='all')===all))
+   }
+   function reset(){
+    sources??=reuseSources(runs);
+    const current=target.value.trim();
+    const items=Array.from(sources.choices.values());
+    $('.qr-search').hidden=!items.length;
+    // With no target yet, make all existing sources available in one tap.
+    all=!current||!project&&current===target.defaultValue&&!items.some(item=>item.run.project===current);
+    scope.hidden=!current||!items.some(item=>item.run.project!==current);
+    search.value='';
+    $('.qr-alternatives [value=""]').hidden=!sourceKey;
+    $('.qr-alternatives [value="guide"]').hidden=sourceKey==='guide';
+    draw()
+   }
+   function close(){
+    source.hidden=true;
+    toggle.setAttribute('aria-expanded','false')
+   }
+   toggle.onclick=()=>{
+    if(!source.hidden){close();toggle.focus();return}
+    reset();
+    source.hidden=false;
+    toggle.setAttribute('aria-expanded','true');
+    if(!search.closest('[hidden]')&&matchMedia('(pointer:fine)').matches)search.focus({preventScroll:true});
+    source.scrollIntoView({block:'nearest'})
+   };
+   target.addEventListener('input',close);
+   search.oninput=draw;
+   source.onclick=e=>{
+    const b=e.target.closest('button');
+    if(!b)return;
+    if(b.dataset.scope){
+     const prior=scope.querySelector('[aria-pressed=true]');
+     all=b.dataset.scope==='all';draw();
+     if(b!==prior)LabMotion.segment(prior,b);
+     return
+    }
+    close();
+    if(sourceKey!==b.value){sourceKey=b.value;clearError();choose()}
+    toggle.focus()
+   };
+   source.onkeydown=e=>{
+    if(e.isComposing||e.keyCode===229)return;
+    if(e.key==='Escape'){
+     e.preventDefault();e.stopPropagation();close();toggle.focus()
+    }else if(e.target===search&&(e.key==='Enter'||e.key==='ArrowDown')){
+     e.preventDefault();
+     const buttons=matches.querySelectorAll('button');
+     if(e.key==='Enter'&&buttons.length===1)buttons[0].click();
+     else buttons[0]?.focus()
+    }
+   }
+  }
   function choose(){
-   const key=source?.value||'';
-   original=again||(key.startsWith('run')?recent[Number(key.slice(3))]:null);
-   template=key.startsWith('tpl')?templates[Number(key.slice(3))]:null;
-   const guideOnly=key==='guide',reuse=!!(original||template||guideOnly);
+   const selected=sources?.choices.get(sourceKey);
+   original=again||(selected?.template===undefined?selected?.run:null);
+   template=selected?.template!==undefined?selected:null;
+   const guideOnly=sourceKey==='guide',reuse=!!(original||template||guideOnly);
    if(!again&&(heading.value===lastAutoName||!heading.value)){
     heading.value=lastAutoName=original?freshName(original,runs):''
    }
@@ -453,16 +576,20 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    guide.closest('label').hidden=!!original||guideOnly;
    remind.closest('label').hidden=reuse;
    $('.qr-time').classList.toggle('single',reuse);
+   if(!reuse){info.replaceChildren();preview();return}
+   const origin=original||template?.run;
+   const summary=[detail?.stepCount?detail.stepCount+' 步':'',detail?.fieldCount?detail.fieldCount+' 个记录字段':'',
+    detail?.stepCount?'提醒设置':'',original?'分组':'',original?.hasSamples?'样品清单（如有）':'',
+    original&&!original.customOnly?'批次引导':'',original?.stepCount?'图表配置（如有）':''].filter(Boolean);
    info.innerHTML=guideOnly?'<b>批次引导</b><p>从文档核对开始，默认次日启动批次。</p>':
-    `<b>${safe(original?.name||template?.label)}</b>
-     <p>${detail?detail.stepCount+' 步 · '+detail.fieldCount+' 个记录字段':''}</p>
-     <small>${original?original.hasSamples?'保留样品清单和图表，读数与观测时间留空。':'保留分组、提醒和图表，记录留在原实验。':'按模板创建，清空判定结果。'}</small>
+    `<b>${safe(original?nameOf(original):template.title)}</b>
+     <small>来自 ${safe(identity(origin))}${template?' · '+safe(nameOf(origin)):''}</small>
+     ${summary.length?'<p>'+summary.join(' · ')+'</p>':''}
      ${original?.timing?.reusable?`<label class="qr-check"><input type="checkbox" id="qr-actual">参考实际耗时 · ${original.timing.reusable} 步</label>
       <details class="qr-history"><summary>查看耗时中位数</summary>
        ${original.timing.steps.filter(t=>t.reusable).map(t=>`<p>${safe(t.title)} · ${t.planned} → ${t.median} 分钟（${t.count} 轮）</p>`).join('')}
       </details>`:''}
-     ${appointmentChoices(detail)}
-     ${original&&!original.customOnly?'<small>保留原有批次引导日程。</small>':''}`;
+     ${appointmentChoices(detail)}`;
    preview()
   }
   function clearError(){
@@ -571,6 +698,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
   list.addEventListener('drop',e=>{if(dragged){e.preventDefault();move(dragged,e.target.closest('.qr-row'));dragged=null}});
   list.addEventListener('dragend',()=>{dragged=null});
   form.addEventListener('input',e=>{
+   if(source?.contains(e.target))return;
    clearError();
    // Project changes only invalidate scheduling, not the contents of each step.
    if(e.target.id==='qr-project')return planning.update();
@@ -579,9 +707,9 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     prop(field,'unit').hidden=!['number','samples'].includes(e.target.value);
     prop(field,'label').placeholder=e.target.value==='samples'?'指标名称':'字段名称'
    }
-   if(e.target!==source)preview()
+   preview()
   });
-  source?.addEventListener('change',choose);
+  if(source)bindSources();
   form.addEventListener('keydown',e=>{
    if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.target!==heading)return;
    e.preventDefault();
@@ -604,7 +732,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
     Object.assign(body,{again:true,source:original.id,sourceVersion:original.draftVersion,sourceGuideVersion:original.docsVersion,shiftFixed:!!$('#qr-shift')?.checked})
     if($('#qr-actual')?.checked)Object.assign(body,{useActual:true,historyVersion:original.historyVersion})
    }else if(template){
-    Object.assign(body,{source:template.source,sourceVersion:template.sourceVersion,template:template.template,
+    Object.assign(body,{source:template.run.id,sourceVersion:template.run.libraryVersion,template:template.template,
      shiftFixed:!!$('#qr-shift')?.checked,customOnly:!guide.checked})
    }else if(!manual.hidden){
     const defaults=alertValue(remind.value),all=steps(),nodes=[];
@@ -645,7 +773,7 @@ function quickRunUI({dialog,showForm,mutate,options,colors,projects,now,wall}){
    })
   }
   choose();
-  snapshot=()=>JSON.stringify(Array.from(form.querySelectorAll('input,select'),el=>el.type==='checkbox'||el.type==='radio'?el.checked:el.value));
+  snapshot=()=>JSON.stringify([sourceKey,...Array.from(form.querySelectorAll('input:not(#qr-find),select'),el=>el.type==='checkbox'||el.type==='radio'?el.checked:el.value)]);
   initial=snapshot();
   if(!again)heading.focus({preventScroll:true})
  }

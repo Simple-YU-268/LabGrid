@@ -6,8 +6,8 @@ import {runInNewContext} from 'node:vm';
 import {Schedule} from '../server/schedule.mjs';
 import {fixture,timer} from './lab-fixture.mjs';
 
-const {inferQuickKind:infer,projectChoices}=runInNewContext(
-  readFileSync(new URL('../public/quick-run.js',import.meta.url),'utf8')+'\n({inferQuickKind,projectChoices})');
+const {inferQuickKind:infer,projectChoices,reuseSources}=runInNewContext(
+  readFileSync(new URL('../public/quick-run.js',import.meta.url),'utf8')+'\n({inferQuickKind,projectChoices,reuseSources})');
 
 test('project picker shows all on open, searches partial names and preserves literal project identities',()=>{
   const names=['默认项目','材料分析','分析 <A&B>','Lab A','Lab B'];
@@ -21,6 +21,29 @@ test('project picker shows all on open, searches partial names and preserves lit
   assert.ok(!exact[0].create);
   assert.equal(projectChoices([], '   ',true)[0].name,'')
 });
+test('reuse searches project, batch and experiment names without changing source identity or template index',()=>{
+  const runs=[
+    {id:'a',name:'对照',record:'AX-01',project:'甲',stepCount:1,library:['准备记录','导出']},
+    {id:'gone',deleted:1},
+    {id:'b',name:'对照',record:'BY-02',project:'乙',library:['准备记录','核对报告'],libraryVersion:8},
+    {id:'c',name:'前一批次',record:'BY-03',project:'乙',state:'archived',library:[]},
+    {id:'blank',name:'空白',project:'乙',stepCount:0,library:[]}
+  ];
+  const {choices,list}=reuseSources(runs);
+  const keys=items=>Array.from(items,item=>item.key);
+  assert.deepEqual(keys(list('乙','').recent),['run1','run2']);
+  assert.deepEqual(keys(list('乙','对照').templates),['tpl2','tpl3']);
+  assert.deepEqual(keys(list('',' by-02 ').recent),['run1']);
+  assert.deepEqual(keys(list('乙','AX-01').recent),[]);
+  assert.deepEqual(keys(list('','甲').templates),['tpl0','tpl1']);
+  assert.deepEqual(keys(list('乙','核对').templates),['tpl3']);
+  assert.equal(choices.get('tpl3').run.id,'b');
+  assert.equal(choices.get('tpl3').template,1);
+  assert.equal(choices.get('tpl3').run.libraryVersion,8);
+  assert.equal(choices.get('tpl0').template,0);
+  assert.equal(choices.size,7)
+});
+
 test('automatic types match the built-in workflow and all six labels, with or without fields',()=>{
   const examples=[
     ...Schedule.base().nodes,
@@ -154,7 +177,7 @@ test('run again copies layout, fields and time rules but leaves all progress on 
     step('review',{mode:'after',base:'start',flow:{path:'yes'}}),
     step('fixed',{mode:'fixed',fixed:'2027-03-21T14:30',alerts:[0],alertOverride:true})
   ]};
-  const {id}=await create({workflow,customOnly:true});
+  const {id}=await create({project:'来源项目',workflow,customOnly:true});
   const {docs:{draft,guide}}=await workspace(id);
   assert.equal(draft.nodes[0].flow.condition.value,null);
   await workspace(id,save('templates',[draft],0));
@@ -171,7 +194,7 @@ test('run again copies layout, fields and time rules but leaves all progress on 
   const old=await workspace(id),before=await run(id);
   const repeat={again:true,source:id,sourceVersion:before.draftVersion,sourceGuideVersion:before.docsVersion,
     name:'再做一次',plan:'2027-04-10T09:00'};
-  const next=await create({...repeat,shiftFixed:true});
+  const next=await create({...repeat,project:'目标项目',shiftFixed:true});
   const {docs}=await workspace(next.id);
   assert.deepEqual(docs.guide.groups,groups);
   assert.equal(docs.guide.rep,3);
@@ -187,6 +210,8 @@ test('run again copies layout, fields and time rules but leaves all progress on 
   assert.equal(docs.draft.nodes[0].flow.condition.value,null);
   assert.equal(docs.templates,undefined);
   const after=await run(next.id);
+  assert.equal(after.project,'目标项目');
+  assert.equal(before.project,'来源项目');
   assert.equal(after.pending,1);
   assert.equal(after.clockCount,0);
   assert.deepEqual(after.items.map(i=>i.step),['start','fixed']);

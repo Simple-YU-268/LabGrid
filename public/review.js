@@ -65,7 +65,7 @@ const LabReview=(()=>{
    const name=b.name,diff=b.actualMinutes-b.plannedMinutes;
    const delta=diff?' · '+(diff>0?'+':'')+diff:' · 持平';
    return `<article class="rv-batch">
-    <div class="rv-title"><div><strong>${safe(name)}</strong>${i?'':'<span>当前</span>'}
+    <div class="rv-title"><div><strong>${safe(name)}</strong>${i?'':batches.length>1?'<span>基准</span>':'<span>当前</span>'}
      <small>${safe(b.project)} · ${states[b.state]}</small></div>${i?remove(b,name):''}</div>
     <dl>
      ${cell('完成轮次',b.completed+' / '+b.total,'已计时 '+b.timed+' 轮')}
@@ -97,7 +97,7 @@ const LabReview=(()=>{
      ${m?`<rect x="${Math.min(zero,x)}" width="${Math.abs(x-zero)}" height="8" rx="1"/>`:''}
      <path d="M${zero} 0v8" vector-effect="non-scaling-stroke"/>
     </svg>
-    <div>${value}${Number.isFinite(delta)?'<small>较当前 '+change(delta)+'</small>':''}</div>
+    <div>${value}${Number.isFinite(delta)?'<small>较基准 '+change(delta)+'</small>':''}</div>
    </div>`
   }).join('')+(entry.values.some(m=>m?.type==='samples')?'<small>同组同编号先取均值，再按样品等权计算。n 为样品数。</small>':'')
  }
@@ -116,10 +116,10 @@ const LabReview=(()=>{
    </div>`).join('')}
   </details>`
  }
- function mount(panel,run,available,nameOf,syncReport){
+ function mount(panel,run,available,nameOf,syncReport,peers=[]){
   const body=panel.querySelector('.review-body');
   const choices=available.filter(b=>b.id!==run.id&&!b.deleted).sort((a,b)=>Number(b.project===run.project)-Number(a.project===run.project));
-  let selected=[],snapshot,entries=[],preferred='',controller;
+  let selected=peers.slice(),snapshot,entries=[],preferred='',controller;
   body.innerHTML=`<div class="rv-controls">
     <select id="review-add" aria-label="添加对比批次"></select>
     <button type="button" class="btn only ghost" title="刷新复盘" aria-label="刷新复盘" data-review-refresh>${icon('refresh')}</button>
@@ -397,7 +397,17 @@ const LabReview=(()=>{
   }
   let restoreId=new URLSearchParams(location.search).get('recompute');
   panel.addEventListener('toggle',toggle);
-  if(restoreId)panel.open=true;
+  if(restoreId||selected.length)panel.open=true;
+  function changePeers(){
+   // Keep a project comparison link in sync after manual edits. A reload
+   // must never silently put a removed batch back in the displayed result.
+   if(peers.length){
+    const params=new URLSearchParams({experiment:run.id});
+    for(const b of selected)params.append('compare',b.id);
+    history.replaceState(history.state,'','?'+params+'#report')
+   }
+   selector();refresh()
+  }
   body.addEventListener('input',e=>{
    if(e.target.id==='review-search')filterMetrics();
    if(e.target.id==='review-note'){
@@ -418,7 +428,7 @@ const LabReview=(()=>{
    if(!choice||selected.includes(choice))return;
    if(recompute)exitPreview();
    selected.push(choice);
-   selector();refresh();
+   changePeers();
    if(add.disabled)find('[data-review-refresh]').focus({preventScroll:true})
   });
   function exitPreview(){
@@ -436,7 +446,7 @@ const LabReview=(()=>{
    if(b.dataset.reviewRemove){
     if(recompute)exitPreview();
     selected=selected.filter(x=>x.id!==b.dataset.reviewRemove);
-    selector();refresh();add.focus({preventScroll:true})
+    changePeers();add.focus({preventScroll:true})
    }else if(b.hasAttribute('data-review-refresh'))refresh();
    else if(b===download&&snapshot){
     try{

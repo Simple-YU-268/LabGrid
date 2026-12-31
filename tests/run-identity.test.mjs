@@ -7,7 +7,7 @@ import '../public/data-model.js';
 
 const read=name=>readFileSync(new URL('../public/'+name+'.js',import.meta.url),'utf8');
 const chart=runInNewContext(read('data-chart')+'\ndataChart',{LabData,safe:String});
-const create=runInNewContext(read('chart-workbench')+'\ncreateChartWorkbench',{LabData,safe:String,icon:()=>'',dataChart:chart});
+const create=runInNewContext(read('chart-recommendations')+'\n'+read('chart-workbench')+'\ncreateChartWorkbench',{LabData,safe:String,icon:()=>'',dataChart:chart});
 const plan='2027-02-01T08:00';
 const workflow={nodes:[{key:'measure',name:'测量',kind:1,details:'',mode:'relative',base:'',offset:0,fixed:plan,
  count:1,len:15,gap:60,alerts:[],recordFields:[{id:'v',label:'长度',type:'number',unit:'mm',precision:2,min:null,max:null,required:true}]}]};

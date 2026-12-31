@@ -37,13 +37,13 @@ test('comparison shows real zero, negative bars, missing values and no delta aga
  const chart=list=>review.plot(list,review.align(list)[0]);
  const html=chart(batches);
  assert.match(html,/0 mm/);
- assert.match(html,/较当前 -2/);
- assert.match(html,/较当前 \+2/);
+ assert.match(html,/较基准 -2/);
+ assert.match(html,/较基准 \+2/);
  assert.match(html,/x="0" width="50"/);
  assert.match(html,/x="50" width="50"/);
  assert.match(html,/无对应读数/);
  assert.doesNotMatch(html,/<同名>|Infinity|NaN/);
- assert.doesNotMatch(chart(batches.slice().reverse()),/较当前/);
+ assert.doesNotMatch(chart(batches.slice().reverse()),/较基准/);
  assert.doesNotMatch(chart([base,base]),/Infinity|NaN/);
  assert.match(chart([base,base]),/持平/)
 });

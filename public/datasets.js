@@ -1,4 +1,27 @@
 'use strict';
+// Project membership controls discovery only. Never trim the rows or links
+// of a dataset, chart snapshot or comparison to the currently visible runs.
+function projectDataScope(runs,project,filter,nameOf=r=>r.name){
+ const known=new Map(runs.map(r=>[r.id,r]));
+ const labels=new Map(runs.filter(r=>!r.deleted).map(r=>[r.id,r.project+' / '+nameOf(r)]));
+ const visible=runs.filter(r=>!r.deleted&&(!project||project===r.project));
+ const ids=new Set(visible.map(r=>r.id));
+ const name=id=>labels.get(id)||'已移除的实验';
+ const unavailable=!!filter&&!ids.has(filter);
+ const title=filter?(unavailable?'实验不可用':name(filter)):project||'全部项目';
+ function matches(item,query){
+  if(filter||project){
+   if(!item.links.some(id=>ids.has(id)&&(!filter||id===filter)))return false
+  }
+  const text=query.trim().toLowerCase();
+  return !text||item.name.toLowerCase().includes(text)||
+    item.links.some(id=>name(id).toLowerCase().includes(text))
+ }
+ function crossProject(item){
+  return new Set(item.links.map(id=>known.get(id)?.project).filter(Boolean)).size>1
+ }
+ return {visible,name,title,matches,crossProject,unavailable,canSummarize:!unavailable&&(!project||!!filter),canSummarizeProject:!!project&&!filter&&visible.length>0}
+}
 const dataCenter=(()=>{
  const {types,label,validate,valid,fromTable,csv}=LabData;
  const $=id=>document.getElementById('dc-'+id);
@@ -9,33 +32,68 @@ const dataCenter=(()=>{
  const actions={create:'新建',save:'保存',trash:'移入回收站',restore:'移出回收站',revert:'恢复历史版本'};
  const col=(name,type='text',unit='')=>({name,type,unit});
  const pageSize=30;
+ const selection=LabResults.createSubsetCache();
  let root,runs=[],list=[],data,history=[],dirty=false,busy=false,trash=false,filter='',search='',view='list',rowIndex=0;
  let metrics=[],page,query,sort,asc,preview,matchColumn,matchValue,revision,savedMessage='';
  let retryReading=null;
  const readonly=()=>!!(data.source||data.deleted||revision);
  // A live run table is immutable here. Its chart definitions are independent.
  const chartReadonly=()=>readonly()&&!data.runId;
- const runName=id=>runs.find(r=>r.id===id)?.name||'已移除的实验';
- const runOptions=()=>options([['','全部实验'],...runs.filter(r=>!r.deleted).map(r=>[r.id,r.project+' / '+r.name])],filter);
+ let context={},project='',scope,returnTo;
+ function setScope(){
+  scope=projectDataScope(runs,project,filter,context.nameOf)
+ }
+ function remember(){
+  if(!context.state)return;
+  context.state.data={project,filter,search,trash};
+  context.persist?.()
+ }
+ function runOptions(){
+  const choices=[['',project?'选择实验':'全部实验']];
+  if(scope.unavailable)choices.push([filter,'实验不可用，请重选']);
+  for(const r of scope.visible)choices.push([r.id,project&&context.nameOf?context.nameOf(r):scope.name(r.id)]);
+  return options(choices,filter)
+ }
  const workbench=createChartWorkbench({button,options,request:body=>api('',body,'charts')});
  const canLeave=()=>!dirty&&!workbench.pending()||confirm('放弃尚未保存的数据集或图表修改？');
+ let writes=0;
+ function leave(){
+  if(!root?.isConnected)return true;
+  if(writes){warn('正在保存，请稍后再试。');return false}
+  if(view==='import'&&$('raw')?.value&&!confirm('放弃尚未导入的内容？'))return false;
+  if(dirty||workbench.pending()){
+   if(!canLeave())return false;
+   closeEditor()
+  }
+  return true
+ }
  const warn=t=>{
   const el=$('chart-alert')||$('error');
   el.textContent=t;el.scrollIntoView?.({block:'nearest'})
  };
  async function api(query='',body,resource='datasets',signal){
-  const r=await labFetch('/api/'+resource+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':resource},body:JSON.stringify(body)}:{cache:'no-store',signal});
-  const result=await r.json().catch(()=>({}));
-  if(!r.ok)throw Error(result.error||'读取失败，请检查网络后重试。');
-  return result
+  const mounted=root;
+  if(body)writes++;
+  try{
+   const r=await labFetch('/api/'+resource+query,body?{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Action':resource},body:JSON.stringify(body)}:{cache:'no-store',signal});
+   const result=await r.json().catch(()=>({}));
+   if(mounted!==root||!mounted.isConnected)throw new DOMException('页面已切换','AbortError');
+   if(!r.ok)throw Error(result.error||'读取失败，请检查网络后重试。');
+   return result
+  }finally{if(body)writes--}
  }
  async function perform(fn){
   if(busy)return;
+  const mounted=root;
   busy=true;root.inert=true;root.setAttribute('aria-busy','true');
-  try{await fn()}catch(e){if(root.isConnected)warn(e.message)}
-  finally{busy=false;root.inert=false;root.removeAttribute('aria-busy')}
+  try{await fn()}catch(e){if(root===mounted&&root.isConnected)warn(e.message)}
+  finally{
+   if(root===mounted)busy=false;
+   mounted.inert=false;mounted.removeAttribute('aria-busy')
+  }
  }
  function mark(){
+  selection.clear();
   dirty=true;savedMessage='';
   if($('state'))$('state').textContent='尚未保存';
  }
@@ -43,7 +101,7 @@ const dataCenter=(()=>{
   page=0;query='';sort=-1;asc=true;matchColumn=-1;matchValue='';
  }
  function open(value,changed=false,target='table',version=null,copy=false){
-  retryReading=null;
+  selection.clear();retryReading=null;
   data=value;dirty=changed;revision=version;view=target;reset();savedMessage='';
   if(copy)workbench.detach();else workbench.reset();
   if(data.source){matchColumn=3;matchValue='已完成'}
@@ -51,12 +109,14 @@ const dataCenter=(()=>{
   if(view!=='plot')render()
  }
  async function loadCharts(){
-  try{await workbench.load(data)}catch(e){render();throw e}
+  const mounted=root;
+  try{await workbench.load(data)}catch(e){if(root===mounted)render();throw e}
  }
- async function records(id,analyze=false,ledger=false){
-  const table=await api('?source='+encodeURIComponent(id));
-  if(id&&!table.runId){await library();throw Error('实验不可用，已返回数据中心。')}
-  filter=id;
+ const sourceQuery=(id,projectName)=>projectName?'?project='+encodeURIComponent(projectName):'?source='+encodeURIComponent(id);
+ async function records(id,analyze=false,ledger=false,projectName=''){
+  const table=await api(sourceQuery(id,projectName));
+  if(projectName&&table.projectName!==projectName)throw Error('项目不可用，请重新选择。');
+  if(id&&table.runId!==id){await library();throw Error('实验不可用，已返回数据中心。')}
   const numbers=table.columns.flatMap((c,i)=>c.type==='number'?[i]:[]);
   const showLedger=ledger&&table.samples;
   const plot=!showLedger&&analyze&&table.rows.some(r=>r[3]==='已完成'&&numbers.some(i=>r[i]!==''));
@@ -103,9 +163,9 @@ const dataCenter=(()=>{
    if(viewer)viewer.inert=true;
    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),16000);
    try{
-    const next=await api('?source='+encodeURIComponent(previous.runId||''),null,'datasets',controller.signal);
+    const next=await api(sourceQuery(previous.runId||'',previous.projectName),null,'datasets',controller.signal);
     if(mounted!==root||!root.isConnected||previous!==data)return;
-    if(!next.source||next.runId!==previous.runId)throw Error('实验已不可用，请返回数据中心。');
+    if(!next.source||next.runId!==previous.runId||next.projectName!==previous.projectName)throw Error('实验已不可用，请返回数据中心。');
     index=readingIndex(next,target);
     // Replace the whole projection (including its result token) without
     // calling open(), which would drop filters and uncommitted chart settings.
@@ -143,170 +203,34 @@ const dataCenter=(()=>{
   const row=root.querySelector('[data-dc=row][data-index="'+index+'"]');
   (card||row||root.querySelector('.dc-navigation [aria-pressed=true]'))?.focus()
  }
+ function closeEditor(){
+  selection.clear();dirty=false;workbench.reset();data=null;view='list';preview=null;retryReading=null;revision=null
+ }
  async function library(){
   const result=await api();
   if(route){
    const url=new URL(location.href);url.searchParams.delete('run');url.searchParams.delete('samples');url.searchParams.delete('dataset');
    window.history.replaceState(window.history.state,'',url);
-   route='';filter=''
+   route=''
   }
-  list=result.list;dirty=false;workbench.reset();data=null;view='list';preview=null;retryReading=null;
+  list=result.list;closeEditor();
   render()
  }
- function catalog(){
-  const items=list.filter(d=>!!d.deleted===trash&&(!filter||d.links.includes(filter))&&
-    [d.name,...d.links.map(runName)].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
-  return items.map(d=>`<article class="dc-item">
-    <button class="dc-name" type="button" data-dc="open" data-id="${d.id}" aria-label="${trash?'查看与恢复':'打开'} · ${safe(d.name)}">
-     <span><strong>${safe(d.name)}</strong><small>${d.row_count} 行 · ${d.col_count} 列${d.links.length?' · '+safe(d.links.map(runName).join('、')):''}</small></span>
-     <small>v${d.version} · ${date(d.stamp)}</small>${icon('chevron')}</button>
-    ${trash?'':button('analyze','分析','tint','chart',`data-id="${d.id}" aria-label="分析 · ${safe(d.name)}"`)}
-   </article>`).join('')||
-    `<div class="dash-empty">${trash?'回收站中没有匹配的数据集':search||filter?'没有匹配的数据集':'还没有数据集。新建表格或从 Excel 导入。'}</div>`
- }
- function index(){
-  const count=list.filter(d=>!d.deleted).length;
-  return `<div class="dc-library-head">
-   <h1>实验数据中心</h1>
-   <div class="row"><a class="btn ghost" href="/office.html">${icon('table')} 表格与文档</a>${button('results','已存结果','ghost','history')}${button('import','导入数据','','up')}</div>
-   ${button('new','新建数据集','primary','plus')}</div>
-   <div class="panel dc-source"><h2>执行记录汇总</h2>
-    <div class="row"><select id="dc-filter" aria-label="按关联实验筛选记录和数据集">${runOptions()}</select>${button('source','查看汇总','tint','chart','title="每轮取最新记录"')}</div></div>
-   <section class="panel dc-box"><div class="between dc-catalog-bar">
-    <div role="group" aria-label="数据集范围" class="row dc-tabs">${['数据集 '+count,'回收站'].map((t,i)=>button('trashTab',t,'ghost','','data-trash="'+i+'" aria-pressed="'+(trash===!!i)+'"')).join('')}</div>
-    <div class="row"><input type="search" id="dc-search" placeholder="搜索名称或实验" aria-label="搜索数据集" value="${safe(search)}">${tool('reload','刷新','refresh')}</div></div>
-    <div id="dc-list">${catalog()}</div></section>`
+ function updateCatalog(){
+  $('count').textContent=countDatasets();
+  $('list').innerHTML=catalog()
  }
  const filtersNow=()=>({query,matchColumn,matchValue,sort,asc});
- const subset=()=>matchColumn===-2?[]:LabResults.subset(data,filtersNow());
- const filtered=()=>!!query||matchColumn!==-1||sort>=0;
- const doneOnly=()=>data.runId&&matchColumn===3&&matchValue==='已完成'&&!query&&sort<0;
- const filterTitle=()=>doneOnly()?'仅已完成 · 筛选与导出':filtered()?'筛选与导出 · 已应用':'筛选与导出';
- function filters(){
-  if(data.runId&&!data.rows.length)return '';
-  const values=matchColumn<0?[]:[...new Set(data.rows.map(r=>r[matchColumn]))];
-  if(matchColumn>=0&&!values.includes(matchValue))values.unshift(matchValue);
-  const tools=`<div class="row dc-tools"><input id="dc-query" type="search" placeholder="查找" aria-label="查找表格内容" value="${safe(query)}">
-    <select id="dc-match" aria-label="筛选列">${matchColumn===-2?'<option selected disabled value="-2">筛选列已变更，请重选</option>':''}${options([[-1,'全部行'],...data.columns.map((c,i)=>[i,label(c)])],matchColumn)}</select>
-    ${matchColumn<0?'':`<select id="dc-value" aria-label="筛选值">${options(values.map((v,i)=>[i,v||'空值']),values.indexOf(matchValue))}</select>`}
-    ${tool('clear','重置筛选和排序','reset')}${button('export','<span>导出 CSV</span>','','down','aria-label="导出 CSV" title="导出 CSV"')}</div>`;
-  if(view!=='plot'&&view!=='samples')return tools;
-  return `<details class="dc-filter-panel" ${filtered()&&!doneOnly()?'open':''}><summary id="dc-filter-title">${filterTitle()}</summary>${tools}</details>`
- }
- function cell(v,i,j,hasNext=false){
-  const c=data.columns[j],title='第 '+(i+1)+' 行 '+label(c);
-  if(readonly()&&view!=='row')return `<span>${safe(v)}</span>`;
-  const attrs=`data-r="${i}" data-c="${j}" aria-label="${safe(title)}" aria-invalid="${!valid(v,c.type)}" ${readonly()?'readonly':''}`;
-  if(c.type==='text'||/[\n\r]/.test(v))return `<textarea rows="${view==='row'?3:1}" ${attrs}>${safe(v)}</textarea>`;
-  const type=!valid(v,c.type)?'text':c.type==='date'?'date':c.type==='time'?'datetime-local':'text';
-  return `<input type="${type}" value="${safe(v)}" ${attrs}${hasNext&&type==='text'?' enterkeyhint="next"':''}>`
- }
- function displayOrder(){
-  const ids=data.columns.map((_,i)=>i);
-  // Show the user's fields before the bookkeeping columns on narrow screens.
-  return data.runId?[...ids.slice(9),1,2,3,4,5,6,0,7,8]:ids
- }
- function grid(indices){
-  const order=displayOrder();
-  if(data.runId&&!data.rows.length){
-   const fields=data.columns.slice(9);
-   return `<div class="dc-schema"><strong>${fields.length?'记录字段 · '+fields.length:'还没有记录'}</strong>
-    <div class="row">${fields.map(c=>`<span class="tag neutral">${safe(label(c))}</span>`).join('')}</div>
-    <p class="sub">填写后会在这里显示每轮的最新记录。</p></div>`
-  }
-  const total=Math.max(1,Math.ceil(indices.length/pageSize));
-  page=Math.min(page,total-1);
-  const rows=indices.slice(page*pageSize,(page+1)*pageSize);
-  return `<div class="between"><span class="sub">${indices.length===data.rows.length?indices.length:indices.length+' / '+data.rows.length} 行 · ${data.columns.length} 列</span>
-    <div class="row">${readonly()?'':button('append','新增行','tint','plus')+button('import','粘贴 / 导入')}
-    ${total>1?button('prev','上一页','','',page?'':'disabled')+(page+1)+' / '+total+button('next','下一页','','',page+1<total?'':'disabled'):''}</div></div>
-   <div class="dc-scroll dc-grid" tabindex="0" aria-label="数据表格"><table><thead><tr><th>行号</th>${order.map(j=>`<th scope="col" ${sort===j?'aria-sort="'+(asc?'ascending':'descending')+'"':''}><button data-dc="sort" data-index="${j}" title="按此列排序">${safe(label(data.columns[j]))} <span aria-hidden="true">${sort===j?asc?'↑':'↓':'↕'}</span><small>${types[data.columns[j].type]}</small></button></th>`).join('')}</tr></thead>
-   <tbody>${rows.map((i,index)=>`<tr><th scope="row">${button('row',(i+1)+icon('chevron'),'ghost','','data-index="'+i+'" aria-label="查看第 '+(i+1)+' 行"')}</th>${order.map(j=>`<td>${cell(data.rows[i][j],i,j,index+1<rows.length)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-   ${!rows.length?'<p class="dash-empty">'+(doneOnly()?'目前只显示已完成记录。重置筛选可查看草稿和已跳过的记录。':'没有符合条件的行。')+'</p>':''}
-   ${filtered()?'<p class="sub">筛选与排序只影响当前视图和导出。</p>':''}`
- }
- function content(){
-  if(view==='settings')return settings();
-  if(view==='history')return versions();
-  if(view==='row')return single();
-  const indices=subset();
-  if(view==='samples')return sampleLedger.ledger(data,indices,page);
-  if(view!=='plot')return grid(indices);
-  const sources=runs.filter(x=>!x.deleted).map(x=>({id:'run:'+x.id,name:x.name+' · 实验数据'}));
-  return workbench.render(data,indices.map(i=>data.rows[i]),[...list,...sources],dirty,chartReadonly())
- }
- function settings(){
-  return `<div class="fields"><label class="field">名称<input id="dc-name" value="${safe(data.name)}" maxlength="100"></label>
-   <label class="field">说明<textarea id="dc-description" rows="1" maxlength="1000">${safe(data.description)}</textarea></label></div>
-   <details ${data.id?'':'open'}><summary>关联实验 · ${data.links.length} 个</summary><div class="dc-links">${runs.filter(r=>!r.deleted||data.links.includes(r.id)).map(r=>`<label><input type="checkbox" data-link="${safe(r.id)}" ${data.links.includes(r.id)?'checked':''}>${safe(r.project+' / '+r.name)}${r.deleted?'（回收站）':''}</label>`).join('')}</div></details>
-   <div class="between"><h2>列设置</h2><div class="row">${button('metrics','复用指标')}${button('column','添加列','','plus')}</div></div>
-   <div id="dc-metrics" role="status"></div>
-   <p class="sub">修改单位仅更新标签，不换算数值。</p>
-   ${data.columns.map((c,i)=>`<div class="dc-column">
-   <label class="field">列 ${i+1}<input data-field="name" data-index="${i}" maxlength="100" value="${safe(c.name)}"></label>
-   <label class="field">类型<select data-field="type" data-index="${i}">${options(Object.entries(types),c.type)}</select></label>
-   <label class="field">单位<input data-field="unit" data-index="${i}" maxlength="32" value="${safe(c.unit)}"></label>
-   ${button('drop','删除','ghost danger','','data-index="'+i+'" '+(data.columns.length===1?'disabled':''))}</div>`).join('')}
-   ${!data.id?'<div class="row end">'+button('table','进入表格','tint')+'</div>':''}`
- }
- function editor(){
-  if(retryReading)return `<div class="row">${button('retryReading','重新读取','primary','refresh')}${button('back','返回数据中心')}</div>`;
-  const ro=readonly();
-  const tabs=[['table','数据表','表格'],...(data.samples?[['samples','样品','样品']]:[]),['plot','可视化分析','分析'],...(!ro?[['settings','列与关联','设置']]:[]),...(data.id&&!data.source?[['history','历史版本','历史']]:[])];
-  const status=data.runId?'自动记录表':data.source?'只读汇总':revision?'历史预览 · v'+data.version:data.deleted?'回收站':data.id?'v'+data.version:'新建数据集';
-  const run=runs.find(x=>x.id===data.runId&&!x.deleted);
-  const active=run?.state==='active';
-  const hasNumbers=data.columns.some(c=>c.type==='number');
-  const info=data.runId&&!data.rows.length?(hasNumbers?'填写第一条数值记录后，这里会自动推荐图表。':'提交执行记录后会自动成表。在流程中添加数值字段还可生成图表。'):data.description;
-  const more=[
-   !dirty&&!revision&&!data.deleted&&data.id?button('workbook','在工作簿中打开副本','ghost','table'):'',
-   data.runId&&!data.rows.length?'':button('copy',data.source?'另存筛选结果':'另存副本','ghost','copy'),
-   data.id&&!ro?button('trash','移入回收站','ghost danger','trash'):''
-  ].filter(Boolean);
-  const primary=!ro?(view==='plot'?'':button('save','保存数据集','primary','save')):
-   revision?(history[0].deleted?'':button('revert','恢复此版本','primary')):data.deleted?button('restore','恢复数据集','primary'):tool('reload','刷新汇总','refresh');
-  const detail=data.runId?data.rows.length+' 条记录':data.links.map(runName).join('、');
-  const tools=['table','plot','samples'].includes(view)?filters():'';
-  return `<div class="dc-editor-head">
-   ${button('back','数据中心','ghost','chevron')}
-   <div class="row dc-actions">
-    <span id="dc-state" role="status" class="sub">${dirty?'尚未保存':savedMessage}</span>
-    ${active?`<a class="action dc-execute" href="/?run=${encodeURIComponent(run.id)}#execute">${icon('edit')} 去记录</a>`:''}
-    ${revision?button('latest','返回当前版本'):''}${primary}
-    ${more.length?`<details class="dc-more"><summary class="btn only" title="更多数据集操作" aria-label="更多数据集操作">${icon('more')}</summary>
-      <div class="panel">${more.join('')}</div></details>`:''}
-   </div>
-   <div class="dc-title">
-    <h1 id="dc-heading">${safe(data.name||'未命名数据集')}</h1>
-    ${info?`<details ${data.runId&&!data.rows.length?'open':''}><summary>${safe(status)}${detail?' · '+safe(detail):''}</summary><p class="sub">${safe(info)}</p></details>`:
-     `<small>${safe(status)}${detail?' · '+safe(detail):''}</small>`}
-   </div>
-   </div>
-   <section class="panel dc-box">
-   <div class="dc-navigation">
-    <div role="group" aria-label="数据集视图" class="row dc-tabs${data.samples?' has-samples':''}">${tabs.map(([cmd,t,short])=>button(cmd,`<span>${t}</span><span>${short}</span>`,'ghost',({table:'table',samples:'samples',plot:'chart',history:'history',settings:'columns'})[cmd],`aria-label="${t}" aria-pressed="${cmd===(view==='row'?'table':view)}"`)).join('')}</div>
-    ${tools}
-   </div>
-   <div id="dc-content" class="stack">${content()}</div></section>`
- }
- function single(){
-  return `<div class="between"><h2>第 ${rowIndex+1} 行</h2>${readonly()?'':button('delete','删除行','ghost danger','trash')}</div>
-   ${data.source?sampleLedger.timing(data.sources?.[rowIndex])+sampleLedger.history(data.rows[rowIndex]):''}<div class="fields">${displayOrder().map(j=>`<label class="field">${safe(label(data.columns[j]))}${cell(data.rows[rowIndex][j],rowIndex,j)}</label>`).join('')}</div>
-   <div class="row end">${button('table','返回表格','tint')}${readonly()?'':button('append','再录一行')}</div>`
- }
- function versions(){
-  return history.map(h=>`<div class="between"><div><b>v${h.version} · ${actions[h.action]}</b>　${safe(h.name)} · ${h.row_count} 行
-   <p class="sub">${date(h.stamp)} · ${safe(h.actor)}　${safe(h.reason)}</p></div>${button('preview','查看','','','data-index="'+h.version+'"')}</div>`).join('')
- }
- function importer(){
-  return `<section class="panel dc-box"><div class="between"><h2>${data?'追加到当前表格':'从表格新建'}</h2>${button('cancel','取消')}</div>
-    <p class="sub">粘贴 Excel 选区，或读取 UTF-8 CSV / TSV 文件。${data?'带表头时按列名与单位匹配，否则按列顺序追加。':'导入后可修改列类型与单位。'}</p>
-    <input type="file" id="dc-file" aria-label="选择文件" accept=".csv,.tsv,.txt">
-    <textarea id="dc-raw" rows="6" aria-label="粘贴表格" placeholder="在此粘贴数据"></textarea>
-    <div class="row"><label><input type="checkbox" id="dc-header" checked> 首行为列名</label>
-    <select id="dc-sep" aria-label="分隔符"><option value="">自动识别</option><option value=",">逗号</option><option value="tab">制表符</option></select>
-    ${button('parse','预览数据','tint')}</div><div id="dc-preview"></div></section>`
- }
+ const subset=()=>matchColumn===-2?[]:selection.get(data,filtersNow());
+ const views=()=>datasetViews({button,tool,options,date,actions,pageSize,readonly,chartReadonly,subset,workbench,label,valid,types,runOptions,setPage:value=>page=value},{runs,list,data,history,dirty,trash,filter,search,view,rowIndex,query,sort,asc,matchColumn,matchValue,revision,savedMessage,retryReading,scope,context,project,page});
+ const catalog=(...args)=>views().catalog(...args);
+ const countDatasets=(...args)=>views().countDatasets(...args);
+ const index=(...args)=>views().index(...args);
+ const filters=(...args)=>views().filters(...args);
+ const filterTitle=()=>views().filterTitle();
+ const content=(...args)=>views().content(...args);
+ const editor=(...args)=>views().editor(...args);
+ const importer=(...args)=>views().importer(...args);
  function parse(){
   preview=null;$('preview').innerHTML='';
   const sep=$('sep').value;
@@ -361,7 +285,7 @@ const dataCenter=(()=>{
   const result=await api('',body);
   dirty=false;
   if(cmd==='trash'||cmd==='restore'){
-   trash=cmd==='trash';view='list';workbench.reset();data=null;render();return library()
+   trash=cmd==='trash';remember();closeEditor();render();return library()
   }
   Object.assign(data,result,{name:name.trim()});revision=null;savedMessage='已保存 · v'+result.version;
   if(view==='settings')view='table';
@@ -375,16 +299,21 @@ const dataCenter=(()=>{
    case 'back':if(canLeave())await library();return;
    case 'reload':
     if(!data)return library();
-    if(canLeave())return records(data.runId||'',view==='plot',view==='samples');
+    if(canLeave())return records(data.runId||'',view==='plot',view==='samples',data.projectName);
     return;
    case 'workbook':
     if(canLeave())location.assign('/office.html?'+(data.runId?'run='+encodeURIComponent(data.runId):'dataset='+encodeURIComponent(data.id))+'&v='+encodeURIComponent(data.resultToken||data.version));
     return;
-   case 'results':return resultUI.list(api);
-   case 'freeze':return resultUI.start(api,data,workbench.current(data),filtersNow(),runs);
-   case 'source':return records(filter,!!filter);
-   case 'new':return open({name:'',description:'',links:filter?[filter]:[],columns:[col('样品','sample'),col('组别','category'),col('时间','number','h'),col('读数','number')],rows:[]},true,'settings');
-   case 'trashTab':trash=!!Number(b.dataset.trash);break;
+   case 'results':return resultUI.list(api,scope);
+   case 'freeze':return resultUI.start(api,data,workbench.current(data),filtersNow(),runs,scope);
+   case 'projectSource':
+    if(!scope.canSummarizeProject)throw Error('请选择有效项目及全部实验。');
+    return records('',true,false,project);
+   case 'source':
+    if(!scope.canSummarize)throw Error('请选择要汇总的实验。');
+    return records(filter,!!filter);
+   case 'new':return open({name:'',description:'',links:filter&&!scope.unavailable?[filter]:[],columns:[col('样品','sample'),col('组别','category'),col('时间','number','h'),col('读数','number')],rows:[]},true,'settings');
+   case 'trashTab':trash=!!Number(b.dataset.trash);remember();break;
    case 'open':return open(await api('?id='+id));
    case 'analyze':
     open(await api('?id='+id),false,'plot');
@@ -451,7 +380,7 @@ const dataCenter=(()=>{
    case 'apply':
     if(!preview)return;
     if(!data){
-     const next={name:$('file').files?.[0]?.name.replace(/\.[^.]+$/,'').slice(0,100)||'导入数据',description:'',links:filter?[filter]:[],...preview};
+     const next={name:$('file').files?.[0]?.name.replace(/\.[^.]+$/,'').slice(0,100)||'导入数据',description:'',links:filter&&!scope.unavailable?[filter]:[],...preview};
      preview=null;return open(next,true,'settings')
     }
     data.rows.push(...preview.rows);mark();reset();preview=null;view='table';break
@@ -485,7 +414,7 @@ const dataCenter=(()=>{
  function input(e){
   const t=e.target,{r,c,index,field,link}=t.dataset;
   if(view==='import'){preview=null;$('preview').innerHTML='';return}
-  if(t===$('search')){search=t.value;$('list').innerHTML=catalog();return}
+  if(t===$('search')){search=t.value;remember();$('list').innerHTML=catalog();return}
   if(t===$('query')){
    query=t.value;page=0;
    if($('filter-title'))$('filter-title').textContent=filterTitle();
@@ -536,7 +465,13 @@ const dataCenter=(()=>{
    $('sep').value=/\.tsv$/i.test(f.name)?'tab':'';
    parse()
   });
-  if(t===$('filter')){filter=t.value;$('list').innerHTML=catalog();return}
+  if(t===$('filter')){
+   filter=t.value;setScope();remember();updateCatalog();
+   root.querySelector('[data-dc=source]').disabled=!scope.canSummarize;
+   const projectButton=root.querySelector('[data-dc=projectSource]');
+   if(projectButton)projectButton.disabled=!scope.canSummarizeProject;
+   return
+  }
   if(t===$('group-pick')&&t.value!==''){
    workbench.pick(Number(t.value));redrawChart('#dc-group-pick');return
   }
@@ -569,12 +504,12 @@ const dataCenter=(()=>{
    const result=await api();
    if(busy||mounted!==root||!root.isConnected||revision)return;
    list=result.list;
-   if(view==='list'&&$('list')&&!$('list').contains(document.activeElement))$('list').innerHTML=catalog();
+   if(view==='list'&&$('list')&&!$('list').contains(document.activeElement))updateCatalog();
    const remote=data?.id&&list.find(d=>d.id===data.id);
    if(remote&&remote.version>data.version&&$('update')){
     $('update').innerHTML=`<div class="notice">其他设备已保存 v${remote.version}。${dirty?'建议先另存副本。':''}${button('latest','读取最新版本')}</div>`
    }
-  }catch{if($('state'))$('state').textContent='暂时无法检查更新'}
+  }catch{if(root===mounted&&$('state'))$('state').textContent='暂时无法检查更新'}
   finally{checking=false}
  }
  setInterval(checkVersions,20000);
@@ -609,6 +544,8 @@ const dataCenter=(()=>{
  async function activate(b){
   if(busy)return;
   const mounted=root,{dc:cmd,index}=b.dataset;
+  if(view==='list'&&['open','analyze','source','projectSource','new','import'].includes(cmd))
+   returnTo={cmd,id:b.dataset.id,y:window.scrollY};
   if(cmd==='retryReading')return refreshReading(retryReading.target);
   const more=b.closest('.dc-more'),grid=b.closest('.dc-grid');
   const previousLeft=grid?.scrollLeft;
@@ -625,7 +562,14 @@ const dataCenter=(()=>{
   }else if(cmd==='trashTab')next=root.querySelector('.dc-catalog-bar [aria-pressed=true]');
   else if(cmd==='new')next=$('name');
   else if(cmd==='import')next=$('raw');
-  else if(cmd==='back')next=$('search');
+  else if(cmd==='back'){
+   if(returnTo){
+    next=Array.from(root.querySelectorAll('[data-dc]')).find(el=>el.dataset.dc===returnTo.cmd&&el.dataset.id===returnTo.id);
+    if(next)window.scrollTo({top:returnTo.y,behavior:'instant'});
+    returnTo=null
+   }
+   next||=$('search')
+  }
   else if(cmd==='row')next=root.querySelector('[data-r]');
   else if(cmd==='clear')next=root.querySelector('#dc-filter-title,#dc-query');
   else if(cmd==='prev'||cmd==='next')next=root.querySelector('[data-dc="'+cmd+'"]:enabled')||root.querySelector('.dc-grid');
@@ -639,15 +583,35 @@ const dataCenter=(()=>{
  document.addEventListener('pointerdown',closeMenu);
  document.addEventListener('focusin',closeMenu);
  let route='';
- function mount(board,items,runId=''){
-  runs=items;
+ function mount(board,items,runId='',next={}){
+  const changedProject=project!==(next.project||'');
+  const refreshList=changedProject||context.picker!==next.picker||runs!==items;
+  context=next;runs=items;project=context.project||'';
+  if(!root?.isConnected||changedProject){
+   returnTo=null;
+   const saved=context.state?.data;
+   if(saved?.project===project){
+    filter=typeof saved.filter==='string'?saved.filter:'';
+    search=typeof saved.search==='string'?saved.search:'';
+    trash=saved.trash===true
+   }else if(changedProject||context.state){filter=search='';trash=false}
+   if(changedProject&&!dirty&&!workbench.pending())closeEditor()
+  }
+  setScope();
   const target=new URLSearchParams(location.search).get('dataset');
   runId=target?'dataset:'+target:runId||'';
-  if(root?.isConnected&&route===runId)return;
+  if(root?.isConnected&&route===runId){
+   if(refreshList&&view==='list'&&!busy){
+    const focus=root.contains(document.activeElement)&&document.activeElement.id;
+    render();
+    if(focus)document.getElementById(focus)?.focus({preventScroll:true})
+   }
+   return
+  }
   const direct=target||runId&&runs.some(r=>r.id===runId&&!r.deleted);
-  const changed=route!==runId;
+  const changed=route!==runId||runId&&!direct;
   route=runId;
-  if(filter&&!runs.some(r=>!r.deleted&&r.id===filter))filter='';
+  busy=false;
   root=document.createElement('section');root.id='data-center';board.replaceChildren(root);
   root.addEventListener('paste',paste);root.addEventListener('input',input);root.addEventListener('change',change);
   root.addEventListener('keydown',dataChart.inspect);
@@ -687,7 +651,9 @@ const dataCenter=(()=>{
    const b=e.target.closest('[data-dc]');if(b)activate(b)
   });
   if(view==='import')view=data?'table':'list';
-  if((direct||changed)&&!busy&&!dirty&&!workbench.pending()){
+  if((direct||changed)&&!dirty&&!workbench.pending()){
+   const mounted=root;
+   closeEditor();
    root.innerHTML='<p id="dc-error" role="alert" class="bad"></p><p class="sub" role="status">正在读取实验数据…</p>';
    perform(async()=>{
     try{
@@ -696,8 +662,12 @@ const dataCenter=(()=>{
       const plot=!item.deleted&&item.columns.some(c=>c.type==='number');
       open(item,false,plot?'plot':'table');
       if(plot){await loadCharts();render()}
-     }else if(direct)await records(runId,true,new URLSearchParams(location.search).get('samples')==='1');else await library()}
-    catch(e){render();throw e}
+     }else if(direct)await records(runId,true,new URLSearchParams(location.search).get('samples')==='1');
+     else{
+      await library();
+      if(runId)throw Error('实验不可用，请重新选择。')
+     }}
+    catch(e){if(root===mounted)render();throw e}
    })
   }else if(view==='list'){render();perform(library)}
   else render()
@@ -705,5 +675,5 @@ const dataCenter=(()=>{
  addEventListener('beforeunload',e=>{
   if(dirty||workbench.pending()){e.preventDefault();e.returnValue=true}
  });
- return {mount,refreshReading}
+ return {mount,refreshReading,canLeave:leave}
 })();

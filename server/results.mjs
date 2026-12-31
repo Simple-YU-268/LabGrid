@@ -78,6 +78,9 @@ function create(db,account,b){
   table=executionTable(db,account,run);
   if(table.error)return fail(table.error,413);
   if(run&&table.runId!==run)return missing()
+ }else if(source.startsWith('project:')&&validId(source.slice(8))&&source.slice(8).length<=40){
+  table=executionTable(db,account,'',undefined,source.slice(8));
+  if(table.error)return fail(table.error,table.status||413)
  }else if(source.startsWith('dataset:')&&validId(source.slice(8))){
   table=latestDataset(db,account,source.slice(8));
   if(!table)return missing()
