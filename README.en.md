@@ -31,6 +31,30 @@ LabGrid (formerly Fermentation Notes) brings planning, execution, sample records
 Actual v6.0.0 application screenshots using isolated synthetic demo data. The product UI is currently in Chinese. [View the complete screenshots and promotional gallery](docs/media/v6.0.0/README.md) · [Capture provenance](docs/media/v6.0.0/source.json)
 <!-- readme-gen:end:hook -->
 
+## Product gallery
+
+Explore all nine actual v6.0.0 product screens. Click an image to open the full-size poster; sample readings are synthetic demo data.
+
+<table>
+  <tr>
+    <td align="center"><strong>Today workspace</strong><br><a href="docs/media/v6.0.0/posters/01-today.png"><img src="docs/media/v6.0.0/posters/01-today.png" width="250" alt="Today workspace"></a></td>
+    <td align="center"><strong>Unified calendar</strong><br><a href="docs/media/v6.0.0/posters/02-calendar.png"><img src="docs/media/v6.0.0/posters/02-calendar.png" width="250" alt="Unified calendar"></a></td>
+    <td align="center"><strong>Workflow designer</strong><br><a href="docs/media/v6.0.0/posters/03-workflows.png"><img src="docs/media/v6.0.0/posters/03-workflows.png" width="250" alt="Workflow designer"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Execution workspace</strong><br><a href="docs/media/v6.0.0/posters/04-execution.png"><img src="docs/media/v6.0.0/posters/04-execution.png" width="250" alt="Execution workspace"></a></td>
+    <td align="center"><strong>Structured records</strong><br><a href="docs/media/v6.0.0/posters/05-records.png"><img src="docs/media/v6.0.0/posters/05-records.png" width="250" alt="Structured records"></a></td>
+    <td align="center"><strong>Experiment data center</strong><br><a href="docs/media/v6.0.0/posters/06-data.png"><img src="docs/media/v6.0.0/posters/06-data.png" width="250" alt="Experiment data center"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Visual analytics</strong><br><a href="docs/media/v6.0.0/posters/07-analytics.png"><img src="docs/media/v6.0.0/posters/07-analytics.png" width="250" alt="Visual analytics"></a></td>
+    <td align="center"><strong>Mobile &amp; iCal</strong><br><a href="docs/media/v6.0.0/posters/08-mobile.png"><img src="docs/media/v6.0.0/posters/08-mobile.png" width="250" alt="Mobile &amp; iCal"></a></td>
+    <td align="center"><strong>Project management</strong><br><a href="docs/media/v6.0.0/posters/09-projects.png"><img src="docs/media/v6.0.0/posters/09-projects.png" width="250" alt="Project management"></a></td>
+  </tr>
+</table>
+
+For original desktop and mobile screenshots, see the [complete product gallery](docs/media/v6.0.0/README.md). The current application interface is in Chinese.
+
 <!-- readme-gen:start:features -->
 ## Features
 

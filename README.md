@@ -31,6 +31,30 @@
 图中界面由 v6.0.0 的真实应用运行截图生成，使用独立演示数据。[查看完整产品截图与宣发图集](docs/media/v6.0.0/README.md) · [截图来源](docs/media/v6.0.0/source.json)
 <!-- readme-gen:end:hook -->
 
+## 产品展示
+
+九张宣发图均使用 v6.0.0 真实产品截图与独立演示数据，点击图片查看高清原图。
+
+<table>
+  <tr>
+    <td align="center"><strong>今日工作台</strong><br><a href="docs/media/v6.0.0/posters/01-today.png"><img src="docs/media/v6.0.0/posters/01-today.png" width="250" alt="今日工作台"></a></td>
+    <td align="center"><strong>统一日历</strong><br><a href="docs/media/v6.0.0/posters/02-calendar.png"><img src="docs/media/v6.0.0/posters/02-calendar.png" width="250" alt="统一日历"></a></td>
+    <td align="center"><strong>流程编排</strong><br><a href="docs/media/v6.0.0/posters/03-workflows.png"><img src="docs/media/v6.0.0/posters/03-workflows.png" width="250" alt="流程编排"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>执行工作台</strong><br><a href="docs/media/v6.0.0/posters/04-execution.png"><img src="docs/media/v6.0.0/posters/04-execution.png" width="250" alt="执行工作台"></a></td>
+    <td align="center"><strong>结构化记录</strong><br><a href="docs/media/v6.0.0/posters/05-records.png"><img src="docs/media/v6.0.0/posters/05-records.png" width="250" alt="结构化记录"></a></td>
+    <td align="center"><strong>实验数据中心</strong><br><a href="docs/media/v6.0.0/posters/06-data.png"><img src="docs/media/v6.0.0/posters/06-data.png" width="250" alt="实验数据中心"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>可视化分析</strong><br><a href="docs/media/v6.0.0/posters/07-analytics.png"><img src="docs/media/v6.0.0/posters/07-analytics.png" width="250" alt="可视化分析"></a></td>
+    <td align="center"><strong>移动端与订阅</strong><br><a href="docs/media/v6.0.0/posters/08-mobile.png"><img src="docs/media/v6.0.0/posters/08-mobile.png" width="250" alt="移动端与订阅"></a></td>
+    <td align="center"><strong>多项目管理</strong><br><a href="docs/media/v6.0.0/posters/09-projects.png"><img src="docs/media/v6.0.0/posters/09-projects.png" width="250" alt="多项目管理"></a></td>
+  </tr>
+</table>
+
+原始 PC 与移动端截图参见[完整产品图集](docs/media/v6.0.0/README.md)。
+
 <!-- readme-gen:start:features -->
 ## 核心功能
 
