@@ -12,7 +12,7 @@
 <div align="center">
 
 [![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
-[![Version](https://img.shields.io/badge/version-6.0.0-6366f1?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-6.1.0-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
@@ -44,11 +44,17 @@ Actual v6.0.0 application screenshots using isolated synthetic demo data. The pr
 | Reuse and administration | Reuse templates and experiments, inspect versions, restore deleted items, isolate accounts and back up data |
 | Mobile | Responsive web UI, PWA, iCal subscriptions and iOS web push |
 
-### Current version v6.0.0
+### Current version v6.1.0
+
+Select a [project name](docs/wiki/en/Getting-Started.md#work-within-a-project) in Experiments to keep Today, Calendar, Execution and Data in the same project. IDs distinguish experiments with matching names. A reminder opens the intended step. Use Back to resume the previous project.
+
+Search saved results by name or linked experiment. Project filters narrow the list and keep cross-project comparisons intact. [How summaries work](docs/wiki/en/Records-and-Charts.md) · [Upgrade with the same data volume (Chinese)](docs/deployment.md#升级到-610)
+
+### Previous version v6.0.0
 
 When [creating an experiment](docs/wiki/en/Getting-Started.md), open Project to browse existing names or type a new name to save with the experiment. Editing and Run again use the same picker. Buttons, menus, segmented controls, calendar views and charts share [motion guidelines (Chinese)](docs/ui-motion.md) and respect the system's reduced motion setting.
 
-On iOS, the Add to Home Screen and push settings panels now fit the visible area. Closing an expanded chart preserves the selected data point and returns keyboard focus to the expand button. See the [upgrade instructions (Chinese)](docs/deployment.md#升级到-600) to reuse your data volume.
+On iOS, the Add to Home Screen and push settings panels now fit the visible area. Closing an expanded chart preserves the selected data point and returns keyboard focus to the expand button.
 
 ### Previous version v5.15.1
 
@@ -90,7 +96,7 @@ Replace the example domain. Caddy needs DNS to point at the host and access to T
 Earlier images remain under `ghcr.io/simple-yu-268/fermentation-notes`. New builds use `ghcr.io/simple-yu-268/labgrid`. Verify the tag and pull access before running these commands in the original deployment directory.
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.0.0
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.1.0
 docker pull "$LAB_IMAGE"
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build

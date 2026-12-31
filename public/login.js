@@ -39,6 +39,7 @@ form.onsubmit=async e=>{
      form.reset();activation.hidden=true;btn.textContent='进入工作区';
      message.textContent='密码已更新，请使用新密码登录。';fields.password.focus();return
    }
+   try{sessionStorage.removeItem('lab-project-view')}catch{}
    try{localStorage.setItem('lab-auth-event',crypto.randomUUID())}catch{}
    form.reset();
    if(openTimers)location.replace('/?timers=1');

@@ -12,7 +12,7 @@
 <div align="center">
 
 [![Docker CI](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/Simple-YU-268/LabGrid/actions/workflows/docker.yml)
-[![Version](https://img.shields.io/badge/version-6.0.0-6366f1?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-6.1.0-6366f1?style=flat-square)](package.json)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-0d9488?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-339933?style=flat-square)](package.json)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=flat-square)](docs/deployment.md)
@@ -44,11 +44,17 @@
 | 复用与管理 | 模板、再做一次、历史版本与回收站、账号隔离、备份恢复 |
 | 移动端 | 响应式网页、PWA、iCal 订阅、iOS 网页推送 |
 
-### 当前版本 v6.0.0
+### 当前版本 v6.1.0
+
+在「实验」点[项目名称](docs/wiki/Getting-Started.md#按项目工作)，就能在今日、日历、执行和数据中沿用同一项目。同名实验会显示编号。跨项目提醒直达对应步骤，浏览器后退可返回原项目。
+
+「数据 → 已存结果」支持按结果名或关联实验查找。项目只筛选资料列表，跨项目对比保留完整来源。[查看汇总范围](docs/wiki/Records-and-Charts.md) · [升级时保留原数据卷](docs/deployment.md#升级到-610)
+
+### 历史版本 v6.0.0
 
 [新建实验](docs/wiki/Getting-Started.md)时，点「所属项目」右侧箭头选已有项目，也可以直接输入新名称，随实验一起保存。编辑和「再做一次」共用这个控件。按钮、菜单、分段选择、日历和图表使用统一的[交互动效](docs/ui-motion.md)，支持系统的「减少动态效果」。
 
-本版修复了 iOS 主屏幕应用中「添加到主屏幕」和「本机推送」面板被截断的问题。关闭全屏图表后，选中的数据点和键盘焦点会保留。已有部署可沿用原数据卷，详见[升级说明](docs/deployment.md#升级到-600)。
+本版修复了 iOS 主屏幕应用中「添加到主屏幕」和「本机推送」面板被截断的问题。关闭全屏图表后，选中的数据点和键盘焦点会保留。
 
 ### 历史版本 v5.15.1
 
@@ -90,7 +96,7 @@ sh deploy.sh localhost
 旧镜像保留在 `ghcr.io/simple-yu-268/fermentation-notes`。更名后的镜像发布到 `ghcr.io/simple-yu-268/labgrid`。确认标签已通过发布检查且有权拉取后，在原目录运行以下命令。
 
 ```sh
-export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.0.0
+export LAB_IMAGE=ghcr.io/simple-yu-268/labgrid:v6.1.0
 docker pull "$LAB_IMAGE"
 sh setup.sh lab.example.org
 docker compose -f compose.yaml -f compose.image.yaml up -d --no-build

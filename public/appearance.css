@@ -458,6 +458,8 @@ button svg,.btn svg{flex-shrink:0}
  html[data-keyboard] #run-form:has(#qr-list),
  html[data-keyboard] :is(#run-form,#modal,#lab-settings,#ws-panel,#file-pop)[open],
  html[data-keyboard] .show-inspector #inspector{
+  /* Keep the lower actions above the keyboard throughout the entry fade. */
+  --rise:0px;
   position:fixed;top:auto;bottom:max(0px,calc(100% - var(--visible-bottom)));margin-block:0;
   max-height:calc(var(--visible-height) - var(--space-8) - env(safe-area-inset-top))
  }

@@ -326,6 +326,10 @@ async function boot(opts){
  hooks=opts;
  const bar=document.createElement('div');bar.id='run-bar';bar.className='wrap';
  bar.innerHTML=`<a href="/">‹ 工作台</a><strong></strong><small></small><a href="/?run=${encodeURIComponent(experimentId)}#execute">执行 ›</a>`;
+ if(projectContext(labAccount.scope).state.position?.id===experimentId){
+   const back=bar.querySelector('a');
+   back.href='/#runs';back.textContent='‹ 返回实验'
+ }
  document.querySelector('main').before(bar);
  try{
    const [data,database]=await Promise.all([call(),openQueue()]);db=database;scope=data.scope;

@@ -61,7 +61,15 @@ export async function exerciseViewport(w){
  $('[data-lab=close]').click();
  const form=$('#run-form');
  form.showModal();form.querySelector('input').focus();
- w.resizeSheet(390);await settle();
+ w.resizeSheet(390);
+ await new Promise(resolve=>w.setTimeout(resolve,64));
+ for(const animation of form.getAnimations()){
+  if(animation.animationName==='lab-arrive'){
+   animation.currentTime=0;
+   fits('#run-form','keyboard during entry')
+  }
+ }
+ await settle();
  fits('#run-form','one keyboard offset');
  w.resizeSheet(390,0,1.4);await settle();
  assert(!w.document.documentElement.hasAttribute('data-visual-viewport'),'pinch zoom');

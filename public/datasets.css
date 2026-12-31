@@ -11,9 +11,13 @@
 .dc-library-head h1{font-size:var(--text-display);line-height:var(--leading-display)}
 .dc-source{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:var(--space-12);margin-bottom:var(--space-16)}
 .dc-source h2{font-size:var(--text-heading);line-height:var(--leading-heading)}
+.dc-source .project-chooser{flex:1 1 200px;min-width:0;max-width:100%}
 #dashboard .dc-source #dc-filter{flex:1;min-width:0;max-width:none}
-.dc-source .row{flex:0 1 440px;flex-wrap:nowrap}
+.dc-source [data-dc=source]{flex:none}
+.dc-source .row{flex:1 1 360px;flex-wrap:nowrap}
 .dc-source .row,.dc-box .row{min-width:0}
+.dc-catalog-bar>.row:last-child{flex-wrap:nowrap}
+#dashboard .dc-catalog-bar #dc-search{min-width:0}
 #dashboard #dc-search,#dashboard #dc-query{width:min(100%,250px)}
 .dc-item{display:flex;align-items:center;gap:var(--space-16);padding-block:var(--space-12);border-top:1px solid var(--line)}
 .dc-item:last-child{padding-bottom:0}
@@ -40,7 +44,7 @@
 .dc-navigation,.dc-catalog-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-12);justify-content:space-between}
 .dc-tabs{background:var(--track);padding:var(--space-4);border-radius:var(--radius-lg);gap:var(--space-4)}
 .dc-tabs .btn{color:var(--muted);border:0;background:transparent;flex:auto;padding:var(--space-8) var(--space-16)}
-.dc-tabs .btn>span:last-child{display:none}
+.dc-navigation .dc-tabs .btn>span:last-child{display:none}
 .dc-navigation .dc-tabs .btn>span{white-space:nowrap}
 .dc-tabs .btn[aria-pressed=true],.dc-kinds [aria-pressed=true],.dc-kinds [aria-pressed=true]:hover{color:var(--primary);background:var(--surface);font-weight:var(--weight-semibold);box-shadow:var(--shadow-sm)}
 .dc-navigation .dc-tools{flex:1 1 100%}
@@ -105,6 +109,7 @@
  .dc-actions{gap:var(--space-4)}
  .dc-source .row{flex:1 1 100%}
  .dc-source h2{font-size:var(--text-body);line-height:var(--leading-body)}
+ .dc-source [data-dc=source] svg{display:none}
  .dc-catalog-bar>.row:last-child{flex:1 1 100%}
  #dashboard #dc-search{flex:1;width:100%}
  .dc-column{grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);padding-bottom:var(--space-12)}
@@ -122,6 +127,10 @@
  .dc-navigation .dc-tabs .btn{padding-inline:var(--space-4);gap:var(--space-4)}
  .dc-navigation .dc-tabs .btn>span:first-of-type{display:none}
  .dc-navigation .dc-tabs .btn>span:last-child{display:inline}
+}
+@media(max-width:360px){
+ .dc-source [data-dc=source] span>span{display:none}
+ #dashboard .dc-source #dc-filter{padding-inline-start:var(--space-8);--arrow-inset:var(--space-8)}
 }
 @media(max-width:520px){
  .dc-navigation .dc-tabs .btn svg{display:none}

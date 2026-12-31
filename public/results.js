@@ -71,7 +71,8 @@ const resultUI=(()=>{
    ${note?`<div class="result-review-note"><b>备注</b><p>${safe(note)}</p></div>`:''}
    <details class="result-review-rows"><summary>纳入明细 · ${count} 行</summary>${records}</details>`
  }
- function modal(api){
+ function modal(api,library){
+  let query='',selected='',scroll=0,restoreFocus;
   const dlg=document.createElement('dialog');
   dlg.id='result-dialog';dlg.setAttribute('aria-labelledby','result-title');
   dlg.innerHTML=`<div class="between"><h2 id="result-title"></h2>
@@ -94,12 +95,16 @@ const resultUI=(()=>{
    if(box.inert)return;
    box.inert=true;
    try{await fn()}catch(e){alert.textContent=e.message;dlg.scrollTop=0}
-   finally{box.inert=false}
+   finally{
+    box.inert=false;
+    if(dlg.open)restoreFocus?.focus?.({preventScroll:true});
+    restoreFocus=null
+   }
   }
   const get=id=>api('?reviews=1&id='+encodeURIComponent(id),null,'results');
   const post=payload=>api('',payload,'results');
   function details(r){
-   if(!dlg.isConnected)return;
+   if(!dlg.isConnected||!dlg.open)return;
    if(r.source==='review'){
     page(r.name,reviewContent(r));
     box.querySelector('[data-list]').onclick=()=>run(list);
@@ -139,18 +144,38 @@ const resultUI=(()=>{
   }
   async function list(){
    const {results}=await api('?reviews=1',null,'results');
-   if(!dlg.isConnected)return;
-   page('已存结果',results.map(r=>`<button class="result-link" data-result="${safe(r.id)}">
-    <span><strong>${safe(r.name)}</strong><small>${source(r)} · ${time(r.stamp)}${r.include?' · 已加入报告':''}</small></span>${icon('chevron')}</button>`).join('')||
-     '<p class="dash-empty">可在图表下保存结果，也可以在实验报告的复盘中保存对比。</p>');
-   for(const b of box.querySelectorAll('[data-result]'))b.onclick=()=>run(async()=>details(await get(b.dataset.result)))
+   if(!dlg.isConnected||!dlg.open)return;
+   function rows(){
+    const matches=library?results.filter(item=>library.matches(item,query)):results;
+    return matches.map(r=>`<button class="result-link" data-result="${safe(r.id)}">
+     <span><strong>${safe(r.name)}</strong><small>${library?.crossProject(r)?'跨项目 · ':''}${source(r)} · ${time(r.stamp)}${r.include?' · 已加入报告':''}</small></span>${icon('chevron')}</button>`).join('')||
+     `<p class="dash-empty">${results.length?'没有匹配的结果':'可在图表下保存结果，也可以在实验报告的复盘中保存对比。'}</p>`
+   }
+   function bind(){
+    for(const b of box.querySelectorAll('[data-result]')){
+     if(selected===b.dataset.result)restoreFocus=b;
+     b.onclick=()=>run(async()=>{
+      selected=b.dataset.result;scroll=dlg.scrollTop;
+      details(await get(selected))
+     })
+    }
+   }
+   const tools=library?`<div class="result-search"><small>${safe(library.title)}</small>
+    <input type="search" aria-label="搜索结果名称或关联实验" placeholder="搜索结果名称或关联实验" value="${safe(query)}"></div>`:'';
+   page('已存结果',tools+'<div class="stack result-list">'+rows()+'</div>');
+   bind();
+   if(selected){dlg.scrollTop=scroll;selected=''}
+   if(library)box.querySelector('.result-search input').oninput=e=>{
+    query=e.target.value;
+    box.querySelector('.result-list').innerHTML=rows();bind()
+   }
   }
   return {box,page,list,post,run,details,get}
  }
- function start(api,data,{name,config},filter,runs){
+ function start(api,data,{name,config},filter,runs,library){
   const result=LabResults.freeze(data,config,filter);
   const ids=result.links.filter(id=>runs.some(r=>r.id===id&&!r.deleted));
-  const m=modal(api);
+  const m=modal(api,library);
   m.page('保存本次结果',`<form class="stack">
    <p class="sub">${result.rows.length} 行 · ${basis(result)}<br>保留当前数据与图表，后续更正不会改动本次结果。</p>
    <label class="field">名称<input name="name" value="${safe(name.slice(0,100))}" maxlength="100" required></label>
@@ -167,8 +192,8 @@ const resultUI=(()=>{
    })
   }
  }
- return {start,list:async api=>{
-  const m=modal(api);
+ return {start,list:async (api,library)=>{
+  const m=modal(api,library);
   m.page('已存结果','<p class="sub">正在读取…</p>');
   await m.run(m.list)
  }}

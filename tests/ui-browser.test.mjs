@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {fixturePage,exercise} from './ui-fixture.mjs';
 import {viewportPage,exerciseViewport} from './viewport-fixture.mjs';
 import {fieldPage,exerciseField} from './field-fixture.mjs';
+import {projectPage,exerciseProject} from './project-fixture.mjs';
 
 // Run with the hosted Linux runner's Chrome or a local Chrome. The fixture is
 // isolated from the network and from the developer's browser profile.
@@ -50,6 +51,7 @@ async function landscapePicker(w){
  if(!menu.hidden||doc.activeElement!==$('#qr-project'))throw Error('new project field is not active')
 }
 if(chrome){
+ for(const width of [320,390,440,1280])test(`project scope follows all five views (${width})`,t=>checkPage(t,width,width===390,projectPage,exerciseProject))
  test('installed app keeps settings and navigation in the visible viewport after keyboard changes',
   t=>checkPage(t,440,true,viewportPage,exerciseViewport,1217))
  for(const [width,dark] of [[320,false],[390,true],[1280,false]]){

@@ -13,6 +13,27 @@ let experiments=[],rows=[],recent=[],pick=cache('pick'),mode='',writing=null,req
     lastSync=0,reference=0,offline=false,initial=true,err='',activeStartId='',loading=null;
 let bus;try{bus=new BroadcastChannel('lab-timer-sync-v1:'+labAccount.scope);bus.onmessage=()=>{if(loading||writing)needsRefresh=true;else refresh()}}catch{}
 const current=()=>rows.find(r=>r.id===pick)||rows[0];
+// The active picker omits paused and finished experiments. Keep those clocks
+// distinguishable in the global list and history as well.
+const runLabels=new Map();
+function updateLabels(){
+  const all=new Map(experiments.map(r=>[r.id,r]));
+  for(const r of [...rows,...recent]){
+    if(!all.has(r.experiment))all.set(r.experiment,{id:r.experiment,name:r.experimentName,project:r.experimentProject})
+  }
+  const groups=new Map();
+  for(const r of all.values()){
+    const label=(r.project?r.project+' / ':'')+r.name;
+    if(!groups.has(label))groups.set(label,[]);
+    groups.get(label).push(r.id)
+  }
+  runLabels.clear();
+  for(const [label,ids] of groups){
+    const size=new Set(ids.map(id=>id.slice(0,8))).size===ids.length?8:undefined;
+    for(const id of ids)runLabels.set(id,label+(ids.length>1?' · '+id.slice(0,size):''))
+  }
+}
+const clockLabel=r=>safe(runLabels.get(r.experiment)+' · '+r.label);
 const now=()=>reference+(performance.now()-lastSync);
 const elapsed=r=>Math.max(0,(r.paused??r.ended??now())-r.started-r.paused_total);
 function asClock(sec){
@@ -107,7 +128,7 @@ function checkAlarms(){
   if(alarm.open&&due.length===pending.length&&due.every((r,i)=>r.id===pending[i]))return;
   const fresh=due.some(r=>!pending.includes(r.id));
   pending=due.map(r=>r.id);
-  el('alarm-items').innerHTML=due.map(r=>`<div><b>${safe(r.experimentName+' · '+r.label)}</b>
+  el('alarm-items').innerHTML=due.map(r=>`<div><b>${clockLabel(r)}</b>
       <small>目标时长 ${asClock(r.duration/1000)}</small></div>`).join('');
   if(!alarm.open)alarm.showModal();
   if(fresh)signal();
@@ -134,7 +155,7 @@ function edit(config){
   activeStartId=crypto.randomUUID();
   pop.innerHTML=`${heading('实验计时器')}
     <form id="tc-form">
-      <label class="field">所属实验<select id="tc-experiment" required>${experiments.some(x=>x.id===preferred)?'':'<option value="">选择进行中的实验</option>'}${experiments.map(x=>`<option value="${x.id}" ${x.id===preferred?'selected':''}>${safe(x.project)} / ${safe(x.name)}</option>`).join('')||'<option value="">请先在工作台新建或恢复实验</option>'}</select></label>
+      <label class="field">所属实验<select id="tc-experiment" required>${experiments.some(x=>x.id===preferred)?'':'<option value="">选择进行中的实验</option>'}${experiments.map(x=>`<option value="${x.id}" ${x.id===preferred?'selected':''}>${safe(runLabels.get(x.id))}</option>`).join('')||'<option value="">请先在工作台新建或恢复实验</option>'}</select></label>
       <label class="field">计时名称<input id="tc-label" value="${safe(title)}" maxlength="80" required placeholder="输入此次计时名称"></label>
       <div class="tc-toggle"><button type="button" data-tc="up">正计时</button><button type="button" data-tc="down">倒计时</button></div>
       <div id="tc-inputs">
@@ -170,24 +191,24 @@ function paint(){
     document.title=origTitle;dock.innerHTML=offline?`<div class="tc-strip">${syncButton()}</div>`:'';
   }else{
     dock.innerHTML=`<div class="tc-strip">
-      <button type="button" data-tc="list" class="tc-name">${icon('clock')}<span>${safe(r.experimentName+' · '+r.label)}</span>${rows.length>1?`<b>${rows.length}</b>`:''}</button>
+      <button type="button" data-tc="list" class="tc-name">${icon('clock')}<span>${clockLabel(r)}</span>${rows.length>1?`<b>${rows.length}</b>`:''}</button>
       <button type="button" data-tc="full" class="tc-time" aria-label="放大计时器">${fmtState(r)}<svg viewBox="0 0 24 24" stroke="currentColor" fill="none"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
       <div class="tc-controls">${toggle(r)}${button('list','全部计时','','btn tc-all')}${button('stop','结束','','btn tc-end')}</div>
       <div class="tc-progress"></div></div>${offline?syncButton():''}`;
   }
   if(mode==='full'){
     pop.innerHTML=`<div class="tc-frame"><div class="between tc-top"><div class="flex"><img src="/apple-touch-icon.png" width="24" height="24" alt="">知格 <span> / </span> 实验计时</div>${button('close','收起计时','x','btn tc-min')}</div>
-      <div class="tc-center"><h2 id="tc-title">${safe(r.experimentName+' · '+r.label)}</h2>
+      <div class="tc-center"><h2 id="tc-title">${clockLabel(r)}</h2>
         <div class="tc-face">${fmtState(r,true)}</div>
         <div class="tc-meta">开始于 ${stamp(r.started)} <span>北京</span></div>
         ${r.duration?`<div class="tc-meter"><div class="tc-progress"></div></div><div class="tc-meta">已计时 <span id="tc-spent"></span>　 /　 目标 ${asClock(r.duration/1000)}</div>`:''}
         ${r.duration?LabReminders.launch(r):''}<div class="tc-row">${toggle(r)}${button('stop','结束计时','','btn tc-end')}</div>${errorZone()}
       </div><div class="between tc-low">${syncButton()}${button('list',`全部计时 (${rows.length})`,'clock','tc-link')}</div></div>`;
   }else if(mode==='confirm'){
-    pop.innerHTML=`${heading('结束计时？')}<div class="tc-confirm"><b>${safe(r.experimentName+' · '+r.label)}</b><div>实际已计时 <strong id="tc-spent"></strong></div><p class="sub">结束后保留本次记录，不会改变流程进度。</p></div>${errorZone()}<div class="tc-row">${button('full','返回计时')}${button('finish','确认结束','','btn primary')}</div>`;
+    pop.innerHTML=`${heading('结束计时？')}<div class="tc-confirm"><b>${clockLabel(r)}</b><div>实际已计时 <strong id="tc-spent"></strong></div><p class="sub">结束后保留本次记录，不会改变流程进度。</p></div>${errorZone()}<div class="tc-row">${button('full','返回计时')}${button('finish','确认结束','','btn primary')}</div>`;
   }else if(mode==='list'){
-    const group=rows.map(x=>`<button class="tc-item" data-tc="choose" data-key="${x.id}"><span><b>${safe(x.experimentName+' · '+x.label)}</b><small>${stamp(x.started)}</small></span><span>${fmtState(x)}</span></button>`).join('');
-    const past=recent.map(x=>`<div class="tc-item tc-history"><span><b>${safe(x.experimentName+' · '+x.label)}</b><small>开始 ${stamp(x.started)}<br>结束 ${stamp(x.ended)}</small></span><span><b>${asClock(elapsed(x)/1000)}</b>${button('again','再计一次','','action',`data-key="${x.id}"`)}</span></div>`).join('');
+    const group=rows.map(x=>`<button class="tc-item" data-tc="choose" data-key="${x.id}"><span><b>${clockLabel(x)}</b><small>${stamp(x.started)}</small></span><span>${fmtState(x)}</span></button>`).join('');
+    const past=recent.map(x=>`<div class="tc-item tc-history"><span><b>${clockLabel(x)}</b><small>开始 ${stamp(x.started)}<br>结束 ${stamp(x.ended)}</small></span><span><b>${asClock(elapsed(x)/1000)}</b>${button('again','再计一次','','action',`data-key="${x.id}"`)}</span></div>`).join('');
     pop.innerHTML=`${heading('全部计时器')}${LabReminders.launch()}<div class="between tc-section"><b>当前计时 · ${rows.length}</b>${button('new','新建计时','play','btn primary')}</div>
       ${group||'<p class="sub">暂无进行中的计时</p>'}${errorZone()}
       <div class="tc-section"><b>最近结束</b><span class="fine">　北京时间 · 最多显示 12 条</span></div>${past||'<p class="sub">结束后的记录会显示在这里。</p>'}
@@ -261,9 +282,10 @@ async function transmit(change,replaceRead=false){
       lastSync=at;
       if(document.hidden)hiddenOffset=Date.now()-at;
     }
-    const diff=JSON.stringify([rows,recent])!==JSON.stringify([data.list,data.recent]);
+    const diff=JSON.stringify([rows,recent,experiments])!==JSON.stringify([data.list,data.recent,data.experiments||[]]);
     experiments=data.experiments||[];
     const old=pick;rows=data.list;recent=data.recent;
+    if(diff||initial)updateLabels();
     LabReminders.update(rows,now);
     window.labTimers=rows;
     if(diff||initial)window.dispatchEvent(new CustomEvent('timers-changed'));
@@ -324,7 +346,11 @@ document.addEventListener('click',async e=>{
   switch(act){
     case 'close':dismiss();break;
     case 'manage':if(r)setMode('list');else{await refresh();edit()}break;
-    case 'new':await refresh();edit({experiment:b.dataset.experiment||experimentId,label:window.labClockDefaults?.().label||'独立计时'});break;
+    case 'new':{
+      await refresh();
+      const preset=window.labClockDefaults?.();
+      edit({experiment:b.dataset.experiment||preset?.experiment||experimentId,label:preset?.label||'独立计时'});break
+    }
     case 'up':case 'down':{
       const previous=pop.querySelector('.tc-toggle [aria-pressed=true]');
       direction(act==='down');feedback();

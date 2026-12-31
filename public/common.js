@@ -309,6 +309,7 @@ const primaryExperiment=document.body.dataset.primary;
 const experimentId=new URLSearchParams(location.search).get('experiment')??primaryExperiment;
 const experimentQuery='?experiment='+encodeURIComponent(experimentId);
 function notifyLoginChange(){
+  try{sessionStorage.removeItem('lab-project-view')}catch{}
   try{localStorage.setItem('lab-auth-event',crypto.randomUUID())}catch{}
 }
 function lockSession(){

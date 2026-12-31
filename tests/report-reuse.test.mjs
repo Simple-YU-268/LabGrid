@@ -43,7 +43,7 @@ async function dashboard(sourceId,runs){
   const nodes={head:{querySelectorAll:()=>[]},board:Object.assign(new EventTarget(),{contains:()=>false}),'run-form':dialog,'sync-error':{}};
   const location={hash:'#again='+sourceId,replace:path=>redirects.push(path),assign:path=>redirects.push(path)};
   let submit;
-  runInNewContext(read('dashboard'),{
+  runInNewContext(read('project-context')+'\n'+read('dashboard'),{
     ...common,location,history:{replaceState:(_,__,hash)=>{location.hash=hash}},
     document:{getElementById:id=>nodes[id],addEventListener(){},querySelectorAll:()=>[],querySelector:()=>null},
     labAccount:{username:'user'},navigator:{},LabCalendar:{},executionUI:()=>({}),
