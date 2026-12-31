@@ -19,16 +19,18 @@ globalThis.LabCalendar=(()=>{
  // Compute over the whole account, including tasks hidden by a project filter.
  // Clip to the displayed interval to avoid reporting yesterday's conflicts today.
  function conflicts(all,left,right){
-  const found=new Map(),ongoing=new Set();
+  const found=new Map(),ongoing=new Map();
   const ordered=all.filter(i=>!i.done&&i.group!=='倒计时'&&intersects(i,left,right)).sort((a,b)=>a.start-b.start);
   for(const i of ordered){
-   for(const prev of ongoing){
+   const current=S.occupancy(i);
+   if(!current.length)continue;
+   for(const [prev,reservations] of ongoing){
     if(end(prev)<=i.start){ongoing.delete(prev);continue}
-    if(!S.occupancyConflict(i,prev,left,right))continue;
+    if(!S.occupancyConflict(i,prev,left,right,current,reservations))continue;
     if(!found.has(i))found.set(i,prev);
     if(!found.has(prev))found.set(prev,i)
    }
-   ongoing.add(i)
+   ongoing.set(i,current)
   }
   return found
  }

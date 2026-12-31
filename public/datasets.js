@@ -32,6 +32,7 @@ const dataCenter=(()=>{
  const actions={create:'新建',save:'保存',trash:'移入回收站',restore:'移出回收站',revert:'恢复历史版本'};
  const col=(name,type='text',unit='')=>({name,type,unit});
  const pageSize=30;
+ const selection=LabResults.createSubsetCache();
  let root,runs=[],list=[],data,history=[],dirty=false,busy=false,trash=false,filter='',search='',view='list',rowIndex=0;
  let metrics=[],page,query,sort,asc,preview,matchColumn,matchValue,revision,savedMessage='';
  let retryReading=null;
@@ -92,6 +93,7 @@ const dataCenter=(()=>{
   }
  }
  function mark(){
+  selection.clear();
   dirty=true;savedMessage='';
   if($('state'))$('state').textContent='尚未保存';
  }
@@ -99,7 +101,7 @@ const dataCenter=(()=>{
   page=0;query='';sort=-1;asc=true;matchColumn=-1;matchValue='';
  }
  function open(value,changed=false,target='table',version=null,copy=false){
-  retryReading=null;
+  selection.clear();retryReading=null;
   data=value;dirty=changed;revision=version;view=target;reset();savedMessage='';
   if(copy)workbench.detach();else workbench.reset();
   if(data.source){matchColumn=3;matchValue='已完成'}
@@ -202,7 +204,7 @@ const dataCenter=(()=>{
   (card||row||root.querySelector('.dc-navigation [aria-pressed=true]'))?.focus()
  }
  function closeEditor(){
-  dirty=false;workbench.reset();data=null;view='list';preview=null;retryReading=null;revision=null
+  selection.clear();dirty=false;workbench.reset();data=null;view='list';preview=null;retryReading=null;revision=null
  }
  async function library(){
   const result=await api();
@@ -219,7 +221,7 @@ const dataCenter=(()=>{
   $('list').innerHTML=catalog()
  }
  const filtersNow=()=>({query,matchColumn,matchValue,sort,asc});
- const subset=()=>matchColumn===-2?[]:LabResults.subset(data,filtersNow());
+ const subset=()=>matchColumn===-2?[]:selection.get(data,filtersNow());
  const views=()=>datasetViews({button,tool,options,date,actions,pageSize,readonly,chartReadonly,subset,workbench,label,valid,types,runOptions,setPage:value=>page=value},{runs,list,data,history,dirty,trash,filter,search,view,rowIndex,query,sort,asc,matchColumn,matchValue,revision,savedMessage,retryReading,scope,context,project,page});
  const catalog=(...args)=>views().catalog(...args);
  const countDatasets=(...args)=>views().countDatasets(...args);

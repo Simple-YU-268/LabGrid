@@ -16,6 +16,22 @@ globalThis.LabResults=(()=>{
   }
   return rows
  }
+ // Only the mounted editor uses this one-entry cache. The server always
+ // recomputes the selection when freezing a result. Call clear on row edits.
+ function createSubsetCache(){
+  let data,key,indices;
+  return {
+   get(next,filter){
+    const signature=JSON.stringify([filter.query,filter.matchColumn,filter.matchValue,filter.sort,filter.asc]);
+    if(data!==next||key!==signature){
+     const selected=Object.freeze(subset(next,filter));
+     data=next;key=signature;indices=selected
+    }
+    return indices
+   },
+   clear(){data=key=indices=undefined}
+  }
+ }
  function freeze(data,input,settings){
   const {columns}=data;
   const {x=-1,y,group=-1,kind,aggregate,error,groupValues}=input||{};
@@ -52,5 +68,5 @@ globalThis.LabResults=(()=>{
     sourceName:data.name,sourceVersion:data.source?null:data.version,
     ...(data.projectName?{projectName:data.projectName,projectMembers:data.projectMembers}:{})}
  }
- return {freeze,subset}
+ return {freeze,subset,createSubsetCache}
 })();

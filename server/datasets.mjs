@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {acceptsJson,reply,transaction} from './db.mjs';
 import {readDoc} from './workspace.mjs';
+import {executionRows} from './execution-projection.mjs';
 import '../public/data-model.js';
 
 const fail=(error,status=400)=>reply({error},status);
@@ -56,16 +57,8 @@ export function executionTable(db,account,run,fieldMap,projectName=null){
    row[indices.get(key)]=v===undefined?'':Array.isArray(v)?JSON.stringify(v):typeof v==='boolean'?(v?'是':'否'):v
   }
  }
- const query=db.prepare(`SELECT e.*,r.name,r.project,first.stamp AS entered,
-  json_extract(first.snapshot,'$.captured') AS captured
-  FROM lab_execution e JOIN lab_experiments r ON r.id=e.experiment
-  JOIN lab_execution first ON first.experiment=e.experiment AND first.task=e.task AND first.version=(
-   SELECT min(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
-  WHERE r.account=? AND r.deleted IS NULL AND (?='' OR r.id=?) AND (? IS NULL OR r.project=?) AND e.task<>''
-  AND e.version=(SELECT max(v.version) FROM lab_execution v WHERE v.experiment=e.experiment AND v.task=e.task)
-  ORDER BY e.id`);
  let size=0;
- for(const r of query.iterate(account,run,run,projectName,projectName)){
+ for(const r of executionRows(db,account,run,projectName)){
   const s=JSON.parse(r.snapshot);
   if(!experiment&&!s.fields?.length)continue;
   // Editing a reading must not move its point to the correction time.

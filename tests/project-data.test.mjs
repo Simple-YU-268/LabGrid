@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
+import '../public/result-model.js';
 
 // Exercise the same scope used by both lists, without a running server.
 const source=readFileSync(new URL('../public/datasets.js',import.meta.url),'utf8');
 const scopeFor=runInNewContext(source+'\nprojectDataScope',{
- LabData:{},createChartWorkbench:()=>({}),document:{addEventListener(){}},addEventListener(){},setInterval(){}
+ LabData:{},LabResults,createChartWorkbench:()=>({}),document:{addEventListener(){}},addEventListener(){},setInterval(){}
 });
 const runs=[
  {id:'a',project:'甲',name:'色卡'},
