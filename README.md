@@ -2,7 +2,7 @@
 <div align="center">
   <img src="public/apple-touch-icon.png" alt="知格 Logo" width="88">
   <h1>知格 · LabGrid</h1>
-  <p><strong>从实验计划到可追溯的研究数据</strong></p>
+  <p><strong>从实验计划，到数据洞察。</strong></p>
   <p>面向科研人员的自托管实验工作空间</p>
   <p><a href="README.md">简体中文</a> · <a href="README.en.md">English</a></p>
 </div>
@@ -26,7 +26,9 @@
 <!-- readme-gen:start:hook -->
 知格（原「发酵手记」）将实验排期、执行记录、样品台账、数据分析和报告复盘串联起来。研究人员可以在电脑与手机之间同步同一账号的工作区，使用自托管服务器保存原始资料、历史版本和分析快照，而不必将私人实验数据上传到公开仓库。
 
-![今日工作台：实验待办、未来安排与快捷入口](docs/wiki/wiki-overview.png)
+[![LabGrid v6.0.0：PC 可视化分析工作台与移动端今日工作台](docs/media/v6.0.0/posters/hero-zh.png)](docs/media/v6.0.0/README.md)
+
+图中界面由 v6.0.0 的真实应用运行截图生成，使用独立演示数据。[查看完整产品截图与宣发图集](docs/media/v6.0.0/README.md) · [截图来源](docs/media/v6.0.0/source.json)
 <!-- readme-gen:end:hook -->
 
 <!-- readme-gen:start:features -->

@@ -4,6 +4,8 @@
 
 Enable Experiment steps in Device push (本机推送) to open a round from a notification. Subscribe via iCal to see the plan in a system calendar. If both send reminders, a task may notify twice.
 
+![Actual calendar timeline with scheduling conflict notices (demo data)](../wiki-calendar.png)
+
 ## View and change the schedule
 
 On the monthly calendar, select a day; its tasks appear alongside on wide screens and below on narrow screens. Use Tab to enter the date grid, arrows to move a day or week, Home/End for Monday/Sunday, and Page Up/Down to change month or week.
@@ -37,6 +39,8 @@ In Execution, open the experiment entry and select Undo last reschedule. Process
 4. To change the scope later, update subscription content. System calendars refresh periodically; recent changes are authoritative in the app.
 
 Only active experiments are included. Manual ICS export is a snapshot, not a live feed. Planning uses Beijing time; external calendars may display the device timezone. Keep the subscription URL private: anybody with it can read the selected schedule. Rotate it and resubscribe if exposed.
+
+![Mobile iCal subscription settings, disabled (no real token)](../wiki-ics.png)
 
 ## Enable device push
 

@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 
 // Only bundled, versioned guides are rendered. Input never includes account or run data.
 const pages=['README','Getting-Started','Workflows','Records-and-Charts','Calendar-and-Reminders','FAQ'];
-export const screenshots=['wiki-overview.png','wiki-start.png','wiki-record.png'];
+export const screenshots=['wiki-overview.png','wiki-start.png','wiki-record.png','wiki-analysis.png','wiki-mobile.png','wiki-calendar.png','wiki-workflow.png','wiki-ics.png'];
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const inline=s=>escape(s).replace(/\[([^\]]+)\]\((en\/README|\.\.\/deployment|[A-Za-z-]+)\.md(#[\p{L}\p{N}-]+)?\)|\*\*([^*]+)\*\*|\x60([^\x60]+)\x60/gu,
  (raw,text,page,fragment,bold,code)=>{

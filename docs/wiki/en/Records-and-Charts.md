@@ -4,6 +4,8 @@
 
 For an experiment with readings, choose Data (数据) on its card. For an existing dataset, open Data → Analysis, or click its name to edit the table. To use an Excel range or CSV, choose Data → Import data.
 
+![Visualization workbench with axes, aggregation and error bar controls (demo data)](../wiki-analysis.png)
+
 ## Filter and export records
 
 When editing a number, Enter moves to the next row in the same column; Shift+Enter moves to the previous row according to the current sort and filters. Enter still inserts a newline in multiline text.

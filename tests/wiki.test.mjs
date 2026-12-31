@@ -20,7 +20,7 @@ test('anonymous wiki renders all bundled topics and screenshots with no private 
  }
  for(const [,target] of html.matchAll(/href="#([^"]+)"/g))assert.ok(html.includes('id="'+target+'"'),target);
  const assets=new Set(Array.from(html.matchAll(/(?:src|href)="(\/[^"]+)"/g),m=>m[1]));
- assert.equal([...assets].filter(s=>s.startsWith('/wiki-')).length,3);
+ assert.deepEqual([...assets].filter(s=>s.startsWith('/wiki-')).sort(),['/wiki-analysis.png','/wiki-calendar.png','/wiki-ics.png','/wiki-mobile.png','/wiki-overview.png','/wiki-record.png','/wiki-start.png','/wiki-workflow.png'].sort());
  for(const asset of assets){
   const a=await f.raw(null,asset);
   assert.equal(a.status,200,asset);

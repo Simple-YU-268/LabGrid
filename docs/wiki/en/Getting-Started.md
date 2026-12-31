@@ -15,7 +15,7 @@ Open the address provided by your administrator, enter your own username and pas
 
 The arrow lists existing projects. Type in the same field to filter them or enter a new name of up to 40 characters. Use ↑ and ↓ to navigate, Enter to select and Esc to close the list. You can also change the project when editing an experiment.
 
-![Mobile checklist with manual and automatic categories](../wiki-start.png)
+![Example experiment list with New experiment and project selection](../wiki-start.png)
 
 ## Enter the first reading
 
@@ -24,7 +24,7 @@ The arrow lists existing projects. Type in the same field to filter them or ente
 3. In Experiments (实验), find Paper strip measurement and click Data on its card. Inspect the recommended chart and switch to Data table (表格 on mobile) to see the time and reading.
 4. Return to Analysis. On mobile, use Adjust chart. Click Save chart; an empty name uses the suggested name.
 
-![Saving the length reading](../wiki-record.png)
+![Example structured record form with numerical fields and notes](../wiki-record.png)
 
 ## Mobile shortcuts
 

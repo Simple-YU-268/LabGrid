@@ -8,7 +8,15 @@ Start with [Create your first experiment](Getting-Started.md). Use a simple leng
 
 The English text explains the current Chinese interface. Menu names are given in English with key Chinese labels where helpful; screenshots show the actual Chinese UI. Dates and schedules use Beijing time.
 
-![Dashboard with today's tasks, seven-day schedule and experiment shortcuts](../wiki-overview.png)
+Screenshots are from the actual v6.0.0 application (source `1819caf`) with isolated synthetic demo data.
+
+![Desktop Today workspace](../wiki-overview.png)
+
+![Mobile Today workspace](../wiki-mobile.png)
+
+![Desktop visual analytics with grouped lines and SD error bars](../wiki-analysis.png)
+
+[Product screenshot and promotional gallery](../../media/v6.0.0/README.md)
 
 ## Find the right screen
 

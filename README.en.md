@@ -26,7 +26,9 @@
 <!-- readme-gen:start:hook -->
 LabGrid (formerly Fermentation Notes) brings planning, execution, sample records, data analysis and experiment review into one workflow. Researchers can use the same account on desktop and mobile, keeping raw data, revision history and analysis snapshots on their own server rather than in a public repository.
 
-![Dashboard: daily tasks, upcoming schedule and experiment shortcuts](docs/wiki/wiki-overview.png)
+[![LabGrid v6.0.0: desktop visual analytics and mobile Today workspace](docs/media/v6.0.0/posters/hero-en.png)](docs/media/v6.0.0/README.md)
+
+Actual v6.0.0 application screenshots using isolated synthetic demo data. The product UI is currently in Chinese. [View the complete screenshots and promotional gallery](docs/media/v6.0.0/README.md) · [Capture provenance](docs/media/v6.0.0/source.json)
 <!-- readme-gen:end:hook -->
 
 <!-- readme-gen:start:features -->

@@ -4,6 +4,8 @@
 
 Open Workflow (流程) from an experiment card. The default view is Checklist (清单). Use Flowchart (流程图) to inspect dependencies and Schedule (日程) to check times.
 
+![Actual workflow editor with dependency graph and properties panel (demo data)](../wiki-workflow.png)
+
 ## Find a start time before creating an experiment
 
 1. In New experiment or Run again, open Schedule preview and backward planning (排期预览与倒排). To start searching from a particular time, set Start time and leave Latest finish empty.

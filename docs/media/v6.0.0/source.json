@@ -1,0 +1,31 @@
+{
+  "source": "1819caf9c69fbf4bb105e7a450207b6b3834b712",
+  "version": "6.0.0",
+  "application": "Unmodified product server and assets; API-seeded temporary SQLite demo database; browser screenshots",
+  "data": "synthetic demo data; no production connection",
+  "screenshots": [
+    "pc-today",
+    "mobile-today",
+    "pc-calendar",
+    "pc-runs",
+    "pc-execution",
+    "pc-record",
+    "pc-workflow",
+    "pc-data",
+    "pc-analysis",
+    "mobile-ics"
+  ],
+  "posters": [
+    "hero-zh",
+    "hero-en",
+    "01-today",
+    "02-calendar",
+    "03-workflows",
+    "04-execution",
+    "05-records",
+    "06-data",
+    "07-analytics",
+    "08-mobile",
+    "09-projects"
+  ]
+}
