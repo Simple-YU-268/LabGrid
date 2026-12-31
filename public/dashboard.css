@@ -408,3 +408,49 @@ body:has(#run-form[open]){overflow:hidden}
  .calendar-filters .project-chooser:has(.project-clear){grid-column:1/-1}
  .project-next span{display:grid;gap:var(--space-4)}
 }
+
+/* Project comparisons stay in the existing sheet until a valid set is ready. */
+.project-actions{display:flex;align-items:center;gap:var(--space-16);flex-wrap:wrap}
+.project-actions .action{white-space:nowrap}
+#run-form:has(#batch-picker) .stack{gap:var(--space-12)}
+#run-form:has(#batch-picker) #run-error:empty{display:none}
+#run-form:has(#batch-picker) #run-title small{
+ font-size:var(--text-label);font-weight:var(--weight-regular);margin-left:var(--space-12);color:var(--muted)
+}
+#batch-picker,#batch-choices{display:flex;flex-direction:column;min-width:0}
+#batch-picker{gap:var(--space-12)}
+.batch-filter{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:var(--space-8)}
+#batch-picker :is(select,input){min-width:0}
+#batch-choices{
+ max-height:min(44dvh,400px,calc(var(--visible-height,100dvh) - 276px));min-height:var(--space-48);
+ overflow-y:auto;overscroll-behavior:contain
+}
+#batch-all{flex:none;align-self:center}
+@media(hover:hover){
+ #batch-choices label:not(:has(:disabled,:checked)):hover{background:var(--soft)}
+}
+#batch-choices label{
+ display:flex;align-items:center;gap:var(--space-12);min-height:var(--hit);padding:var(--space-12) var(--space-8);
+ border-radius:var(--radius-md);cursor:pointer;flex:none
+}
+#batch-choices label:has(:checked){background:var(--primary-bg)}
+#batch-choices label:has(:disabled){color:var(--muted);cursor:not-allowed}
+#batch-choices label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}
+#run-form #batch-choices input:focus{outline:0}
+#batch-choices label span{display:grid;gap:var(--space-4);min-width:0}
+#batch-choices strong{font-weight:var(--weight-medium)}
+#batch-choices small,#batch-picker .sub{font-size:var(--text-label);line-height:var(--leading-label);color:var(--muted)}
+#batch-choices label b{margin-left:auto;flex:none;color:var(--primary);font-weight:var(--weight-semibold);font-size:var(--text-label)}
+#batch-choices p{padding:var(--space-12) var(--space-8)}
+#batch-kept{order:1;border-top:1px solid var(--line)}
+#batch-choices .batch-extra{order:2}
+#run-form #batch-picker .batch-footer{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12)}
+#batch-baseline{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-8);font-size:var(--text-label)}
+#batch-open{flex:none}
+#run-form #batch-open[aria-disabled=true]{background:var(--soft);color:var(--muted);border-color:transparent;cursor:not-allowed}
+@media(max-width:710px){
+ .project-summary:has([data-do=compareBatches]) .between>div{flex-basis:100%}
+ .project-actions:has([data-do=compareBatches]){width:100%;justify-content:space-between}
+ #batch-choices{max-height:min(44dvh,calc(var(--visible-height,100dvh) - 248px))}
+ #batch-open{padding-inline:var(--space-12)}
+}

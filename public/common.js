@@ -282,6 +282,7 @@ const modalGuard=(()=>{
   if(title&&getComputedStyle(title).position==='sticky')top=Math.max(top,title.getBoundingClientRect().bottom);
   if(actions&&getComputedStyle(actions).position==='sticky')bottom=Math.min(bottom,actions.getBoundingClientRect().top);
   const hint=field.id==='qr-project'&&field.getAttribute('aria-expanded')==='true'?panel.querySelector('#qr-projects'):
+   field.id==='qr-find'?panel.querySelector('#qr-matches'):
    field.id==='plan-end'&&field.hasAttribute('aria-invalid')&&panel.querySelector('#deadline-help small');
   const end=hint?hint.getBoundingClientRect().bottom:target.bottom;
   if(target.top<top)box.scrollTop+=target.top-top-8;
@@ -291,7 +292,7 @@ const modalGuard=(()=>{
   cancelAnimationFrame(frame);
   frame=requestAnimationFrame(align)
  }
- document.addEventListener('input',e=>{if(e.target.matches?.('.qr-name input,#qr-project'))update()});
+ document.addEventListener('input',e=>{if(e.target.matches?.('.qr-name input,#qr-project,#qr-find'))update()});
  document.addEventListener('focusin',update);
  document.addEventListener('focusout',update);
  document.addEventListener('visibilitychange',update);

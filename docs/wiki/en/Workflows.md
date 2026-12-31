@@ -91,7 +91,8 @@ Fixed appointments shift with the new start by default; expand the individual se
 ## Save a template or replace the draft
 
 - Save via Workflow → Templates → Save as template. Duplicate names get a suffix. Branch rules are reused but decisions are made anew.
-- Apply saved templates via New experiment → Reuse workflow. Switch to Add manually to return to a checklist.
+- In New experiment → Reuse workflow, search the current project's recent experiments and templates by name or batch number. All sources keeps the search term and includes other projects without changing the destination.
+- Choose Change workflow → Add manually to resume your checklist. If the source changed, reopen New experiment to confirm the latest configuration.
 - Selecting a template in the workflow library loads it. Undo a mistaken selection. Replace with a blank workflow only after confirming; the start time and shared reminder remain. Save the old workflow as a template first if needed.
 - Run again from the card retains groups, workflow, fields, reminders and chart configurations, while original readings, attachments, logs and decisions stay with the original experiment.
 

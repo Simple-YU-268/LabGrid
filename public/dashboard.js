@@ -231,7 +231,10 @@ function projectSummary(){
   }
   return `<section class="project-summary panel" aria-label="项目概览">
     <div class="between"><div><h2>${safe(project)}</h2><p class="sub">${all.length} 个实验 · ${current.length} 进行中 · ${tasks.length} 项待办</p></div>
-    <a class="action" href="/#data">${icon('chart')}项目数据</a></div>${next}</section>`
+    <nav class="project-actions" aria-label="项目操作">
+      <a class="action" href="/#data">${icon('chart')}项目数据</a>
+      ${all.length&&runs.filter(x=>!x.deleted).length>=2?btn('compareBatches','对比批次','columns','action'):''}
+    </nav></div>${next}</section>`
 }
 function catalog(){
   const groups=new Map();
@@ -466,6 +469,8 @@ document.addEventListener('click',e=>{
   if(a==='resetFilters'){query='';filter='all';remember();render();$('query').focus();return}
   if(a==='allProjects')return switchProject('');
   if(a==='focusProject')return switchProject(b.dataset.project);
+  if(a==='compareBatches')return chooseProjectBatches({runs,project,nameOf,states,showForm,options,
+    onOpen:()=>context.capture(board,board.querySelector('[data-do=compareBatches]'))});
   if(a==='new')return quick.create(runs,project);
   if(a==='note')return note(id);
   if(a==='correctReading')return execution.correctReading(x,b.dataset,dataCenter.refreshReading);

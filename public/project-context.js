@@ -32,7 +32,7 @@ function projectContext(scope){
   if(!pos)return;
   delete state.position;persist();
   const target=Array.from(board.querySelectorAll('a,button')).find(el=>pos.href?
-   el.getAttribute('href')===pos.href:pos.id&&el.dataset.id===pos.id&&el.dataset.do===pos.action);
+   el.getAttribute('href')===pos.href:pos.action&&el.dataset.id===pos.id&&el.dataset.do===pos.action);
   if(!target||!Number.isFinite(pos.y))return;
   target.focus({preventScroll:true});
   window.scrollTo({top:pos.y,behavior:'instant'});

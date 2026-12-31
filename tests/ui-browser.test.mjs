@@ -5,7 +5,9 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {batchPage,exerciseBatches,keyboardPage,exerciseSourceKeyboard} from './batch-picker-fixture.mjs';
 import {fixturePage,exercise} from './ui-fixture.mjs';
+import {reusePage,exerciseReuse} from './project-reuse-fixture.mjs';
 import {viewportPage,exerciseViewport} from './viewport-fixture.mjs';
 import {fieldPage,exerciseField} from './field-fixture.mjs';
 import {projectPage,exerciseProject} from './project-fixture.mjs';
@@ -51,6 +53,12 @@ async function landscapePicker(w){
  if(!menu.hidden||doc.activeElement!==$('#qr-project'))throw Error('new project field is not active')
 }
 if(chrome){
+ test('installed app keeps workflow search and its results above the mobile keyboard',
+  t=>checkPage(t,390,false,keyboardPage,exerciseSourceKeyboard,844))
+ for(const width of [320,1280])test(`reuse searches the chosen project and preserves target and source (${width})`,
+  t=>checkPage(t,width,width===320,reusePage,exerciseReuse))
+ for(const width of [320,390,1280])test(`project batch picker keeps ordered IDs, constraints and return context (${width})`,
+  t=>checkPage(t,width,width===390,batchPage,exerciseBatches))
  for(const width of [320,390,440,1280])test(`project scope follows all five views (${width})`,t=>checkPage(t,width,width===390,projectPage,exerciseProject))
  test('installed app keeps settings and navigation in the visible viewport after keyboard changes',
   t=>checkPage(t,440,true,viewportPage,exerciseViewport,1217))

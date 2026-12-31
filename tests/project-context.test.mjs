@@ -60,3 +60,14 @@ test('matching names get a unique short ID or a full ID when prefixes collide',(
  }));
  assert.deepEqual(runs.map(names(runs)),['same · 12345678a','same · 12345678b','same · 98765432','unique','unique'])
 });
+
+test('return from a comparison restores the project action without inventing an experiment ID',()=>{
+ const tab=setup(),ctx=tab.context('a');
+ const focused=[];
+ const button=action=>({dataset:{do:action},getAttribute:()=>null,closest:()=>null,
+  focus:()=>focused.push(action),getBoundingClientRect:()=>({top:40,bottom:84})});
+ const board={contains:()=>true,querySelectorAll:()=>[button('new'),button('compareBatches')]};
+ ctx.capture(board,{closest:()=>button('compareBatches')});
+ tab.context('a').restore(board);
+ assert.deepEqual(focused,['compareBatches'])
+});

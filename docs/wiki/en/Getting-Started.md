@@ -46,6 +46,9 @@ On the experiment card choose More → Experiment report → Export and print. C
 
 ## Run again
 
+1. In New experiment, check the destination Project, then choose Reuse workflow (复用流程). Search by experiment name, batch number or template name. Switch to All sources (全部来源) to use a workflow from another project. Your destination stays selected.
+2. Check the source and start time. Change workflow (更换流程) lets you pick a different source. Add manually (手动添加) restores the steps you typed.
+
 Choose Run again (再做一次) on the original experiment card. The original project is preselected. Confirm the project, new name and time, then start. Steps, fields and saved chart configurations are reused; readings and completion states remain in the original experiment. To continue the original second step, open Execution on the original card instead.
 
 Next, [practice group comparisons](Records-and-Charts.md) or [schedule repeated steps](Workflows.md).

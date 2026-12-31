@@ -35,7 +35,11 @@ Open the experiment card → More → Experiment report to see Duration review a
 
 ## Cross-batch review
 
-1. Open Experiment → More → Experiment report → Batch review (实验复盘). The current batch is the baseline. Add one to three comparison batches, for up to four total. Experiments with the same name have short identifiers. Removing a batch from comparison does not delete it.
+In Experiments, select the project name, choose Compare batches (对比批次), check two batches, then choose Start comparison (开始对比). The first checked batch is the baseline. Change it with the Baseline (基准) selector at the bottom. Choose up to four batches, including archived experiments. Switch to All projects to include batches from another project.
+
+Return to experiments (返回实验) restores the original project, filters and list position. Opening a comparison does not save it. If a batch is no longer available, return and select again.
+
+1. You can also start from Experiment → More → Experiment report → Batch review (实验复盘). The current batch is the baseline. Add one to three comparison batches, for up to four total. Experiments with the same name have short identifiers. Removing a batch from comparison does not delete it.
 2. Under Metric comparison, choose readings. Shared indicators are prioritized. Side-by-side comparison matches step name, round, metric name, unit, field type and group. Search by name, round or group.
 3. Expand Step duration for planned duration, median actual duration and timed round count. Only completed rounds with actual start/end contribute to timing and delayed-start statistics. A dash means time is missing. Parallel work is summed separately.
 4. In Anomalies and skipped rounds, inspect notes, reasons and versions. Only the latest state of valid rounds in the current workflow is shown, including flagged drafts. A round that is both anomalous and skipped counts in both overview counts but appears once in details.

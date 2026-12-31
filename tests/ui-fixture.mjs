@@ -59,7 +59,7 @@ export function fixturePage(projectCount=1){
   })
   .replace('<body>','<body data-primary="demo" data-scope="demo" data-username="demo">'+setup)
   .replace(/<script src="\/?([^"]+)"><\/script>/g,(_,src)=>
-    ['common.js','project-context.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','planning-ui.js','quick-run.js','calendar-model.js','dashboard.js','swipe-actions.js'].includes(src)?'<script>'+read(src)+'</script>':'')
+    ['common.js','project-context.js','project-compare.js','execution.js','record-inputs.js','data-model.js','data-chart.js','group-picker.js','chart-workbench.js','sample-ledger.js','result-model.js','results.js','datasets.js','schedule.js','planning-ui.js','quick-run.js','calendar-model.js','dashboard.js','swipe-actions.js'].includes(src)?'<script>'+read(src)+'</script>':'')
   .replaceAll('/apple-touch-icon.png','data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')
 }
 
@@ -124,7 +124,9 @@ export async function exercise(w,layout=false){
  $('#qr-remind').value='off';$('#qr-remind').dispatchEvent(new w.Event('input',{bubbles:true}));
  click('.qr-plan summary');
  check($('.qr-plan summary').textContent.includes('不提醒'),'summary follows changes to the reminder');
+ click('.qr-use');
  check($('#qr-source [value=run0]')&&!$('#qr-source [value=tpl0]'),'offer existing experiments without empty templates');
+ click('.qr-use');
  const stepPaste=new w.Event('paste',{bubbles:true,cancelable:true});
  Object.defineProperty(stepPaste,'clipboardData',{value:{getData:()=> '核对记录\n记录读数'}});
  $('.qr-row [data-prop=name]').dispatchEvent(stepPaste);

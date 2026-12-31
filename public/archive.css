@@ -104,6 +104,7 @@ body:has(#archive) #head .brand img{border-radius:var(--radius-sm)}
 
 /* Keep the review outside the paper and its print/export flow. */
 #batch-review{padding-inline:var(--panel-pad)}
+#batch-review+.export-box{margin-top:var(--space-16)}
 #batch-review summary,.rv-controls,.rv-title{display:flex;align-items:center;gap:var(--space-8)}
 #batch-review summary{list-style:none;min-height:var(--hit);cursor:pointer;font-weight:var(--weight-semibold);padding-block:var(--space-8)}
 #batch-review summary::-webkit-details-marker{display:none}
